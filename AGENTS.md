@@ -85,14 +85,14 @@ Saat scaffold T00, jangan menimpa `AGENTS.md`, `docs/`, `tasks/`, `.agent/`, ata
 
 ## 6. Kepemilikan file
 
-| Area | Pemilik | Path |
-|---|---|---|
-| Orchestrasi | `orchestrator` | `AGENTS.md`, `.agent/**`, `tasks/**`, `docs/**` |
-| Backend | `backend` | `app/**`, `bootstrap/**`, `config/**`, `database/**`, `routes/**`, `tests/**`, `lang/**`, `resources/views/emails/**`, `composer.json`, `composer.lock`, `phpunit.xml`, `phpstan.neon`, `.env.example` |
-| Frontend | `frontend` | `resources/js/**`, `resources/css/**`, `resources/views/app.blade.php` |
-| Scaffold T00 | `backend` | Root scaffold Laravel + starter kit, termasuk file awal di `resources/js/**`, `resources/css/**`, `resources/views/app.blade.php`, `package.json`, lockfile, `vite.config.*`, `tsconfig.json`, `components.json`. **Hanya selama T00-SCAFFOLD**; setelah T00 accepted, kepemilikan berpindah ke frontend. |
-| Laporan | semua | `.agent/handoffs/<task-id>.md` (satu file per task/worker; jangan menimpa milik task lain) |
-| QA manual | pengguna | `.agent/evidence/**`, checklist QA yang disiapkan orchestrator |
+| Area         | Pemilik        | Path                                                                                                                                                                                                                                                                                                      |
+| ------------ | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Orchestrasi  | `orchestrator` | `AGENTS.md`, `.agent/**`, `tasks/**`, `docs/**`                                                                                                                                                                                                                                                           |
+| Backend      | `backend`      | `app/**`, `bootstrap/**`, `config/**`, `database/**`, `routes/**`, `tests/**`, `lang/**`, `resources/views/emails/**`, `composer.json`, `composer.lock`, `phpunit.xml`, `phpstan.neon`, `.env.example`                                                                                                    |
+| Frontend     | `frontend`     | `resources/js/**`, `resources/css/**`, `resources/views/app.blade.php`                                                                                                                                                                                                                                    |
+| Scaffold T00 | `backend`      | Root scaffold Laravel + starter kit, termasuk file awal di `resources/js/**`, `resources/css/**`, `resources/views/app.blade.php`, `package.json`, lockfile, `vite.config.*`, `tsconfig.json`, `components.json`. **Hanya selama T00-SCAFFOLD**; setelah T00 accepted, kepemilikan berpindah ke frontend. |
+| Laporan      | semua          | `.agent/handoffs/<task-id>.md` (satu file per task/worker; jangan menimpa milik task lain)                                                                                                                                                                                                                |
+| QA manual    | pengguna       | `.agent/evidence/**`, checklist QA yang disiapkan orchestrator                                                                                                                                                                                                                                            |
 
 Aturan:
 
@@ -105,13 +105,13 @@ Aturan:
 
 ## 7. Modul dan task
 
-| Modul | Isi | Task |
-|---|---|---|
-| M00 | Fondasi, auth internal, role, shell | `T00-BE-SCAFFOLD`, `T01-FE-SHELL` |
-| M01 | Builder form, versioning, publish, preview | `T02-BE-BUILDER`, `T02-FE-BUILDER`, `T02-INT` |
-| M02 | Renderer, conditional logic, wilayah, file, draft, submit, email | `T03-BE-FILL`, `T03-FE-FILL`, `T03-INT` |
-| M03 | Submission, revisi, tracking, export, soft delete | `T04-BE-SUBMISSIONS`, `T04-FE-SUBMISSIONS`, `T04-INT` |
-| M04 | Manajemen user dan kesiapan rilis | `T05-BE-USERS`, `T05-FE-USERS`, `T05-INT`, `T06-QA` |
+| Modul | Isi                                                              | Task                                                  |
+| ----- | ---------------------------------------------------------------- | ----------------------------------------------------- |
+| M00   | Fondasi, auth internal, role, shell                              | `T00-BE-SCAFFOLD`, `T01-FE-SHELL`                     |
+| M01   | Builder form, versioning, publish, preview                       | `T02-BE-BUILDER`, `T02-FE-BUILDER`, `T02-INT`         |
+| M02   | Renderer, conditional logic, wilayah, file, draft, submit, email | `T03-BE-FILL`, `T03-FE-FILL`, `T03-INT`               |
+| M03   | Submission, revisi, tracking, export, soft delete                | `T04-BE-SUBMISSIONS`, `T04-FE-SUBMISSIONS`, `T04-INT` |
+| M04   | Manajemen user dan kesiapan rilis                                | `T05-BE-USERS`, `T05-FE-USERS`, `T05-INT`, `T06-QA`   |
 
 Detail dependency, scope, dan status ada di `tasks/TASKS.md`. T00 adalah gate berurutan; FE dan BE baru berjalan paralel setelah T00 accepted dan kontrak baseline tersedia.
 
