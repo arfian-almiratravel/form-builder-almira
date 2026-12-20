@@ -1,0 +1,211 @@
+# 05 — Spesifikasi UI/UX
+
+## 1. Bahasa visual
+
+### 1.1 Area admin & CS (aplikasi)
+
+- **Light mode saja** di MVP. Tidak ada dark theme.
+- Font: **Instrument Sans** (bawaan starter kit), weight 400/500/600.
+- Token utama di `resources/css/app.css` (dipetakan ke variabel shadcn):
+
+| Token                     | Nilai     | Penggunaan                  |
+| ------------------------- | --------- | --------------------------- |
+| `--primary`               | `#0B3B60` | aksi utama, nav aktif, link |
+| `--primary-foreground`    | `#FFFFFF` | teks di atas primary        |
+| `--accent` / brand orange | `#E87722` | aksen terbatas, highlight   |
+| `--background`            | `#F5F7FA` | latar halaman               |
+| `--card`                  | `#FFFFFF` | surface card, tabel, panel  |
+| `--foreground`            | `#13202B` | teks utama                  |
+| `--muted-foreground`      | `#64748B` | teks sekunder               |
+| `--border`                | `#E2E8F0` | border hairline             |
+| `--destructive`           | `#B42318` | error, hapus                |
+| `--success`               | `#15803D` | sukses, status aktif        |
+
+- Radius: kontrol 8–10px, card 12–14px. Shadow tipis hanya untuk popover/dialog.
+- Fokus keyboard: ring solid 2px `--primary` dengan offset; jangan dihapus tanpa pengganti.
+- Tombol utama tinggi 36–40px; target klik minimal 36px.
+- Hindari hex mentah berulang di komponen; gunakan token/varian shadcn.
+- Nama produk di UI: **Form Builder Almira** (teks; tanpa logo resmi sampai aset diberikan).
+
+### 1.2 Halaman form (renderer)
+
+Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashboard admin.
+
+- Menggunakan token dari schema `settings.theme` yang dipasang sebagai CSS variable di-scope pada wrapper `.form-renderer`:
+  `--form-primary`, `--form-button-text`, `--form-bg`, `--form-surface`, `--form-text`, `--form-footer-bg`.
+- Layout satu kolom sempit di tengah: `max-width: 720px`; padding nyaman; latar `backgroundColor`.
+- Header: logo/aset (jika ada) di atas kartu putih atau area header, judul besar, subjudul; rata tengah.
+- Section: judul section 18–20px semibold, deskripsi muted, field tersusun dalam grid 12 kolom (di layar < 768px semua field lebar penuh).
+- Label field di atas kontrol, 14px medium; help text 12–13px muted; error 13px destructive di bawah kontrol.
+- Kontrol mengikuti shadcn/ui yang di-style ulang (tinggi ~40px, border, radius 6–8px).
+- Tombol submit: lebar penuh kolom form, warna `primaryColor`, teks `buttonTextColor`, tinggi 44–48px, label dari `submitLabel`.
+- Footer: bar penuh selebar viewport (atau lebar halaman) dengan `footer.backgroundColor` dan teks `footer.text` rata tengah; tidak tampil jika teks kosong.
+- Tidak memakai tema gelap otomatis.
+
+## 2. Shell aplikasi
+
+- Sidebar kiri (desktop) / Sheet (mobile):
+    - Brand teks "Form Builder Almira".
+    - Navigasi:
+        - **Form** → `/forms` (semua user)
+        - **Submission** → `/submissions` (semua user)
+        - **Kelola Form** → `/admin/forms` (hanya jika `auth.can.manageForms`)
+        - **Pengguna** → `/admin/users` (hanya jika `auth.can.manageUsers`)
+    - Item aktif ditandai jelas (background/aksen).
+- Topbar: breadcrumb/judul halaman, menu pengguna (nama, email, role; tautan Settings profil/password; Logout).
+- Konten halaman memakai `PageHeader` (judul, deskripsi, actions), `Card`, `Button`, `Badge`, `Table`, `Dialog`, `Sheet`, `DropdownMenu`, `Tabs`, `Accordion`, `Select`, `Combobox` (Popover + Command), `Input`, `Textarea`, `RadioGroup`, `Checkbox`, `Switch`, `Progress`, `Alert`, `Skeleton`, `Sonner` toast, `EmptyState`.
+- Flash message dari server ditampilkan sebagai toast: `flash.success` (success), `flash.error` (destructive), `flash.info` (default).
+
+## 3. Halaman
+
+### 3.1 Login & settings akun (starter kit, disesuaikan)
+
+- Halaman login bersih dengan brand; tanpa tautan registrasi.
+- Pesan akun nonaktif dari server ditampilkan jelas di form.
+- Settings: profil (nama, email) dan ubah password. Hapus bagian hapus akun; appearance dihapus/tidak ditautkan.
+
+### 3.2 `/forms` — Daftar form (CS & Admin)
+
+- `PageHeader`: "Form" + deskripsi singkat.
+- Daftar kartu atau tabel form published: nama, deskripsi singkat, badge versi (`vN`), badge "Draft tersimpan" + waktu jika user punya draft.
+- Aksi utama: "Isi Form" atau "Lanjutkan Draft".
+- Empty state: "Belum ada form yang dipublikasikan."
+- Loading skeleton saat navigasi.
+
+### 3.3 `/forms/{form}/fill` — Isi form
+
+- Render `FormRenderer` mode `fill` dari schema published + draft.
+- Banner `upgradeNotice` (Alert info) bila draft dimigrasikan ke versi baru.
+- Bagian atas: header form (logo, judul, subjudul).
+- Field conditional dirender hanya saat terlihat; perubahan nilai yang memengaruhi kondisi langsung memperbarui visibilitas.
+- Region select: memilih induk mereset anak & cucu yang sudah terisi; daftar anak diambil dari `GET /regions/{level}?parent_code=...`; pencarian untuk level dengan daftar panjang (Combobox).
+- File upload: tombol "Upload Gambar"/"Upload File", menampilkan nama file, ukuran, tombol preview/download, hapus dari jawaban; batas 4 MB dan `accept` ditampilkan; upload langsung ke `POST /files`; tampilkan progress dan error.
+- Action bar bawah (sticky di mobile, normal di desktop): status "Perubahan belum disimpan" / "Draft terakhir disimpan <waktu>"; tombol **Simpan Draft** (secondary, loading state) dan **Kirim** (primary, memakai `primaryColor` form? Di halaman renderer tombol mengikuti tema form).
+- Simpan Draft: kirim `PUT /forms/{form}/draft` dengan `{answers}`; jangan reload state form; update status tersimpan dari props; error ditampilkan di field/alert.
+- Kirim: validasi client (Zod + conditional) → jika valid buka **Dialog konfirmasi** ("Kirim jawaban final? Setelah dikirim, perubahan berikutnya akan tercatat sebagai revisi."); kirim `POST /forms/{form}/submit` dengan `{answers, idempotency_key}`. Tombol disabled selama processing. Jika server mengembalikan error validasi, petakan ke field dan scroll ke error pertama.
+- Unsaved changes: peringatan sebelum meninggalkan halaman (beforeunload dan/atau Inertia confirm) bila ada perubahan belum disimpan.
+- Setelah sukses diarahkan ke detail submission dengan toast sukses.
+
+### 3.4 `/submissions` — Daftar submission
+
+- Filter bar: Form (Select, wajib untuk export), CS (Select), Dari/Tanggal (date input), Sampai (date input), Status (khusus Admin: Aktif / Terhapus / Semua), tombol Terapkan/Reset. Filter disimpan di query string.
+- Tombol **Export Excel** dan **Export CSV** (semua user). Keduanya disabled dengan tooltip "Pilih form terlebih dahulu" sampai filter Form dipilih. Klik membuka `GET /submissions/export` dengan query filter aktif + format di tab/jendela baru (`window.location`).
+- Tabel: ID, Form (nama + versi), CS pembuat, Waktu Submit, Revisi (mis. `Rev 2`), Terakhir Diedit (nama + waktu atau "—"), Aksi:
+    - "Lihat" → detail.
+    - "Edit" → halaman edit (tidak tampil untuk baris terhapus).
+    - Admin pada baris terhapus: "Pulihkan".
+    - Admin pada baris aktif: "Hapus" dengan dialog konfirmasi (menyebut soft delete).
+- Pagination server-side 20 baris. Empty state sesuai filter. Error filter ditampilkan di field terkait.
+- Semua CS melihat baris yang sama; jangan menyembunyikan kolom CS.
+
+### 3.5 `/submissions/{submission}` — Detail submission
+
+- Header: judul `Submission #ID`, nama form + versi, badge status (Aktif/Terhapus), tombol Edit; Admin: Hapus atau Pulihkan.
+- Metadata: pembuat, waktu submit, revisi aktif, terakhir diedit oleh/waktu.
+- Jika terhapus (Admin): Alert bahwa submission ada di sampah dan tombol Pulihkan.
+- Jawaban: dikelompokkan per section sesuai schema versi submission, urutan field asli, label + nilai terformat. Field presentasi tidak ditampilkan sebagai jawaban. Jika schema berubah label? gunakan schema versi submission.
+- File: daftar nama file + ukuran + tombol Lihat/Unduh via URL dari props.
+- Riwayat Revisi (card/timeline, terbaru di atas): nomor revisi, pelaku, waktu, alasan (jika ada), daftar perubahan `label: sebelum → sesudah`; revisi 1 ditandai "Pengiriman awal"; timeline kosong perubahan ditulis "Tidak ada perubahan nilai" (jika memungkinkan; backend hanya membuat revisi saat ada perubahan? Tidak wajib—revisi tanpa perubahan nilai tetap sah).
+- Semua user login dapat melihat halaman ini.
+
+### 3.6 `/submissions/{submission}/edit` — Edit submission
+
+- Banner: "Mengubah Submission #ID. Perubahan disimpan sebagai revisi baru dan tidak mengirim email."
+- Render `FormRenderer` mode `edit` dengan schema versi submission + jawaban revisi aktif.
+- Upload file baru memakai `POST /files` dengan `submission_id`; file lama tetap dapat dipertahankan/dihapus dari jawaban.
+- Textarea opsional "Alasan perubahan (opsional)" maks 500 karakter.
+- Tombol "Simpan Perubahan" + "Batal". Processing state disabled.
+- Kirim `PUT /submissions/{submission}` dengan `{answers, base_revision_no, change_reason}`.
+- Konflik revisi (`errors.base_revision_no`): tampilkan Alert destructive yang menonjol dengan tombol "Muat Ulang Data Terbaru" (reload halaman); jangan menimpa diam-diam.
+- Sukses → detail submission, toast sukses.
+
+### 3.7 `/admin/forms` — Kelola form (Admin)
+
+- Header + tombol "Buat Form" (Dialog/Sheet form nama).
+- Tabel/kartu: nama, status badge (`Draft`/`Published`/`Archived`), versi published, jumlah submission, terakhir diperbarui, aksi: "Buka Builder" (atau "Lihat" jika archived), "Arsipkan" (konfirmasi; untuk form published/draft) — aksi arsip tidak wajib untuk archived.
+- Form baru → redirect builder.
+
+### 3.8 `/admin/forms/{form}/builder` — Builder
+
+Layout 3 panel (desktop):
+
+1. **Topbar**: tombol kembali, nama form, badge versi draft (`Draft vN`), status publikasi, tombol **Simpan Draft**, **Preview**, **Publish** (primary; konfirmasi).
+2. **Panel kiri — Palette** (lebar ~260px, scroll): field dikelompokkan:
+    - Input: Teks, Teks Panjang, Email, Telepon, Angka, Currency (Rp), Counter, Tanggal (hari/bulan/tahun)
+    - Pilihan: Dropdown, Radio
+    - Wilayah: Provinsi, Kabupaten/Kota, Kecamatan, Desa (pilih level saat menambah; dependsOn diatur di inspector)
+    - File: Upload File/Gambar
+    - Presentasi: Judul, Paragraf, Gambar
+      Setiap item dapat diklik (tambah ke section aktif/terakhir) atau di-drag ke canvas.
+3. **Panel tengah — Canvas** (scroll): daftar section card; header section menampilkan judul/deskripsi, drag handle section, tombol tambah field/section. Di dalamnya grid 12 kolom berisi field card dengan lebar sesuai `width`.
+    - Field card: ikon tipe, label (atau teks ringkas untuk blok presentasi), badge "Wajib", badge lebar (`6/12`), indikator "Logika" jika `visibleWhen` ada, tombol duplikat, hapus, drag handle. Klik memilih field.
+    - Drag & drop dengan dnd-kit: PointerSensor (activation distance ≥ 6px) + KeyboardSensor; drag handle khusus; DragOverlay; field dapat diurutkan dalam section dan dipindah antar-section; section dapat diurutkan. Sediakan aksi keyboard/menu naik-turun sebagai fallback.
+    - Duplikat field membuat ID baru dan membersihkan referensi `dependsOn`/`visibleWhen` yang menunjuk diri sendiri; key disarankan unik (mis. suffix `_copy`).
+    - Hapus field: dialog konfirmasi; jika field direferensikan kondisi field lain, tampilkan peringatan bahwa kondisi terkait akan dihapus/dibersihkan atau harus diperbaiki sebelum publish. Jangan biarkan referensi menggantung setelah publish.
+4. **Panel kanan — Inspector** (lebar ~340px, scroll): tab atas **Field** dan **Form**.
+    - Tab Field (aktif saat field dipilih; jika belum ada, empty state "Pilih field untuk mengatur properti"):
+        - Field answerable: Umum (label, key, placeholder, help text, required, lebar 1–12), Validasi (sesuai tipe: min/max length, min/max number/currency/stepper, min/max date, options editor untuk select/radio, layout radio 1–3 kolom, konfigurasi region level + dependsOn, file multiple/maxFiles/accept), Logika (`visibleWhen`: toggle aktif, logic all/any, daftar kondisi field+operator+value, validasi referensi).
+        - Blok presentasi: teks/level, asset gambar (pilih dari `assets` atau upload baru), alt, caption, lebar.
+    - Tab Form: Pengaturan form:
+        - Header: upload/pilih logo, judul, subjudul.
+        - Tema: 5 warna hex (color picker + input hex), footer teks + warna, tombol submit label, pesan sukses.
+        - Ringkasan schema/issues (opsional) atau tombol validasi.
+    - Section yang dipilih dapat diedit judul/deskripsinya di inspector (tab Field berganti menjadi Section) atau inline; hapus section hanya jika kosong atau konfirmasi memindahkan/menghapus field.
+5. **State & aksi**:
+    - State schema lokal; perubahan menandai "Belum disimpan".
+    - Simpan Draft: `PUT` JSON dengan `{version_id, schema}`; tombol disabled saat request; sukses update `version` lokal (termasuk `updated_at`) dan toast; error 422 `errors.schema` ditampilkan sebagai daftar error di banner/dialog.
+    - Preview: jika ada perubahan belum disimpan, arahkan pengguna menyimpan dulu (tombol simpan atau konfirmasi); preview membuka halaman preview di tab baru/route Inertia. Kontrak preview memakai draft tersimpan.
+    - Publish: dialog konfirmasi yang menjelaskan form akan tersedia untuk CS; kirim `POST publish`; jika 422 `errors.schema`, tampilkan daftar error dan jangan ubah state; jika sukses, update state ke `published_version` + `working_draft` baru (versi draft naik) dan toast sukses. Form archived: semua aksi edit/simpan/publish disabled dengan banner.
+    - Responsif: desktop-first; di bawah 1100px panel kiri/kanan dapat menjadi Sheet/Drawer; di bawah 768px tampilkan peringatan bahwa builder nyaman digunakan di desktop namun tetap dapat menggulir/menambah field.
+
+### 3.9 `/admin/forms/{form}/preview` — Preview
+
+- Banner "Mode Preview — data tidak disimpan".
+- Render `FormRenderer` mode `preview` dengan schema draft, aset dari props. Field file upload ditampilkan disabled dengan keterangan.
+- Tombol submit tidak mengirim apa pun (nonaktif atau menampilkan toast "Preview tidak mengirim data").
+- Kembali ke builder.
+
+### 3.10 `/admin/users` — Pengguna (Admin)
+
+- Tabel: Nama, Email, Role (badge), Status (Aktif/Nonaktif), Dibuat, Aksi Edit.
+- Tombol "Tambah Pengguna" → Dialog/Sheet: nama, email, role, aktif, password + konfirmasi (required saat buat; opsional saat edit).
+- Error validasi server tampil di field; proteksi self/last-admin tampil jelas.
+- Tidak ada tombol hapus.
+
+## 4. Komponen renderer per field
+
+| Tipe                      | Komponen                                    | Catatan                                                                     |
+| ------------------------- | ------------------------------------------- | --------------------------------------------------------------------------- |
+| text/textarea/email/phone | `Input` / `Textarea`                        | `type` sesuai; inputMode untuk phone; error + help                          |
+| number/currency           | `Input`                                     | number: integer; currency: prefix `Rp`, format ribuan, kirim integer        |
+| stepper                   | `Button` − / `Input` / `Button` +           | nilai integer, batas min/max                                                |
+| date_parts                | 3 `Select` (hari, bulan, tahun)             | urutan Indonesia; simpan ISO `YYYY-MM-DD`; hari menyesuaikan bulan/tahun    |
+| select                    | `Select` atau `Combobox`                    | placeholder; opsi dari schema                                               |
+| radio                     | `RadioGroup`                                | grid 1–3 kolom sesuai `layout.optionColumns`                                |
+| region_select             | `Select` (province) / `Combobox` searchable | reset anak saat induk berubah; loading/empty/error state                    |
+| file_upload               | dropzone + tombol upload + daftar file      | progress, preview/download, hapus; single vs multiple; `accept`; maks 4 MB  |
+| heading/paragraph/image   | blok statis                                 | image via `assets[assetId].url`; tidak punya error                          |
+| conditional               | wrapper                                     | field tidak dirender saat tidak terlihat; error field tersembunyi diabaikan |
+
+## 5. State wajib di setiap halaman
+
+- Loading (skeleton/spinner), empty state dengan penjelasan + aksi, error state (pesan + retry bila relevan), success toast, disabled/processing state, permission-denied (403) tidak menampilkan aksi terlarang.
+- Jangan menampilkan tombol Hapus untuk CS. Jangan menampilkan menu admin untuk CS.
+- Jangan menampilkan data/server error mentah (stack trace) ke pengguna; gunakan pesan yang ramah.
+
+## 6. Aksesibilitas
+
+- Setiap input memiliki label yang terhubung; error via `aria-describedby`/`aria-invalid`; required ditandai visual dan semantik.
+- Semua aksi dapat dijangkau keyboard; drag & drop memiliki fallback menu naik/turun/pindah section.
+- Dialog: focus trap, Esc menutup (kecuali konfirmasi yang sedang processing), fokus kembali ke pemicu.
+- RadioGroup memakai role/aria dari Radix; tombol icon punya `aria-label`.
+- Kontras teks minimal 4.5:1; status memakai teks + ikon/warna, bukan warna saja.
+- Hormati `prefers-reduced-motion`; animasi singkat 120–180ms.
+- Tabel: header semantik, tombol aksi berlabel, empty state di dalam tabel.
+
+## 7. Responsif
+
+- CS fill: mobile-first, satu kolom di bawah 768px; action bar tetap dapat dijangkau; tombol minimal 40px.
+- Submissions: tabel dapat scroll horizontal di layar kecil atau berubah menjadi daftar kartu; filter dapat dibuka dalam Sheet.
+- Builder: dioptimalkan untuk desktop ≥ 1280px; panel samping menjadi Drawer pada layar lebih kecil; tidak boleh ada data yang hilang saat berpindah layout.
+- Halaman detail: dua kolom (jawaban + riwayat) di desktop, satu kolom di tablet/mobile.

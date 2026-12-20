@@ -1,0 +1,235 @@
+{
+    "schemaVersion": 1,
+    "sections": [
+        {
+            "id": "sec_identitas",
+            "title": "Identitas Jamaah",
+            "description": null,
+            "fields": [
+                {
+                    "id": "fld_judul_identitas",
+                    "type": "heading",
+                    "width": 12,
+                    "text": "Data Jamaah"
+                },
+                {
+                    "id": "fld_title",
+                    "type": "radio",
+                    "key": "title",
+                    "label": "Title",
+                    "placeholder": null,
+                    "helpText": null,
+                    "required": true,
+                    "width": 12,
+                    "layout": {
+                        "optionColumns": 1
+                    },
+                    "options": [
+                        { "value": "tn", "label": "Tuan" },
+                        { "value": "ny", "label": "Nyonya" },
+                        { "value": "nn", "label": "Nona" }
+                    ],
+                    "visibleWhen": null
+                },
+                {
+                    "id": "fld_tanggal",
+                    "type": "date_parts",
+                    "key": "tanggal_pengisian",
+                    "label": "Tanggal Pengisian",
+                    "placeholder": null,
+                    "helpText": null,
+                    "required": true,
+                    "width": 12,
+                    "validation": {
+                        "minDate": "2020-01-01",
+                        "maxDate": "2030-12-31"
+                    },
+                    "visibleWhen": null
+                },
+                {
+                    "id": "fld_bawa_anak",
+                    "type": "radio",
+                    "key": "bawa_anak",
+                    "label": "Apakah Anda Membawa anak di bawah 16 tahun?",
+                    "placeholder": null,
+                    "helpText": "Pilih Ya jika anak di bawah 16 tahun",
+                    "required": true,
+                    "width": 12,
+                    "layout": {
+                        "optionColumns": 2
+                    },
+                    "options": [
+                        { "value": "ya", "label": "Ya" },
+                        { "value": "tidak", "label": "Tidak" }
+                    ],
+                    "visibleWhen": null
+                },
+                {
+                    "id": "fld_nama_anak",
+                    "type": "text",
+                    "key": "nama_anak",
+                    "label": "Nama Anak",
+                    "placeholder": "Nama lengkap anak",
+                    "helpText": null,
+                    "required": true,
+                    "width": 12,
+                    "validation": {
+                        "minLength": 1,
+                        "maxLength": 150
+                    },
+                    "visibleWhen": {
+                        "logic": "all",
+                        "conditions": [
+                            {
+                                "fieldId": "fld_bawa_anak",
+                                "operator": "eq",
+                                "value": "ya"
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "sec_alamat",
+            "title": "Alamat",
+            "description": "Alamat sesuai KTP",
+            "fields": [
+                {
+                    "id": "fld_provinsi",
+                    "type": "region_select",
+                    "key": "provinsi",
+                    "label": "Provinsi",
+                    "placeholder": "Pilih provinsi",
+                    "helpText": null,
+                    "required": true,
+                    "width": 12,
+                    "level": "province",
+                    "dependsOn": null,
+                    "visibleWhen": null
+                },
+                {
+                    "id": "fld_kota",
+                    "type": "region_select",
+                    "key": "kota_kabupaten",
+                    "label": "Kota/Kabupaten",
+                    "placeholder": "Pilih kota/kabupaten",
+                    "helpText": null,
+                    "required": true,
+                    "width": 12,
+                    "level": "regency",
+                    "dependsOn": "fld_provinsi",
+                    "visibleWhen": null
+                },
+                {
+                    "id": "fld_alamat",
+                    "type": "textarea",
+                    "key": "alamat",
+                    "label": "Alamat Sesuai KTP",
+                    "placeholder": "Jl. ...",
+                    "helpText": null,
+                    "required": true,
+                    "width": 12,
+                    "validation": {
+                        "minLength": 5,
+                        "maxLength": 500
+                    },
+                    "visibleWhen": null
+                }
+            ]
+        },
+        {
+            "id": "sec_paket",
+            "title": "Paket & Pembayaran",
+            "description": null,
+            "fields": [
+                {
+                    "id": "fld_paket",
+                    "type": "select",
+                    "key": "paket",
+                    "label": "Pilihan Paket",
+                    "placeholder": "Pilih paket",
+                    "helpText": null,
+                    "required": true,
+                    "width": 6,
+                    "options": [
+                        { "value": "reguler", "label": "Reguler" },
+                        { "value": "premium", "label": "Premium" },
+                        { "value": "hemat", "label": "Hemat" }
+                    ],
+                    "visibleWhen": null
+                },
+                {
+                    "id": "fld_jumlah_jamaah",
+                    "type": "stepper",
+                    "key": "jumlah_jamaah",
+                    "label": "Jumlah Jamaah",
+                    "placeholder": null,
+                    "helpText": null,
+                    "required": true,
+                    "width": 6,
+                    "validation": {
+                        "min": 1,
+                        "max": 20
+                    },
+                    "defaultValue": 1,
+                    "visibleWhen": null
+                },
+                {
+                    "id": "fld_dp_jamaah",
+                    "type": "currency",
+                    "key": "dp",
+                    "label": "DP Jamaah",
+                    "placeholder": null,
+                    "helpText": "Masukkan nominal rupiah tanpa titik",
+                    "required": false,
+                    "width": 6,
+                    "validation": {
+                        "min": 0,
+                        "max": 999999999999
+                    },
+                    "visibleWhen": null
+                },
+                {
+                    "id": "fld_foto_ktp",
+                    "type": "file_upload",
+                    "key": "foto_ktp",
+                    "label": "Foto KTP",
+                    "placeholder": null,
+                    "helpText": "Maks 4 MB; JPG, PNG, WebP, atau PDF",
+                    "required": true,
+                    "width": 6,
+                    "multiple": false,
+                    "maxFiles": 1,
+                    "accept": [
+                        "image/jpeg",
+                        "image/png",
+                        "image/webp",
+                        "application/pdf"
+                    ],
+                    "visibleWhen": null
+                }
+            ]
+        }
+    ],
+    "settings": {
+        "submitLabel": "Kirim",
+        "successMessage": "Jawaban berhasil dikirim.",
+        "header": {
+            "assetId": null,
+            "title": "Form Pendaftaran Umroh Online",
+            "subtitle": "Silahkan isi dan lengkapi data dibawah ini"
+        },
+        "theme": {
+            "primaryColor": "#1d4ed8",
+            "buttonTextColor": "#ffffff",
+            "backgroundColor": "#f3f4f6",
+            "surfaceColor": "#ffffff",
+            "textColor": "#111827"
+        },
+        "footer": {
+            "text": "PT. Almira Berkah Abadi",
+            "backgroundColor": "#e87722"
+        }
+    }
+}

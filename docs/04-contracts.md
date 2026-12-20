@@ -1,0 +1,571 @@
+# 04 — Kontrak Route, Props, dan Payload
+
+Kontrak ini adalah baseline **approved** untuk implementasi. Perubahan harus melalui orchestrator dan dicatat di `.agent/STATE.md`.
+
+## 1. Konvensi umum
+
+- Semua route di `routes/web.php`, middleware `web` + `auth` + middleware user aktif, kecuali route login.
+- Route model binding memakai ID numerik. Daftarkan `submissions/export` sebelum `submissions/{submission}` atau batasi parameter numerik.
+- Route name memakai dot; frontend boleh memakai Wayfinder (generated) atau path literal dari kontrak.
+- Halaman Inertia memakai nama halaman di kontrak (mis. `forms/fill` → `resources/js/pages/forms/fill.tsx`).
+- Shared props Inertia untuk semua halaman terautentikasi:
+
+```ts
+type SharedProps = {
+    auth: {
+        user: { id: number; name: string; email: string; role: 'admin' | 'cs' };
+        can: {
+            manageForms: boolean; // role === 'admin'
+            manageUsers: boolean; // role === 'admin'
+            deleteSubmissions: boolean; // role === 'admin'
+        };
+    };
+    flash: {
+        success: string | null;
+        error: string | null;
+        info: string | null;
+    };
+};
+```
+
+- Semua CS dan Admin boleh melihat/mengedit/mengekspor submission; `deleteSubmissions` hanya Admin.
+- Error validasi Inertia: redirect back dengan `errors` standar Laravel. Key error jawaban dinamis: `answers.<fieldId>`; error umum jawaban: `answers`; error revisi: `base_revision_no`; error upload: `file`; error user: nama field.
+- Endpoint JSON:
+    - Request: `Accept: application/json`; untuk JSON gunakan `Content-Type: application/json`; untuk upload `multipart/form-data`.
+    - CSRF: kirim `X-XSRF-TOKEN` dari cookie `XSRF-TOKEN` (axios/Inertia sudah mengatur).
+    - Error validasi: HTTP 422 `{ "message": string, "errors": { "<key>": string[] } }`.
+    - 401/403/404/419 mengikuti standar Laravel dengan `{ "message": string }` untuk 401/403/404.
+    - Sukses: 200/201 `{ "data": ... }` kecuali disebut lain.
+- Semua waktu di props/JSON dikirim ISO 8601 UTC (mis. `2026-12-17T08:00:00Z`); frontend menampilkan Asia/Jakarta. Tanggal filter `date_from`/`date_to` adalah tanggal Asia/Jakarta (`YYYY-MM-DD`), inklusif.
+- `FileMeta`:
+
+```ts
+type FileMeta = {
+    id: number;
+    original_name: string;
+    mime_type: string;
+    size_bytes: number;
+    preview_url: string; // GET /files/{id}
+    download_url: string; // GET /files/{id}/download
+};
+```
+
+- `FormSchema` sesuai `docs/03-form-schema.md`.
+
+## 2. Auth, root, dan pengaturan starter kit
+
+| Method | Path                                                       | Name        | Keterangan                                                                                                                         |
+| ------ | ---------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/`                                                        | `home`      | Auth → redirect `/forms`; guest → redirect `/login`.                                                                               |
+| —      | `/login`, `/logout`, `/forgot-password`, `/reset-password` | starter kit | Pertahankan alur login/logout/reset password starter kit.                                                                          |
+| —      | `/register`                                                | dihapus     | Registrasi publik menghasilkan 404.                                                                                                |
+| —      | settings profil/password                                   | starter kit | Pertahankan ubah profil & password sendiri. Hapus ability hapus akun sendiri dan verifikasi email wajib; appearance boleh dihapus. |
+
+Halaman login memakai halaman starter kit yang disesuaikan tanpa tautan registrasi. User nonaktif gagal login dengan pesan umum `"Akun Anda dinonaktifkan. Hubungi Admin."` dan sesi lamanya ditolak middleware.
+
+## 3. Region (JSON)
+
+### `GET /regions/{level}` — `regions.index`
+
+Auth. `{level}`: `province` | `regency` | `district` | `village`; level lain → 404.
+
+Query:
+
+| Param         | Aturan                                                                                                                                  |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `parent_code` | Wajib untuk `regency`/`district`/`village` (kode induk langsung); harus kosong untuk `province`. Jika salah → 422 `errors.parent_code`. |
+| `search`      | Opsional; string 1–100; filter nama mengandung kata kunci.                                                                              |
+| `limit`       | Opsional; integer 1–100; default 50.                                                                                                    |
+
+Response 200:
+
+```json
+{ "data": [{ "code": "31", "name": "DKI JAKARTA" }] }
+```
+
+Diurutkan berdasarkan `name`. Parent code yang tidak ada → `data: []`.
+
+## 4. Admin — form dan builder
+
+### `GET /admin/forms` — `admin.forms.index`
+
+Halaman: `admin/forms/index`. Hanya Admin.
+
+```ts
+props = {
+    forms: Array<{
+        id: number;
+        name: string;
+        status: 'draft' | 'published' | 'archived';
+        published_version_no: number | null;
+        submissions_count: number; // submission aktif (tidak terhapus)
+        updated_at: string;
+    }>,
+};
+```
+
+Urut `updated_at` desc. Tidak ada pagination (jumlah form internal kecil).
+
+### `POST /admin/forms` — `admin.forms.store`
+
+Inertia. Body: `{ name: string }` (wajib, 1–255). Hanya Admin.
+Membuat form `status=draft`, versi draft v1 dengan schema default: satu section kosong berjudul `"Bagian 1"`, `header.title = name`, settings default lain sesuai `docs/03-form-schema.md`.
+Sukses: redirect ke `admin.forms.builder`. Error: `errors.name`.
+
+### `GET /admin/forms/{form}/builder` — `admin.forms.builder`
+
+Halaman: `admin/forms/builder`. Hanya Admin. Form archived tetap bisa dilihat read-only (frontend menonaktifkan simpan/publish).
+
+```ts
+props = {
+  form: {
+    id: number
+    name: string
+    description: string | null
+    status: 'draft' | 'published' | 'archived'
+    current_version_id: number | null
+    published_version_no: number | null
+  }
+  version: {                 // versi draft kerja
+    id: number
+    version_no: number
+    status: 'draft'
+    schema: FormSchema
+    updated_at: string
+  }
+  assets: Array<{
+    id: number
+    url: string              // /form-assets/{id}
+    name: string
+    mime_type: string
+    size_bytes: number
+  }>
+}
+```
+
+### `PUT /admin/forms/{form}/builder` — `admin.forms.builder.save`
+
+JSON. Hanya Admin. Body:
+
+```json
+{
+    "version_id": 12,
+    "schema": { "schemaVersion": 1, "sections": [], "settings": {} }
+}
+```
+
+- `version_id` harus versi draft milik form dan belum berubah; form archived ditolak.
+- Schema divalidasi dengan aturan simpan draft (`docs/03-form-schema.md` §7.1), boleh belum lengkap untuk publish.
+- Sukses 200:
+
+```json
+{
+    "data": {
+        "version": {
+            "id": 12,
+            "version_no": 2,
+            "status": "draft",
+            "schema": {},
+            "updated_at": "..."
+        }
+    }
+}
+```
+
+- Error 422: `errors.schema` (string[]) untuk schema tidak valid; `errors.version_id` jika versi salah/usang/form diarsipkan.
+
+### `POST /admin/forms/{form}/publish` — `admin.forms.publish`
+
+JSON. Hanya Admin. Body: `{ "version_id": number }`.
+
+- Validasi publish lengkap (`docs/03-form-schema.md` §7.2).
+- Transaksi: published lama → archived; draft → published; form `status=published`, `current_version_id` diperbarui; buat draft kerja baru `version_no = published.version_no + 1` dengan salinan schema.
+- Sukses 200:
+
+```json
+{
+    "data": {
+        "form": {
+            "id": 1,
+            "name": "Form Umroh",
+            "status": "published",
+            "current_version_id": 15,
+            "published_version_no": 1
+        },
+        "published_version": {
+            "id": 15,
+            "version_no": 1,
+            "published_at": "2026-12-17T09:00:00Z"
+        },
+        "working_draft": { "id": 16, "version_no": 2 }
+    }
+}
+```
+
+- Error 422: `errors.schema` atau `errors.version_id`. Gagal publish tidak mengubah state apa pun.
+
+### `POST /admin/forms/{form}/archive` — `admin.forms.archive`
+
+JSON. Hanya Admin. Tanpa body. Idempotent. Sukses 200:
+
+```json
+{ "data": { "form": { "id": 1, "status": "archived" } } }
+```
+
+### `GET /admin/forms/{form}/preview` — `admin.forms.preview`
+
+Halaman: `admin/forms/preview`. Hanya Admin. Memakai versi draft kerja yang tersimpan (bukan state lokal yang belum disimpan). Props:
+
+```ts
+props = {
+  form: { id: number; name: string }
+  version: { id: number; version_no: number; status: 'draft'; schema: FormSchema }
+  assets: Array<{ id: number; url: string; name: string; mime_type: string; size_bytes: number }>
+  preview: true
+}
+```
+
+Preview tidak membuat draft/submission, tidak mengirim email, dan menonaktifkan upload file (tampilkan keterangan bahwa upload hanya tersedia saat mengisi form).
+
+### `POST /admin/forms/{form}/assets` — `admin.forms.assets.store`
+
+JSON multipart. Hanya Admin. Field: `file` (wajib; `image/jpeg`, `image/png`, `image/webp`; maks 4 MB). Sukses 201:
+
+```json
+{
+    "data": {
+        "asset": {
+            "id": 7,
+            "url": "/form-assets/7",
+            "name": "logo.png",
+            "mime_type": "image/png",
+            "size_bytes": 12000
+        }
+    }
+}
+```
+
+Error 422: `errors.file`.
+
+### `GET /form-assets/{formAsset}` — `form-assets.show`
+
+Auth (semua user login). Mengembalikan gambar inline dari disk privat (`Cache-Control: private, no-store`). 404 jika tidak ada.
+
+## 5. Region, file, dan form untuk CS/Admin
+
+### `GET /forms` — `forms.index`
+
+Halaman: `forms/index`. Semua user login. Hanya form `status=published`, urut nama.
+
+```ts
+props = {
+    forms: Array<{
+        id: number;
+        name: string;
+        description: string | null;
+        published_version_no: number;
+        draft: { updated_at: string } | null; // draft milik user saat ini
+    }>,
+};
+```
+
+### `GET /forms/{form}/fill` — `forms.fill`
+
+Halaman: `forms/fill`. Semua user login. Form harus `published`; selain itu 404. Props:
+
+```ts
+props = {
+  form: { id: number; name: string }
+  version: { id: number; version_no: number; schema: FormSchema } // published terbaru
+  draft: { answers: Record<string, unknown>; updated_at: string } | null
+  files: Record<string, FileMeta>   // hanya file yang direferensikan draft; {} jika tidak ada
+  upgradeNotice: string | null      // terisi jika draft dimigrasikan ke versi baru
+}
+```
+
+- Jika draft ada pada versi published lama, backend memigrasikannya sesuai `docs/03-form-schema.md` §8 sebelum mengembalikan props dan menyimpan hasil migrasi.
+- Frontend menyimpan `draft.updated_at` untuk ditampilkan; tidak ada optimistic lock pada draft (satu draft hanya bisa diubah pemiliknya).
+
+### `PUT /forms/{form}/draft` — `forms.draft.save`
+
+Inertia. Semua user login. Form harus `published`.
+
+Body: `{ "answers": { "fld_...": "..." } }` — objek jawaban lengkap (replace, bukan patch), mengikuti aturan draft `docs/03-form-schema.md` §6.2.
+
+- Backend memigrasikan draft lama dulu bila versi published berubah, lalu menyimpan `answers` ke draft versi terbaru (upsert satu baris per user+form).
+- Sukses: redirect back, `flash.success = "Draft tersimpan."`; props `draft` terbarui.
+- Error validasi: redirect back dengan `errors` (`answers`, `answers.<fieldId>`, atau `file`).
+
+### `POST /forms/{form}/submit` — `forms.submit`
+
+Inertia. Semua user login. Form harus `published`.
+
+Body:
+
+```json
+{ "answers": {}, "idempotency_key": "uuid-v4" }
+```
+
+Aturan:
+
+- `idempotency_key` wajib UUID; frontend membuat satu UUID per sesi halaman fill dan memakainya ulang untuk retry submit.
+- Jika sudah ada submission dengan key tersebut:
+    - milik user yang sama → redirect ke `submissions.show` dengan `flash.info = "Form ini sudah dikirim sebelumnya."`;
+    - milik user lain → error validasi `idempotency_key`.
+- Validasi final jawaban terhadap versi published terbaru (`docs/03-form-schema.md` §6.3). Field tersembunyi diabaikan.
+- Transaksi: kunci draft user (jika ada) → buat `submissions` + `submission_revisions` revisi 1 → ikat file → hapus draft → activity log `submission_submitted` → commit → queue email ke `created_by`.
+- Sukses: redirect ke `submissions.show` dengan `flash.success = "Form berhasil dikirim."`.
+- Error: redirect back dengan `errors.answers.<fieldId>` / `errors.answers` / `errors.idempotency_key`.
+
+### `POST /files` — `files.store`
+
+JSON multipart. Semua user login.
+
+| Field             | Aturan                                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `file`            | Wajib; file; ukuran ≤ 4.194.304 byte; MIME harus termasuk `accept` field                                                 |
+| `field_id`        | Wajib; harus field `file_upload` di `form_version_id`                                                                    |
+| `form_version_id` | Wajib; versi form yang ada (published/archived untuk edit; published untuk draft)                                        |
+| `submission_id`   | Opsional; hanya untuk edit submission aktif; jika ada, `form_version_id` harus sama dengan `submissions.form_version_id` |
+
+- Tanpa `submission_id`: file draft (`submission_id=null`), hanya boleh diakses uploader.
+- Dengan `submission_id`: file langsung terikat submission; semua user login boleh mengakses sesuai aturan submission (submission terhapus → hanya Admin).
+- Sukses 201:
+
+```json
+{
+    "data": {
+        "file": {
+            "id": 99,
+            "original_name": "ktp.jpg",
+            "mime_type": "image/jpeg",
+            "size_bytes": 823123,
+            "preview_url": "/files/99",
+            "download_url": "/files/99/download"
+        }
+    }
+}
+```
+
+- Error 422: `errors.file`, `errors.field_id`, `errors.form_version_id`, `errors.submission_id`.
+
+### `GET /files/{file}` — `files.show` dan `GET /files/{file}/download` — `files.download`
+
+Auth. Akses:
+
+- file tanpa submission → hanya `uploaded_by`;
+- file dengan submission → semua user login jika submission tidak terhapus; jika submission terhapus hanya Admin.
+
+`show` mengembalikan file inline; `download` mengembalikan attachment dengan nama asli. Header `Cache-Control: private, no-store`. Selain akses → 403/404.
+
+## 6. Submission, revisi, export
+
+### `GET /submissions` — `submissions.index`
+
+Halaman: `submissions/index`. Semua user login. Query filter:
+
+| Param                  | Aturan                                                               |
+| ---------------------- | -------------------------------------------------------------------- |
+| `form_id`              | opsional; integer; harus ada                                         |
+| `created_by`           | opsional; integer; harus ada di users                                |
+| `date_from`, `date_to` | opsional; `YYYY-MM-DD`; inklusif Asia/Jakarta; `date_from ≤ date_to` |
+| `trashed`              | opsional; `only` atau `with`; **hanya Admin** (CS mengirim → 403)    |
+| `page`                 | opsional integer ≥ 1                                                 |
+
+Default: hanya submission aktif (`deleted_at=null`), urut `submitted_at` desc, 20 per halaman. Props:
+
+```ts
+props = {
+  filters: {
+    form_id: number | null
+    created_by: number | null
+    date_from: string | null
+    date_to: string | null
+    trashed: 'only' | 'with' | null
+  }
+  formOptions: Array<{ id: number; name: string }>      // semua form yang punya submission + form published
+  userOptions: Array<{ id: number; name: string }>
+  submissions: {
+    data: Array<{
+      id: number
+      form_id: number
+      form_name: string
+      form_version_no: number
+      created_by: { id: number; name: string }
+      submitted_at: string
+      current_revision_no: number
+      last_edited_at: string | null
+      last_edited_by: { id: number; name: string } | null
+      is_deleted: boolean
+      deleted_at: string | null
+    }>
+    meta: { current_page: number; last_page: number; per_page: number; total: number }
+    links: { prev: string | null; next: string | null }
+  }
+}
+```
+
+### `GET /submissions/export` — `submissions.export`
+
+Semua user login. Query: filter yang sama dengan index (`form_id`, `created_by`, `date_from`, `date_to`, `trashed` Admin-only) ditambah:
+
+- `form_id` **wajib**.
+- `format`: `xlsx` (default) atau `csv`.
+
+Response: unduhan file `submissions-form-{form_id}-{Ymd-His}.{xlsx|csv}`. Export memakai seluruh baris terfilter (bukan hanya halaman aktif), revisi terbaru tiap submission, label field sesuai versi form, metadata kolom: `submission_id`, `form_version_no`, `created_by`, `submitted_at`, `current_revision_no`, `last_edited_by`, `last_edited_at`. Detail kolom dan sanitasi di `docs/03-form-schema.md` §9 dan `docs/06-acceptance.md`. Catat activity log `submission_exported` (jumlah baris, format, form_id, jumlah filter; tanpa jawaban).
+
+Error: jika `Accept: application/json` → 422 JSON; jika request web → redirect back dengan `errors`/`flash.error` (`form_id` wajib, format tidak valid, dsb).
+
+### `GET /submissions/{submission}` — `submissions.show`
+
+Halaman: `submissions/show`. Semua user login; submission terhapus hanya Admin (CS → 404). Props:
+
+```ts
+props = {
+  submission: {
+    id: number
+    form_id: number
+    form_name: string
+    created_by: { id: number; name: string }
+    submitted_at: string
+    current_revision_no: number
+    last_edited_by: { id: number; name: string } | null
+    last_edited_at: string | null
+    deleted_at: string | null
+  }
+  schema: FormSchema                 // versi form submission
+  answers: Record<string, unknown>   // jawaban revisi aktif (kanonik)
+  files: Record<string, FileMeta>
+  revisions: Array<{
+    revision_no: number
+    edited_by: { id: number; name: string }
+    created_at: string
+    change_reason: string | null
+    changes: Array<{ field_id: string; label: string; before: string; after: string }>
+  }>
+}
+```
+
+- `revisions` urut terbaru lebih dulu. Revisi 1 `changes: []`.
+- `changes` hanya berisi field yang nilainya berubah, dalam urutan schema (field yang sudah tidak ada di schema saat ini ditaruh di akhir dengan label terbaik yang tersedia). `before`/`after` adalah string tampilan siap render; nilai kosong = `""`.
+
+### `GET /submissions/{submission}/edit` — `submissions.edit`
+
+Halaman: `submissions/edit`. Semua user login; submission terhapus → redirect ke detail dengan `flash.error = "Submission terhapus tidak dapat diedit."` (tidak boleh mengedit sebelum restore). Props:
+
+```ts
+props = {
+  submission: {
+    id: number
+    form_id: number
+    form_name: string
+    form_version_id: number
+    form_version_no: number
+    current_revision_no: number
+    created_by: { id: number; name: string }
+    submitted_at: string
+  }
+  schema: FormSchema
+  answers: Record<string, unknown>
+  files: Record<string, FileMeta>
+  base_revision_no: number
+}
+```
+
+### `PUT /submissions/{submission}` — `submissions.update`
+
+Inertia. Semua user login. Submission terhapus ditolak dengan error `submission`.
+
+Body:
+
+```json
+{ "answers": {}, "base_revision_no": 2, "change_reason": "Koreksi nama" }
+```
+
+- `base_revision_no` wajib integer; `change_reason` nullable string maks 500.
+- Validasi jawaban memakai schema versi submission (aturan final yang sama dengan submit). Upload file baru memakai `POST /files` dengan `submission_id` = submission ini.
+- Transaksi: kunci row submission; jika `current_revision_no != base_revision_no` → error validasi `base_revision_no` (`"Submission telah diubah oleh pengguna lain. Muat ulang halaman sebelum menyimpan."`); buat revisi baru; update `current_revision_no`, `last_edited_by`, `last_edited_at`; activity log `submission_edited`; commit. **Tidak ada email.**
+- Sukses: redirect ke `submissions.show` dengan `flash.success = "Perubahan tersimpan sebagai revisi baru."`.
+- Error: redirect back dengan `errors.answers.<fieldId>` / `errors.answers` / `errors.base_revision_no` / `errors.change_reason` / `errors.submission`.
+
+### `DELETE /submissions/{submission}` — `submissions.destroy`
+
+Inertia. **Hanya Admin**. Soft delete; activity log `submission_deleted`; redirect ke `submissions.index` dengan `flash.success = "Submission dipindahkan ke sampah."` Sudah terhapus → redirect back `flash.info`.
+
+### `POST /submissions/{submission}/restore` — `submissions.restore`
+
+Inertia. **Hanya Admin**. Restore soft delete; activity log `submission_restored`; redirect back dengan `flash.success = "Submission dipulihkan."`
+
+## 7. Admin — pengguna
+
+### `GET /admin/users` — `admin.users.index`
+
+Halaman: `admin/users/index`. Hanya Admin.
+
+```ts
+props = {
+    users: Array<{
+        id: number;
+        name: string;
+        email: string;
+        role: 'admin' | 'cs';
+        is_active: boolean;
+        created_at: string;
+    }>,
+};
+```
+
+Urut nama. Tanpa pagination.
+
+### `POST /admin/users` — `admin.users.store`
+
+Inertia. Hanya Admin. Body: `{ name, email, password, password_confirmation, role, is_active? }`.
+
+- `name` wajib 1–255; `email` wajib email valid, unik (lowercase); `password` wajib confirmed + aturan `Password::defaults()` starter kit; `role` in `admin`,`cs`; `is_active` boolean default true.
+- Sukses: redirect back `flash.success = "Pengguna dibuat."`; activity log `user_created`.
+
+### `PUT /admin/users/{user}` — `admin.users.update`
+
+Inertia. Hanya Admin. Body: `{ name, email, role, is_active, password?: string|null, password_confirmation?: string|null }`.
+
+- `password` opsional; jika diisi wajib confirmed + aturan password.
+- Proteksi: Admin tidak dapat menonaktifkan atau menurunkan role dirinya sendiri; perubahan yang membuat tidak ada Admin aktif tersisa ditolak. Error pada field `is_active` atau `role`.
+- Sukses: redirect back `flash.success = "Pengguna diperbarui."`; activity log `user_updated` (+ `user_deactivated` bila berubah menjadi nonaktif).
+- Tidak ada route hapus user.
+
+## 8. Ringkasan route name
+
+```text
+home
+regions.index
+forms.index
+forms.fill
+forms.draft.save
+forms.submit
+
+files.store
+files.show
+files.download
+form-assets.show
+
+admin.forms.index
+admin.forms.store
+admin.forms.builder
+admin.forms.builder.save
+admin.forms.publish
+admin.forms.archive
+admin.forms.preview
+admin.forms.assets.store
+
+submissions.index
+submissions.export
+submissions.show
+submissions.edit
+submissions.update
+submissions.destroy
+submissions.restore
+
+admin.users.index
+admin.users.store
+admin.users.update
+```

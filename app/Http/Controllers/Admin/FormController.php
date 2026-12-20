@@ -1,0 +1,188 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\PublishFormRequest;
+use App\Http\Requests\Admin\SaveBuilderRequest;
+use App\Http\Requests\Admin\StoreFormRequest;
+use App\Models\Form;
+use App\Models\FormVersion;
+use App\Models\User;
+use App\Services\FormArchiver;
+use App\Services\FormAssetService;
+use App\Services\FormPublisher;
+use App\Services\FormVersionService;
+use App\Support\Iso8601;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class FormController extends Controller
+{
+    public function __construct(private readonly FormAssetService $assetService) {}
+
+    public function index(): Response
+    {
+        $forms = Form::query()
+            ->with('currentVersion')
+            ->withCount('submissions')
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $payload = $forms->map(fn (Form $form): array => [
+            'id' => $form->id,
+            'name' => $form->name,
+            'status' => $form->status->value,
+            'published_version_no' => $form->currentVersion?->version_no,
+            'submissions_count' => (int) ($form->submissions_count ?? 0),
+            'updated_at' => Iso8601::utcRequired($form->updated_at ?? Carbon::now('UTC')),
+        ])->all();
+
+        return Inertia::render('admin/forms/index', [
+            'forms' => $payload,
+        ]);
+    }
+
+    public function store(StoreFormRequest $request, FormVersionService $versionService): RedirectResponse
+    {
+        $validated = $request->validated();
+
+        /** @var string $name */
+        $name = $validated['name'];
+
+        $form = $versionService->createFormWithDefaultDraft($this->actor($request), $name);
+
+        return redirect()->route('admin.forms.builder', $form);
+    }
+
+    public function builder(Form $form, FormVersionService $versionService): Response
+    {
+        $draft = $versionService->workingDraft($form);
+        $published = $versionService->publishedVersion($form);
+
+        return Inertia::render('admin/forms/builder', [
+            'form' => [
+                'id' => $form->id,
+                'name' => $form->name,
+                'description' => $form->description,
+                'status' => $form->status->value,
+                'current_version_id' => $form->current_version_id,
+                'published_version_no' => $published?->version_no,
+            ],
+            'version' => $this->versionPayload($draft),
+            'assets' => $this->assetsPayload($form),
+        ]);
+    }
+
+    public function save(SaveBuilderRequest $request, Form $form, FormVersionService $versionService): JsonResponse
+    {
+        $validated = $request->validated();
+
+        /** @var array<array-key, mixed> $schema */
+        $schema = is_array($validated['schema'] ?? null) ? $validated['schema'] : [];
+
+        $version = $versionService->saveDraft(
+            $form,
+            (int) $validated['version_id'],
+            $schema,
+        );
+
+        return response()->json([
+            'data' => [
+                'version' => $this->versionPayload($version),
+            ],
+        ]);
+    }
+
+    public function publish(PublishFormRequest $request, Form $form, FormPublisher $publisher): JsonResponse
+    {
+        $validated = $request->validated();
+
+        $result = $publisher->publish(
+            $form,
+            (int) $validated['version_id'],
+            $this->actor($request),
+            $request->ip(),
+        );
+
+        return response()->json(['data' => $result]);
+    }
+
+    public function archive(Request $request, Form $form, FormArchiver $archiver): JsonResponse
+    {
+        $archived = $archiver->archive($form, $this->actor($request), $request->ip());
+
+        return response()->json([
+            'data' => [
+                'form' => [
+                    'id' => $archived->id,
+                    'status' => $archived->status->value,
+                ],
+            ],
+        ]);
+    }
+
+    public function preview(Form $form, FormVersionService $versionService): Response
+    {
+        $draft = $versionService->workingDraft($form);
+
+        return Inertia::render('admin/forms/preview', [
+            'form' => [
+                'id' => $form->id,
+                'name' => $form->name,
+            ],
+            'version' => [
+                'id' => $draft->id,
+                'version_no' => $draft->version_no,
+                'status' => 'draft',
+                'schema' => $draft->schema,
+            ],
+            'assets' => $this->assetsPayload($form),
+            'preview' => true,
+        ]);
+    }
+
+    /**
+     * @return array{id: int, version_no: int, status: string, schema: array<string, mixed>, updated_at: string}
+     */
+    private function versionPayload(FormVersion $version): array
+    {
+        return [
+            'id' => $version->id,
+            'version_no' => $version->version_no,
+            'status' => 'draft',
+            'schema' => $version->schema,
+            'updated_at' => Iso8601::utcRequired($version->updated_at ?? Carbon::now('UTC')),
+        ];
+    }
+
+    /**
+     * @return list<array{id: int, url: string, name: string, mime_type: string, size_bytes: int}>
+     */
+    private function assetsPayload(Form $form): array
+    {
+        $payload = [];
+
+        foreach ($form->assets()->get() as $asset) {
+            $payload[] = $this->assetService->payload($asset);
+        }
+
+        return $payload;
+    }
+
+    private function actor(Request $request): User
+    {
+        $user = $request->user();
+
+        if (! $user instanceof User) {
+            abort(403);
+        }
+
+        return $user;
+    }
+}

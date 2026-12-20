@@ -1,0 +1,201 @@
+import { Head, Link, router } from '@inertiajs/react';
+import { AlertCircle, ArrowRight, LayoutGrid, RefreshCw } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { EmptyState } from '@/components/app/empty-state';
+import { PageHeader } from '@/components/app/page-header';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+    Card,
+    CardContent,
+    CardDescription,
+    CardHeader,
+    CardTitle,
+} from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+import { formatDateTime } from '@/lib/format';
+import { index } from '@/routes/forms';
+import type { FormsIndexProps } from '@/types';
+
+function friendlyStatusMessage(status: number): string {
+    if (status === 401) {
+        return 'Sesi Anda telah berakhir. Silakan masuk kembali.';
+    }
+
+    if (status === 403) {
+        return 'Anda tidak memiliki akses untuk tindakan ini.';
+    }
+
+    if (status >= 500) {
+        return 'Terjadi kesalahan pada server. Silakan coba lagi.';
+    }
+
+    return 'Daftar form gagal dimuat. Silakan coba lagi.';
+}
+
+export default function FormsIndex({ forms = [] }: FormsIndexProps) {
+    const [loading, setLoading] = useState(false);
+    const [loadError, setLoadError] = useState<string | null>(null);
+
+    useEffect(() => {
+        const offStart = router.on('start', () => {
+            setLoading(true);
+            setLoadError(null);
+        });
+        const offFinish = router.on('finish', () => {
+            setLoading(false);
+        });
+        const offHttpException = router.on('httpException', (event) => {
+            event.preventDefault();
+            setLoading(false);
+            setLoadError(friendlyStatusMessage(event.detail.response.status));
+        });
+        const offNetworkError = router.on('networkError', (event) => {
+            event.preventDefault();
+            setLoading(false);
+            setLoadError(
+                'Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.',
+            );
+        });
+
+        return () => {
+            offStart();
+            offFinish();
+            offHttpException();
+            offNetworkError();
+        };
+    }, []);
+
+    return (
+        <>
+            <Head title="Form" />
+            <div className="space-y-6 p-4 md:p-6">
+                <PageHeader
+                    title="Form"
+                    description="Pilih form yang sudah dipublikasikan untuk diisi."
+                />
+
+                {loadError ? (
+                    <div
+                        role="alert"
+                        className="flex flex-col items-center gap-3 rounded-xl border border-destructive/40 bg-destructive/5 px-6 py-8 text-center"
+                    >
+                        <AlertCircle
+                            className="size-6 text-destructive"
+                            aria-hidden="true"
+                        />
+                        <div className="space-y-1">
+                            <p className="text-sm font-medium text-destructive">
+                                Gagal memuat daftar form.
+                            </p>
+                            <p className="text-sm text-muted-foreground">
+                                {loadError}
+                            </p>
+                        </div>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => router.reload({ only: ['forms'] })}
+                        >
+                            <RefreshCw aria-hidden="true" />
+                            Coba lagi
+                        </Button>
+                    </div>
+                ) : loading ? (
+                    <div
+                        role="status"
+                        aria-live="polite"
+                        aria-label="Memuat daftar form"
+                        className="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
+                    >
+                        {Array.from({ length: 3 }).map((_, cardIndex) => (
+                            <Card key={cardIndex} className="gap-4">
+                                <CardHeader className="space-y-3">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <Skeleton className="h-5 w-2/3" />
+                                        <Skeleton className="h-5 w-10" />
+                                    </div>
+                                    <Skeleton className="h-4 w-full" />
+                                    <Skeleton className="h-4 w-4/5" />
+                                </CardHeader>
+                                <CardContent className="space-y-3">
+                                    <Skeleton className="h-5 w-32" />
+                                    <Skeleton className="h-9 w-full sm:w-32" />
+                                </CardContent>
+                            </Card>
+                        ))}
+                    </div>
+                ) : forms.length === 0 ? (
+                    <EmptyState
+                        icon={LayoutGrid}
+                        title="Belum ada form yang dipublikasikan."
+                        description="Form yang diterbitkan Admin akan muncul di sini."
+                    />
+                ) : (
+                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                        {forms.map((form) => (
+                            <Card key={form.id} className="gap-4">
+                                <CardHeader className="space-y-2">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <CardTitle className="text-base">
+                                            {form.name}
+                                        </CardTitle>
+                                        <Badge
+                                            variant="outline"
+                                            className="shrink-0"
+                                        >
+                                            v{form.published_version_no}
+                                        </Badge>
+                                    </div>
+                                    {form.description && (
+                                        <CardDescription>
+                                            {form.description}
+                                        </CardDescription>
+                                    )}
+                                </CardHeader>
+                                <CardContent className="space-y-3">
+                                    {form.draft && (
+                                        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                            <Badge variant="secondary">
+                                                Draft tersimpan
+                                            </Badge>
+                                            <span>
+                                                {formatDateTime(
+                                                    form.draft.updated_at,
+                                                )}
+                                            </span>
+                                        </div>
+                                    )}
+                                    <Button
+                                        asChild
+                                        className="w-full sm:w-auto"
+                                    >
+                                        <Link href={`/forms/${form.id}/fill`}>
+                                            {form.draft
+                                                ? 'Lanjutkan Draft'
+                                                : 'Isi Form'}
+                                            <ArrowRight
+                                                className="size-4"
+                                                aria-hidden="true"
+                                            />
+                                        </Link>
+                                    </Button>
+                                </CardContent>
+                            </Card>
+                        ))}
+                    </div>
+                )}
+            </div>
+        </>
+    );
+}
+
+FormsIndex.layout = {
+    breadcrumbs: [
+        {
+            title: 'Form',
+            href: index(),
+        },
+    ],
+};

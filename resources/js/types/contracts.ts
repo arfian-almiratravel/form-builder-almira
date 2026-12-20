@@ -1,0 +1,161 @@
+import type { Role } from './auth';
+import type { FileMeta, FormSchema } from './form-schema';
+
+/** Props `GET /forms` — docs/04-contracts.md §5 */
+export type FormListItem = {
+    id: number;
+    name: string;
+    description: string | null;
+    published_version_no: number;
+    draft: { updated_at: string } | null;
+};
+
+export type FormsIndexProps = {
+    forms?: FormListItem[];
+};
+
+/** Props `GET /forms/{form}/fill` — docs/04-contracts.md §5 */
+export type FormFillProps = {
+    form: { id: number; name: string };
+    version: { id: number; version_no: number; schema: FormSchema };
+    draft: { answers: Record<string, unknown>; updated_at: string } | null;
+    files: Record<string, FileMeta>;
+    upgradeNotice: string | null;
+};
+
+/** Props `GET /submissions/{submission}` — docs/04-contracts.md §6 */
+export type SubmissionRevisionChange = {
+    field_id: string;
+    label: string;
+    before: string;
+    after: string;
+};
+
+export type SubmissionRevision = {
+    revision_no: number;
+    edited_by: { id: number; name: string };
+    created_at: string;
+    change_reason: string | null;
+    changes: SubmissionRevisionChange[];
+};
+
+export type SubmissionDetail = {
+    id: number;
+    form_id: number;
+    form_name: string;
+    created_by: { id: number; name: string };
+    submitted_at: string;
+    current_revision_no: number;
+    last_edited_by: { id: number; name: string } | null;
+    last_edited_at: string | null;
+    deleted_at: string | null;
+};
+
+export type SubmissionShowProps = {
+    submission: SubmissionDetail;
+    schema: FormSchema;
+    answers: Record<string, unknown>;
+    files: Record<string, FileMeta>;
+    revisions: SubmissionRevision[];
+};
+
+/** Props `GET /submissions/{submission}/edit` — docs/04-contracts.md §6 */
+export type SubmissionEditSummary = {
+    id: number;
+    form_id: number;
+    form_name: string;
+    form_version_id: number;
+    form_version_no: number;
+    current_revision_no: number;
+    created_by: { id: number; name: string };
+    submitted_at: string;
+};
+
+export type SubmissionEditProps = {
+    submission: SubmissionEditSummary;
+    schema: FormSchema;
+    answers: Record<string, unknown>;
+    files: Record<string, FileMeta>;
+    base_revision_no: number;
+};
+
+/** Props `GET /admin/forms` — docs/04-contracts.md §4 */
+export type AdminFormListItem = {
+    id: number;
+    name: string;
+    status: 'draft' | 'published' | 'archived';
+    published_version_no: number | null;
+    submissions_count: number;
+    updated_at: string;
+};
+
+export type AdminFormsIndexProps = {
+    forms?: AdminFormListItem[];
+};
+
+/** Props `GET /submissions` — docs/04-contracts.md §6 */
+export type SubmissionFilters = {
+    form_id: number | null;
+    created_by: number | null;
+    date_from: string | null;
+    date_to: string | null;
+    trashed: 'only' | 'with' | null;
+};
+
+export type SubmissionRow = {
+    id: number;
+    form_id: number;
+    form_name: string;
+    form_version_no: number;
+    created_by: { id: number; name: string };
+    submitted_at: string;
+    current_revision_no: number;
+    last_edited_at: string | null;
+    last_edited_by: { id: number; name: string } | null;
+    is_deleted: boolean;
+    deleted_at: string | null;
+};
+
+export type PaginationMeta = {
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+};
+
+export type PaginationLinks = {
+    prev: string | null;
+    next: string | null;
+};
+
+export type SubmissionListPayload = {
+    data: SubmissionRow[];
+    meta: PaginationMeta;
+    links: PaginationLinks;
+};
+
+export type SelectOption = {
+    id: number;
+    name: string;
+};
+
+export type SubmissionsIndexProps = {
+    filters: SubmissionFilters;
+    formOptions: SelectOption[];
+    userOptions: SelectOption[];
+    submissions: SubmissionListPayload;
+};
+
+/** Props `GET /admin/users` — docs/04-contracts.md §7 */
+export type AdminUserListItem = {
+    id: number;
+    name: string;
+    email: string;
+    role: Role;
+    is_active: boolean;
+    created_at: string;
+};
+
+export type AdminUsersIndexProps = {
+    users: AdminUserListItem[];
+};

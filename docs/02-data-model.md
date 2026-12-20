@@ -1,0 +1,265 @@
+# 02 — Data Model
+
+Database: MySQL 8.x, InnoDB, utf8mb4. Semua waktu disimpan dalam UTC dan ditampilkan Asia/Jakarta. Jawaban, schema, dan metadata memakai kolom JSON.
+
+## 1. ERD ringkas
+
+```text
+users 1──* forms (created_by)
+forms 1──* form_versions
+forms 1──* form_assets
+forms 1──* submissions
+form_versions 1──* submissions
+form_versions 1──* files
+users 1──* submission_drafts
+forms 1──* submission_drafts
+form_versions 1──* submission_drafts
+
+submissions 1──* submission_revisions
+submissions 1──* files
+users 1──* submissions (created_by, last_edited_by)
+users 1──* submission_revisions (edited_by)
+users 1──* files (uploaded_by)
+users 1──* activity_logs
+
+provinces 1──* regencies 1──* districts 1──* villages
+```
+
+## 2. Tabel
+
+### 2.1 `users`
+
+| Kolom                          | Tipe               | Aturan                                                   |
+| ------------------------------ | ------------------ | -------------------------------------------------------- |
+| `id`                           | bigint unsigned PK |                                                          |
+| `name`                         | varchar(255)       | wajib                                                    |
+| `email`                        | varchar(255)       | unique, wajib                                            |
+| `email_verified_at`            | timestamp nullable | mengikuti starter kit; verifikasi email tidak diwajibkan |
+| `password`                     | varchar(255)       | hashed                                                   |
+| `role`                         | enum/varchar       | `admin` atau `cs`; default `cs`                          |
+| `is_active`                    | boolean            | default `true`                                           |
+| `remember_token`, `timestamps` |                    | standar Laravel                                          |
+
+Aturan:
+
+- Registrasi publik tidak tersedia. User dibuat Admin di `/admin/users` (atau seeder lokal).
+- Akun `is_active=false` tidak dapat login; sesi aktif ditolak di route berikutnya.
+- Admin tidak dapat menonaktifkan/menurunkan dirinya sendiri, dan tidak dapat menonaktifkan/menurunkan admin aktif terakhir.
+- Email unik case-insensitive (normalisasi lowercase saat simpan).
+
+### 2.2 `forms`
+
+| Kolom                      | Tipe                                           | Aturan                                            |
+| -------------------------- | ---------------------------------------------- | ------------------------------------------------- |
+| `id`                       | bigint unsigned PK                             |                                                   |
+| `name`                     | varchar(255)                                   | wajib                                             |
+| `description`              | text nullable                                  |                                                   |
+| `status`                   | enum/varchar                                   | `draft`, `published`, `archived`; default `draft` |
+| `current_version_id`       | bigint unsigned nullable FK `form_versions.id` | versi published yang sedang aktif                 |
+| `created_by`               | FK `users.id`                                  |                                                   |
+| `created_at`, `updated_at` | timestamp                                      |                                                   |
+
+Index: `status`, `current_version_id`.
+
+Catatan siklus FK: migration membuat `forms` lebih dulu tanpa FK `current_version_id`, lalu `form_versions`, lalu menambahkan FK (atau constraint ditambahkan di migration terpisah).
+
+### 2.3 `form_versions`
+
+| Kolom                      | Tipe                   | Aturan                                         |
+| -------------------------- | ---------------------- | ---------------------------------------------- |
+| `id`                       | bigint unsigned PK     |                                                |
+| `form_id`                  | FK `forms.id` cascade  |                                                |
+| `version_no`               | unsigned int           | unique per form; mulai 1                       |
+| `status`                   | enum/varchar           | `draft`, `published`, `archived`               |
+| `schema`                   | JSON                   | dokumen schema form (`docs/03-form-schema.md`) |
+| `published_at`             | timestamp nullable     | terisi saat published                          |
+| `published_by`             | FK `users.id` nullable |                                                |
+| `created_at`, `updated_at` | timestamp              |                                                |
+
+Unique: `(form_id, version_no)`. Index: `(form_id, status)`.
+
+Siklus versi:
+
+1. Form baru dibuat → `forms.status=draft`, `current_version_id=null`, satu `form_versions` v1 `status=draft`.
+2. Builder selalu mengedit versi `draft` milik form. Hanya ada satu versi `draft` per form.
+3. Publish:
+    - Validasi penuh schema draft.
+    - Versi published lama (jika ada) → `archived`.
+    - Versi draft → `published`, isi `published_at`, `published_by`.
+    - `forms.current_version_id` = versi yang baru published; `forms.status=published`.
+    - Buat versi draft baru `version_no = published.version_no + 1` dengan salinan schema published.
+    - Semua dalam satu transaksi.
+4. Versi `published` dan `archived` tidak boleh diubah schema-nya.
+5. Arsip form (`POST /admin/forms/{form}/archive`): `forms.status=archived`; form hilang dari daftar CS; submission dan versi tetap. Publish/arsip ulang di luar scope MVP.
+
+### 2.4 `form_assets`
+
+| Kolom                      | Tipe                  | Aturan            |
+| -------------------------- | --------------------- | ----------------- |
+| `id`                       | bigint unsigned PK    |                   |
+| `form_id`                  | FK `forms.id` cascade |                   |
+| `uploaded_by`              | FK `users.id`         |                   |
+| `original_name`            | varchar(255)          | nama asli file    |
+| `disk`                     | varchar(50)           | nama disk Laravel |
+| `path`                     | varchar(500)          | path privat       |
+| `mime_type`                | varchar(100)          | jpeg/png/webp     |
+| `size_bytes`               | unsigned bigint       | maks 4 MB         |
+| `created_at`, `updated_at` | timestamp             |                   |
+
+Aset yang direferensikan schema draft/published tidak dihapus otomatis. Jika aset dihapus dari schema, file fisik boleh dibiarkan (MVP).
+
+### 2.5 Master wilayah
+
+Empat tabel dengan kode wilayah sebagai primary key string:
+
+- `provinces`: `code` varchar(10) PK, `name` varchar(100).
+- `regencies`: `code` varchar(10) PK, `province_code` FK `provinces.code`, `name` varchar(100). Index `province_code`, `name`.
+- `districts`: `code` varchar(10) PK, `regency_code` FK `regencies.code`, `name` varchar(100). Index `regency_code`, `name`.
+- `villages`: `code` varchar(15) PK, `district_code` FK `districts.code`, `name` varchar(150), `postal_code` varchar(10) nullable. Index `district_code`, `name`.
+
+Aturan:
+
+- Kode memakai kode resmi dataset yang dipilih (BPS/Kemendagri), disimpan sebagai string.
+- Seeder idempotent (updateOrCreate/upsert). Dataset dicatat sumbernya di handoff T03-BE-FILL.
+- Bentuk jawaban wilayah adalah kode wilayah; nama wilayah di-resolve dari tabel saat menampilkan/mengekspor.
+
+### 2.6 `submission_drafts`
+
+| Kolom                      | Tipe                  | Aturan                                         |
+| -------------------------- | --------------------- | ---------------------------------------------- |
+| `id`                       | bigint unsigned PK    |                                                |
+| `form_id`                  | FK `forms.id` cascade |                                                |
+| `form_version_id`          | FK `form_versions.id` | versi published saat draft dibuat/dimigrasikan |
+| `user_id`                  | FK `users.id` cascade | pemilik draft                                  |
+| `answers`                  | JSON                  | objek parsial; lihat `docs/03-form-schema.md`  |
+| `created_at`, `updated_at` | timestamp             |                                                |
+
+Unique: `(form_id, user_id)`. Index: `user_id`.
+
+Aturan:
+
+- Satu draft per user per form. Disimpan manual oleh pemilik.
+- Draft hanya dapat dibaca/diubah pemiliknya. Admin dan CS lain tidak dapat melihat draft orang lain.
+- Draft tidak wajib valid lengkap; hanya struktur dasar.
+- Saat form menerbitkan versi published baru, draft lama dimigrasikan ketika pemilik membuka/menyimpan draft:
+    - `form_version_id` diganti ke versi published terbaru.
+    - Jawaban dipertahankan untuk field ID yang ada di versi baru **dan tipe field sama**; nilai yang tidak lagi valid bentuknya dibuang.
+    - Field baru mulai kosong; field yang dihapus dibuang.
+    - UI menampilkan notice bahwa form telah diperbarui.
+- Submit sukses menghapus draft user untuk form tersebut.
+
+### 2.7 `submissions`
+
+| Kolom                      | Tipe                   | Aturan                                             |
+| -------------------------- | ---------------------- | -------------------------------------------------- |
+| `id`                       | bigint unsigned PK     |                                                    |
+| `form_id`                  | FK `forms.id`          |                                                    |
+| `form_version_id`          | FK `form_versions.id`  | versi saat submit pertama; tidak berubah saat edit |
+| `created_by`               | FK `users.id`          | CS/Admin yang submit                               |
+| `submitted_at`             | timestamp              | waktu submit final pertama                         |
+| `current_revision_no`      | unsigned int           | default 1; menunjuk revisi aktif                   |
+| `last_edited_by`           | FK `users.id` nullable |                                                    |
+| `last_edited_at`           | timestamp nullable     |                                                    |
+| `idempotency_key`          | char(36)               | unique; dikirim frontend saat submit               |
+| `deleted_at`               | timestamp nullable     | soft delete (hanya Admin)                          |
+| `created_at`, `updated_at` | timestamp              |                                                    |
+
+Index: `(form_id, submitted_at)`, `created_by`, `deleted_at`, `form_version_id`.
+
+Aturan:
+
+- Tidak menyimpan jawaban di tabel ini; jawaban ada di `submission_revisions`.
+- `form_version_id` tidak pernah berubah. Edit setelah form punya versi baru tetap memakai versi submission ini.
+- Soft delete hanya Admin; restore mengisi `deleted_at=null`. CS tidak dapat melihat/mengakses submission terhapus.
+- `idempotency_key` mencegah submission ganda dari double click/retry. Key yang sama oleh user yang sama mengembalikan submission yang sudah ada; key milik user lain ditolak.
+
+### 2.8 `submission_revisions`
+
+| Kolom           | Tipe                        | Aturan                                 |
+| --------------- | --------------------------- | -------------------------------------- |
+| `id`            | bigint unsigned PK          |                                        |
+| `submission_id` | FK `submissions.id` cascade |                                        |
+| `revision_no`   | unsigned int                | mulai 1; unique per submission         |
+| `answers`       | JSON                        | jawaban kanonik final untuk revisi ini |
+| `change_reason` | varchar(500) nullable       | hanya revisi > 1; opsional             |
+| `edited_by`     | FK `users.id`               | revisi 1 = pembuat submission          |
+| `created_at`    | timestamp                   | immutable; tidak ada `updated_at`      |
+
+Unique: `(submission_id, revision_no)`. Index: `submission_id`.
+
+Aturan:
+
+- Revisi tidak pernah diupdate atau dihapus.
+- Revisi 1 dibuat saat submit final.
+- Edit membuat baris baru `revision_no = current + 1`; update `submissions.current_revision_no`, `last_edited_by`, `last_edited_at` dalam transaksi yang mengunci row submission.
+- `answers` hanya berisi field answerable yang terlihat, dikanonikalisasi sesuai `docs/03-form-schema.md`. Field tersembunyi tidak disimpan.
+- Alasan perubahan (`change_reason`) di-trim, nullable; maks 500 karakter.
+
+### 2.9 `files`
+
+| Kolom                      | Tipe                         | Aturan                                            |
+| -------------------------- | ---------------------------- | ------------------------------------------------- |
+| `id`                       | bigint unsigned PK           |                                                   |
+| `form_version_id`          | FK `form_versions.id`        | versi form tempat field berada                    |
+| `field_id`                 | varchar(64)                  | ID field di schema                                |
+| `uploaded_by`              | FK `users.id`                | pengunggah                                        |
+| `submission_id`            | FK `submissions.id` nullable | terisi saat file terkait submission (submit/edit) |
+| `original_name`            | varchar(255)                 | nama asli (sanitasi)                              |
+| `disk`                     | varchar(50)                  | disk privat                                       |
+| `path`                     | varchar(500)                 | path acak                                         |
+| `mime_type`                | varchar(100)                 | MIME terdeteksi server                            |
+| `size_bytes`               | unsigned bigint              | maks 4 MB = 4.194.304 byte                        |
+| `checksum_sha256`          | char(64) nullable            | hash isi file                                     |
+| `created_at`, `updated_at` | timestamp                    |                                                   |
+
+Index: `submission_id`, `(uploaded_by, submission_id)`, `(form_version_id, field_id)`.
+
+Aturan:
+
+- Upload file memerlukan `field_id` + `form_version_id` yang valid dan field bertipe `file_upload`; server memeriksa `accept`, ukuran ≤ 4 MB, MIME asli.
+- File draft: `submission_id=null`; hanya `uploaded_by` yang boleh preview/download.
+- File submission: `submission_id` terisi; semua user login (CS/Admin) boleh preview/download, termasuk file yang hanya direferensikan revisi lama. Submission terhapus: CS ditolak, Admin boleh (mengikuti policy submission).
+- Saat submit: file ID di jawaban harus milik uploader dan belum terikat submission (atau sudah terikat ke submission yang sama saat edit); backend mengisi `submission_id`.
+- File yang diganti saat edit tetap tersimpan dan tetap terkait submission agar histori revisi valid.
+- File yatim (draft dibatalkan/tidak direferensikan) boleh dibersihkan oleh command terjadwal setelah 7 hari; command opsional, tidak wajib MVP.
+- MIME default: `image/jpeg`, `image/png`, `image/webp`, `application/pdf`.
+
+### 2.10 `activity_logs`
+
+| Kolom          | Tipe                     | Aturan                                 |
+| -------------- | ------------------------ | -------------------------------------- |
+| `id`           | bigint unsigned PK       |                                        |
+| `user_id`      | FK `users.id` nullable   | pelaku (null untuk job/sistem)         |
+| `action`       | varchar(100)             | enum string, lihat bawah               |
+| `subject_type` | varchar(100) nullable    | morph type                             |
+| `subject_id`   | bigint unsigned nullable |                                        |
+| `metadata`     | JSON nullable            | hanya metadata aman; tanpa jawaban/PII |
+| `ip_address`   | varchar(45) nullable     |                                        |
+| `created_at`   | timestamp                |                                        |
+
+Index: `action`, `(subject_type, subject_id)`, `created_at`.
+
+Action minimum: `form_published`, `form_archived`, `submission_submitted`, `submission_edited`, `submission_deleted`, `submission_restored`, `submission_exported`, `email_queued`, `email_sent`, `email_failed`, `user_created`, `user_updated`, `user_deactivated`.
+
+Metadata aman contoh: `form_id`, `submission_id`, `revision_no`, `format`, `filters_count`, `exported_rows`, `email_to_user_id`. Jangan pernah menaruh jawaban, nama file asli berisi PII? Nama file bisa PII; cukup file ID.
+
+## 3. Relasi dan penghapusan
+
+- User tidak dihapus di MVP; hanya dinonaktifkan. FK user memakai restrict/nullOnDelete sesuai konteks.
+- Form tidak dihapus; hanya diarsipkan. `form_versions` cascade saat form dihapus secara teknis (tidak ada UI hapus).
+- Submission soft delete; `submission_revisions` dan `files` tidak ikut terhapus.
+- Draft cascade saat user/form dihapus secara teknis (tidak ada UI hapus untuk form).
+- Master wilayah tidak diubah lewat UI.
+
+## 4. Invariant data
+
+1. Satu form memiliki tepat satu versi `draft` (setelah dibuat dan setelah publish); versi published maksimal satu.
+2. `forms.current_version_id` selalu menunjuk versi `published` milik form itu, atau null jika belum pernah publish.
+3. `submissions.form_version_id` selalu menunjuk versi `published`/`archived` (bukan draft).
+4. `submission_drafts.form_version_id` selalu menunjuk versi `published` terbaru pada saat akses/simpan.
+5. `submission_revisions.revision_no` berurutan tanpa celah mulai 1; `submissions.current_revision_no` menunjuk revisi terbaru.
+6. Tidak ada dua submission dengan `idempotency_key` sama.
+7. Tidak ada dua draft dengan `(form_id, user_id)` sama.
+8. File yang direferensikan jawaban final selalu milik submission yang sama (atau baru diikat saat submit) dan berada di disk privat.
+9. Region child yang tersimpan harus punya rantai induk yang valid sampai provinsi.
+10. Published schema tidak boleh diubah; perubahan hanya lewat publish versi draft baru.

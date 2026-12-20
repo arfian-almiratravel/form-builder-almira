@@ -1,0 +1,67 @@
+name: form-haji
+
+services:
+    app:
+        build:
+            context: .
+            dockerfile: Dockerfile
+        image: form-haji-app:local
+        working_dir: /var/www/html
+        volumes:
+            - .:/var/www/html
+            - form_haji_vendor:/var/www/html/vendor
+            - form_haji_node_modules:/var/www/html/node_modules
+        ports:
+            - '127.0.0.1:8095:8000' # Laravel HTTP (php artisan serve)
+            - '127.0.0.1:5175:5175' # Vite dev server
+        command: ['php', 'artisan', 'serve', '--host=0.0.0.0', '--port=8000']
+        depends_on:
+            mysql:
+                condition: service_healthy
+        networks:
+            - form-haji
+
+    mysql:
+        image: mysql:8.4
+        environment:
+            MYSQL_DATABASE: ${DB_DATABASE:-form_haji}
+            MYSQL_USER: ${DB_USERNAME:-form_haji}
+            MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env (see .env.example)}
+            MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD in .env (see .env.example)}
+        command:
+            - --character-set-server=utf8mb4
+            - --collation-server=utf8mb4_unicode_ci
+        ports:
+            - '127.0.0.1:3310:3306' # MySQL dev (host access)
+        volumes:
+            - form_haji_mysql_data:/var/lib/mysql
+            - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+        healthcheck:
+            test:
+                [
+                    'CMD-SHELL',
+                    'mysqladmin ping -h 127.0.0.1 -u root -p"$$MYSQL_ROOT_PASSWORD" --silent',
+                ]
+            interval: 5s
+            timeout: 5s
+            retries: 20
+            start_period: 15s
+        networks:
+            - form-haji
+
+    mailpit:
+        image: axllent/mailpit:latest
+        ports:
+            - '127.0.0.1:1027:1025' # SMTP
+            - '127.0.0.1:8027:8025' # Web UI
+        networks:
+            - form-haji
+
+volumes:
+    form_haji_mysql_data:
+    form_haji_vendor:
+    form_haji_node_modules:
+
+networks:
+    form-haji:
+        name: form_haji_network

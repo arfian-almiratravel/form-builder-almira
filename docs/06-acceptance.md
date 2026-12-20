@@ -1,0 +1,92 @@
+# 06 — Acceptance Criteria
+
+Setiap task wajib merujuk acceptance yang relevan. Pengujian otomatis membuktikan backend/frontend; QA manual pengguna membuktikan alur nyata sebelum `verified`.
+
+## A. Fondasi (M00)
+
+- AC-01 Registrasi publik tidak tersedia: `GET/POST /register` → 404; halaman login tidak memuat tautan registrasi.
+- AC-02 User aktif dapat login; user nonaktif ditolak dengan pesan `"Akun Anda dinonaktifkan. Hubungi Admin."`; perubahan `is_active=false` membuat sesi lama ditolak pada request berikutnya.
+- AC-03 Root `/` mengarahkan user login ke `/forms` dan guest ke `/login`.
+- AC-04 Shared props Inertia memuat `auth.user` (tanpa password/secret) dan `auth.can` sesuai role; CS tidak dapat mengakses route `/admin/*` (403) dan tidak melihat menunya.
+- AC-05 Admin dapat membuat pengguna, mengubah nama/email/role/status/password; email unik; password mengikuti aturan starter kit; tidak ada route hapus user.
+- AC-06 Admin tidak dapat menonaktifkan/menurunkan dirinya sendiri; perubahan yang menghabiskan Admin aktif terakhir ditolak.
+- AC-07 Seeder lokal/test idempotent membuat minimal satu Admin tanpa menulis password nyata ke repo/log.
+- AC-08 Environment dan perintah proyek tercatat di `.agent/STATE.md`; test berjalan di database MySQL test terpisah.
+
+## B. Builder & versioning (M01)
+
+- AC-10 Admin dapat membuat form baru → form `draft` dengan versi draft v1; builder terbuka.
+- AC-11 Builder menampilkan 3 panel; field dapat ditambah dari palette, dipilih, diubah propertinya, diduplikasi, dihapus, diurutkan dengan drag & drop, dan dipindah antar-section; section dapat diurutkan; tersedia fallback keyboard/menu.
+- AC-12 Semua tipe field MVP dapat dikonfigurasi sesuai `docs/03-form-schema.md`; inspector menolak/menandai konfigurasi tidak valid (mis. options kosong, dependsOn salah level, maxFiles > 5).
+- AC-13 `PUT /admin/forms/{form}/builder` menyimpan draft; versi published tidak berubah; CS belum melihat perubahan; error schema 422 tidak mengubah data.
+- AC-14 `GET /admin/forms/{form}/preview` merender draft tersimpan; tidak membuat draft/submission, tidak mengirim email, upload nonaktif.
+- AC-15 Publish dengan schema tidak lengkap ditolak 422 dan tidak mengubah versi/status; publish valid mempromosikan draft→published, mengarsipkan published lama, membuat draft kerja baru, dan mengisi `forms.current_version_id` dalam satu transaksi.
+- AC-16 Setelah publish, form muncul di `/forms` CS; builder tetap mengedit draft kerja baru; perubahan draft tidak mengubah published.
+- AC-17 Form archived hilang dari daftar CS; data submission/versi tetap; builder read-only.
+- AC-18 Schema published tidak dapat diubah lewat route builder; hanya versi draft yang bisa disimpan.
+- AC-19 Asset form (logo/gambar) tervalidasi (image jpeg/png/webp, maks 4 MB), tersimpan privat, dapat diakses user login; publish menolak `assetId` yang bukan milik form.
+- AC-20 Publish menolak `visibleWhen` yang mereferensikan field tidak ada, self-reference, atau siklus; publish menolak form tanpa field answerable.
+
+## C. Renderer, wilayah, file, draft, submit (M02)
+
+- AC-30 `/forms` hanya menampilkan form published; draft user ditandai; form draft/archived → 404 di `/forms/{form}/fill`.
+- AC-31 Renderer menampilkan field sesuai urutan section/lebar grid, semua tipe field, radio grid, tanggal 3 dropdown, currency format Rupiah, stepper, dan upload.
+- AC-32 Conditional logic client dan server konsisten untuk seluruh operator dan `all`/`any`; field tersembunyi tidak wajib, tidak dikirim/diabaikan, dan tidak tersimpan; dependency berantai dievaluasi topologis.
+- AC-33 `GET /regions/{level}` memvalidasi `parent_code`/`search`/`limit`, hanya dapat diakses login; memilih provinsi memuat kabupaten yang benar; memilih induk baru mereset anak; server menolak kode anak yang bukan milik induk.
+- AC-34 Upload file: ukuran > 4 MB ditolak 422; MIME di luar `accept` ditolak; MIME dipalsukan (ekstensi palsu) ditolak; maks 5 file per field; file privat tidak dapat diakses tanpa login; file draft hanya dapat diakses uploader; file submission dapat diakses semua user login.
+- AC-35 Draft: `PUT /forms/{form}/draft` menyimpan jawaban parsial (required/format/conditional tidak ditegakkan), satu draft per user+form, replace penuh; draft user lain tidak dapat diakses; CS tidak dapat melihat draft orang lain; draft tidak muncul di daftar submission.
+- AC-36 Draft bertahan setelah reload; user lain tidak terpengaruh; submit final menghapus draft dan membuat submission revisi 1.
+- AC-37 Form menerbitkan versi baru saat draft lama ada: saat dibuka, draft dimigrasikan (field ID+tipe sama dipertahankan, field baru kosong, field dihapus dibuang), notice tampil; submission lama tetap memakai versi lama.
+- AC-38 Submit final: validasi server lengkap (required, format email/phone, angka/currency/stepper, tanggal & rentang, opsi valid, wilayah induk-anak, file count/kepemilikan); field tersembunyi dibuang; jawaban disimpan kanonik; revisi 1 dibuat; transaksi atomik.
+- AC-39 Submit dengan `idempotency_key` sama tidak membuat submission ganda; user sama diarahkan ke submission yang ada; key milik user lain ditolak.
+- AC-40 Submit valid mengirim email queued ke email CS pembuat submission (bukan semua CS), setelah commit; tidak ada email untuk draft/edit/hapus/restore; email tidak memuat jawaban/file; kegagalan email tidak membatalkan submission.
+- AC-41 Double click submit tidak membuat dua submission; error validasi memetakan ke field yang benar (`answers.<fieldId>`), nilai form tidak hilang.
+
+## D. Submission, revisi, export (M03)
+
+- AC-50 `/submissions` menampilkan semua submission aktif untuk CS dan Admin; filter form/CS/tanggal bekerja; pagination 20; urutan terbaru dulu.
+- AC-51 Semua CS dapat membuka detail submission milik siapa pun; detail menampilkan jawaban sesuai schema versi submission, file, metadata, dan riwayat revisi.
+- AC-52 Edit submission membuat revisi baru (`revision_no` naik), tidak menimpa revisi lama; `current_revision_no`, `last_edited_by`, `last_edited_at` diperbarui; activity log `submission_edited`; tidak ada email.
+- AC-53 Edit dengan `base_revision_no` usang ditolak tanpa membuat revisi; pesan konflik jelas; UI menyediakan reload.
+- AC-54 Edit memakai schema versi submission meskipun form sudah punya versi published lebih baru; field/opsi baru tidak muncul di edit lama.
+- AC-55 `change_reason` opsional; jika diisi tersimpan dan tampil di riwayat; perubahan nilai ditampilkan sebagai diff `before → after` yang benar (termasuk opsi, wilayah, file, angka, tanggal).
+- AC-56 CS tidak dapat menghapus submission (403) dan tidak dapat melihat submission terhapus (404); Admin dapat soft delete dan restore; setelah delete, submission hilang dari daftar default, muncul di filter trash Admin; setelah restore muncul kembali.
+- AC-57 Export tanpa `form_id` ditolak; CS dan Admin dapat export xlsx dan csv dengan filter yang sama; seluruh baris terfilter (bukan hanya halaman) ikut; kolom sesuai versi form; metadata lengkap; nilai opsi/wilayah/file terformat benar; `submission_exported` tercatat tanpa jawaban.
+- AC-58 Export aman dari formula injection: nilai yang diawali `=`, `+`, `-`, `@` tidak dieksekusi sebagai formula; karakter/format CSV benar (UTF-8, delimiter koma, quoting).
+- AC-59 File submission terhapus hanya dapat diakses Admin; setelah restore CS dapat mengakses lagi; URL file selalu melalui route berizin.
+
+## E. Integrasi, kualitas, rilis (M04/M05)
+
+- AC-60 Tidak ada mock/fixture yang diimpor ke jalur produksi; semua halaman memakai props/endpoint nyata.
+- AC-61 Wayfinder/generated helpers sinkron dengan route backend; typecheck dan build frontend lulus.
+- AC-62 `php artisan test` lulus di database test; Pint (jika ada) dan PHPStan (jika dikonfigurasi) lulus; tidak ada test yang bergantung pada database dev.
+- AC-63 Aksesibilitas dasar: navigasi keyboard pada builder (termasuk fallback sort), label/error field, focus visible, dialog focus trap, kontras AA.
+- AC-64 Responsif: form dapat diselesaikan di mobile 360px; daftar submission dapat digunakan di tablet/mobile; builder dapat digunakan di desktop dan tidak kehilangan data saat panel berubah.
+- AC-65 Tidak ada secret/PII/jawaban form di log, activity metadata, fixture, atau repo.
+- AC-66 Semua acceptance di atas diverifikasi otomatis atau manual; hasil QA pengguna dicatat sebelum status `verified`.
+
+## F. Test wajib minimal backend
+
+- Feature test per role untuk setiap route (admin, cs, guest, user nonaktif).
+- Schema validator: save draft vs publish; field types; conditional cycles; region dependsOn; default values; asset ownership.
+- Conditional logic: semua operator, all/any, hidden stripping, chained dependency, hidden parent.
+- Answer validator/canonicalizer: semua tipe, required, format, region parent-child, file ownership/count, unknown keys.
+- Draft: upsert, replace, privacy, migration antar versi, deletion after submit.
+- Submit: transaction, idempotency, email queued once, canonical answers, revision 1.
+- Revision: optimistic conflict, sequential numbering, no overwrite, no email, version isolation.
+- Delete/restore: admin only, soft delete, CS 404, files access.
+- Export: filter, columns, values, formula injection, audit.
+- Region endpoint: level, parent validation, search, limit.
+- File upload: size/mime/ownership/policy/draft/submission access.
+- User management: guards self/last admin, password rules, inactive login.
+
+## G. Checklist QA manual pengguna (ringkas)
+
+1. Login Admin, buat form baru, tambah field dari tiap kategori, atur validasi dan conditional logic, drag & drop, simpan, preview, publish.
+2. Login CS, isi form panjang, upload file (≤4 MB dan >4 MB), simpan draft, reload, lanjutkan, submit; cek email di Mailpit/`MAIL_*`.
+3. Ubah form dan publish versi baru; pastikan submission lama tetap tampil benar; draft lama dimigrasikan dengan notice.
+4. Sebagai CS: lihat semua submission, edit, isi alasan, simpan; cek riwayat revisi dan diff; coba buka halaman admin dan hapus (harus ditolak).
+5. Dua sesi edit bersamaan: simpan sesi kedua setelah sesi pertama → muncul konflik dan tidak menimpa.
+6. Export Excel dan CSV dengan filter form, CS, tanggal; buka hasil dan cocokkan kolom/nilai; cek tombol export nonaktif tanpa form.
+7. Admin: soft delete, lihat filter trash, restore; cek akses file sebagai CS saat terhapus vs setelah restore.
+8. Cek tampilan mobile form, tampilan submission, dan aksesibilitas keyboard dasar.
