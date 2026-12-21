@@ -571,7 +571,7 @@ export default function AdminFormBuilder({
         data.append('file', file);
 
         const response = await apiUpload<UploadFormAssetResponse>(
-            `/admin/forms/${form.id}/assets`,
+            `/admin/forms/${form.slug}/assets`,
             data,
             onProgress,
         );
@@ -596,7 +596,7 @@ export default function AdminFormBuilder({
 
         try {
             const response = await apiJson<SaveBuilderResponse>(
-                `/admin/forms/${form.id}/builder`,
+                `/admin/forms/${form.slug}/builder`,
                 'PUT',
                 { version_id: version.id, schema: snapshot },
             );
@@ -646,7 +646,7 @@ export default function AdminFormBuilder({
     };
 
     const navigateToPreview = (): void => {
-        router.visit(`/admin/forms/${form.id}/preview`);
+        router.visit(`/admin/forms/${form.slug}/preview`);
     };
 
     const handlePreviewClick = (): void => {
@@ -678,7 +678,7 @@ export default function AdminFormBuilder({
 
         try {
             const response = await apiJson<UpdateFormCategoryResponse>(
-                `/admin/forms/${form.id}/category`,
+                `/admin/forms/${form.slug}/category`,
                 'PUT',
                 { category_id: categoryId },
             );
@@ -730,7 +730,7 @@ export default function AdminFormBuilder({
 
             const previousRevision = form.published_revision_no;
             const response = await apiJson<PublishFormResponse>(
-                `/admin/forms/${form.id}/publish`,
+                `/admin/forms/${form.slug}/publish`,
                 'POST',
                 { version_id: version.id },
             );

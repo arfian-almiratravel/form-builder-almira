@@ -258,7 +258,7 @@ export default function FormsIndex({ forms = [] }: FormsIndexProps) {
                                                 className="w-full sm:w-auto"
                                             >
                                                 <Link
-                                                    href={`/forms/${form.id}/fill`}
+                                                    href={`/forms/${form.slug}/fill`}
                                                 >
                                                     {form.draft
                                                         ? 'Lanjutkan Draft'
@@ -275,7 +275,7 @@ export default function FormsIndex({ forms = [] }: FormsIndexProps) {
                                                 className="w-full sm:w-auto"
                                             >
                                                 <Link
-                                                    href={`/forms/${form.id}/submissions`}
+                                                    href={`/forms/${form.slug}/submissions`}
                                                 >
                                                     <FileText
                                                         className="size-4"

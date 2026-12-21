@@ -61,18 +61,21 @@ Tidak ada hard delete; minimal satu kategori aktif harus tersedia. Kategori awal
 
 ### 2.2 `forms`
 
-| Kolom                      | Tipe                                           | Aturan                                            |
-| -------------------------- | ---------------------------------------------- | ------------------------------------------------- |
-| `id`                       | bigint unsigned PK                             |                                                   |
-| `category_id`              | FK `form_categories.id` restrict               | wajib; satu form satu kategori                    |
-| `name`                     | varchar(255)                                   | wajib                                             |
-| `description`              | text nullable                                  |                                                   |
-| `status`                   | enum/varchar                                   | `draft`, `published`, `archived`; default `draft` |
-| `current_version_id`       | bigint unsigned nullable FK `form_versions.id` | versi published yang sedang aktif                 |
-| `created_by`               | FK `users.id`                                  |                                                   |
-| `created_at`, `updated_at` | timestamp                                      |                                                   |
+| Kolom                      | Tipe                                           | Aturan                                                                                                                                                 |
+| -------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`                       | bigint unsigned PK                             |                                                                                                                                                        |
+| `category_id`              | FK `form_categories.id` restrict               | wajib; satu form satu kategori                                                                                                                         |
+| `slug`                     | varchar(120), unique                           | wajib; dibuat otomatis dari `name` saat form dibuat (lowercase, huruf/angka/tanda hubung; duplikat diberi akhiran `-2`, `-3`, dst); identitas URL form |
+| `name`                     | varchar(255)                                   | wajib                                                                                                                                                  |
+| `description`              | text nullable                                  |                                                                                                                                                        |
+| `status`                   | enum/varchar                                   | `draft`, `published`, `archived`; default `draft`                                                                                                      |
+| `current_version_id`       | bigint unsigned nullable FK `form_versions.id` | versi published yang sedang aktif                                                                                                                      |
+| `created_by`               | FK `users.id`                                  |                                                                                                                                                        |
+| `created_at`, `updated_at` | timestamp                                      |                                                                                                                                                        |
 
-Index: `status`, `current_version_id`.
+Index: `status`, `current_version_id`, `slug` (unique).
+
+Catatan slug: form lama di-backfill dari `name` saat migration; slug tidak berubah saat kategori, isi form, atau nomor revisi berubah.
 
 Catatan siklus FK: migration membuat `forms` lebih dulu tanpa FK `current_version_id`, lalu `form_versions`, lalu menambahkan FK (atau constraint ditambahkan di migration terpisah).
 

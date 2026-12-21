@@ -4,6 +4,7 @@ import type { FileMeta, FormSchema } from './form-schema';
 /** Props `GET /forms` — docs/04-contracts.md §5 */
 export type FormListItem = {
     id: number;
+    slug: string;
     name: string;
     description: string | null;
     category: { id: number; name: string };
@@ -19,7 +20,7 @@ export type FormsIndexProps = {
 
 /** Props `GET /forms/{form}/fill` — docs/04-contracts.md §5 */
 export type FormFillProps = {
-    form: { id: number; name: string };
+    form: { id: number; slug: string; name: string };
     version: { id: number; version_no: number; schema: FormSchema };
     draft: { answers: Record<string, unknown>; updated_at: string } | null;
     files: Record<string, FileMeta>;
@@ -103,6 +104,7 @@ export type AdminCategoriesIndexProps = {
 
 export type AdminFormListItem = {
     id: number;
+    slug: string;
     name: string;
     category: { id: number; name: string };
     status: 'draft' | 'published' | 'archived';
@@ -129,6 +131,7 @@ export type SubmissionFilters = {
 export type SubmissionRow = {
     id: number;
     form_id: number;
+    form_slug: string;
     form_name: string;
     form_version_no: number;
     created_by: { id: number; name: string };
@@ -198,6 +201,7 @@ export type FormResponseRow = {
 export type FormSubmissionsIndexProps = {
     form: {
         id: number;
+        slug: string;
         name: string;
         status: 'draft' | 'published' | 'archived';
         published_version_no: number | null;

@@ -198,10 +198,10 @@ export default function FormSubmissionsIndex({
             if (typeof target === 'string') {
                 router.get(target, {}, options);
             } else {
-                router.get(`/forms/${form.id}/submissions`, target, options);
+                router.get(`/forms/${form.slug}/submissions`, target, options);
             }
         },
-        [form.id],
+        [form.slug],
     );
 
     const dateRangeError =

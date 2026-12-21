@@ -24,7 +24,7 @@ final class FormPublisher
 
     /**
      * @return array{
-     *     form: array{id: int, name: string, status: string, current_version_id: int, published_version_no: int, published_revision_no: int},
+     *     form: array{id: int, slug: string, name: string, status: string, current_version_id: int, published_version_no: int, published_revision_no: int},
      *     published_version: array{id: int, version_no: int, revision_no: int, published_at: string},
      *     working_draft: array{id: int, version_no: int}
      * }
@@ -108,6 +108,7 @@ final class FormPublisher
             return [
                 'form' => [
                     'id' => $lockedForm->id,
+                    'slug' => $lockedForm->slug,
                     'name' => $lockedForm->name,
                     'status' => $lockedForm->status->value,
                     'current_version_id' => $version->id,

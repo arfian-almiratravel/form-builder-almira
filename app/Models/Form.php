@@ -7,10 +7,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 /**
  * @property int $id
  * @property int $category_id
+ * @property string $slug
  * @property string $name
  * @property string|null $description
  * @property FormStatus $status
@@ -47,6 +49,46 @@ class Form extends Model
             'current_version_id' => 'integer',
             'created_by' => 'integer',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (Form $form): void {
+            $slug = $form->getAttribute('slug');
+
+            if (! is_string($slug) || $slug === '') {
+                $form->setAttribute('slug', static::uniqueSlugFor((string) $form->name));
+            }
+        });
+    }
+
+    public function getRouteKeyName(): string
+    {
+        return 'slug';
+    }
+
+    /**
+     * Buat slug unik dari judul form (lowercase, huruf/angka/tanda hubung).
+     * Judul duplikat mendapat akhiran -2, -3, dst.
+     */
+    public static function uniqueSlugFor(string $name): string
+    {
+        $base = trim(Str::slug($name), '-');
+
+        if ($base === '') {
+            $base = 'form';
+        }
+
+        $base = Str::limit($base, 100, '');
+        $slug = $base;
+        $suffix = 2;
+
+        while (static::query()->where('slug', $slug)->exists()) {
+            $slug = $base.'-'.$suffix;
+            $suffix++;
+        }
+
+        return $slug;
     }
 
     /**

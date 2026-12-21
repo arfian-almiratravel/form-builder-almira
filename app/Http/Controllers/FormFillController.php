@@ -61,6 +61,7 @@ class FormFillController extends Controller
 
             $payload[] = [
                 'id' => $form->id,
+                'slug' => $form->slug,
                 'name' => $form->name,
                 'description' => $form->description,
                 'category' => [
@@ -125,6 +126,7 @@ class FormFillController extends Controller
         return Inertia::render('forms/fill', [
             'form' => [
                 'id' => $form->id,
+                'slug' => $form->slug,
                 'name' => $form->name,
             ],
             'version' => [

@@ -65,6 +65,7 @@ class SubmissionController extends Controller
             $rows[] = [
                 'id' => $submission->id,
                 'form_id' => $submission->form_id,
+                'form_slug' => $submission->form->slug,
                 'form_name' => $submission->form->name,
                 'form_version_no' => $submission->formVersion->revision_no ?? $submission->formVersion->version_no,
                 'created_by' => [
@@ -161,6 +162,7 @@ class SubmissionController extends Controller
         return Inertia::render('forms/submissions/index', [
             'form' => [
                 'id' => $form->id,
+                'slug' => $form->slug,
                 'name' => $form->name,
                 'status' => $form->status->value,
                 'published_version_no' => $form->currentVersion?->version_no,

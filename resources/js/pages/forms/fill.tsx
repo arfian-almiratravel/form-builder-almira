@@ -548,7 +548,7 @@ export default function FormFill({
             const task = (async (): Promise<boolean> => {
                 try {
                     const response = await apiJson<DraftSaveResponse>(
-                        `/forms/${form.id}/draft`,
+                        `/forms/${form.slug}/draft`,
                         'PUT',
                         { answers: payload },
                     );
@@ -614,7 +614,7 @@ export default function FormFill({
 
             return task;
         },
-        [draftStorageKey, form.id, schema, version.id],
+        [draftStorageKey, form.slug, schema, version.id],
     );
 
     // Backup lokal: melindungi isian saat reload/back sebelum autosave selesai.
@@ -694,7 +694,7 @@ export default function FormFill({
                 headers['X-XSRF-TOKEN'] = xsrf;
             }
 
-            void fetch(`/forms/${form.id}/draft`, {
+            void fetch(`/forms/${form.slug}/draft`, {
                 method: 'PUT',
                 headers,
                 credentials: 'same-origin',
@@ -706,7 +706,7 @@ export default function FormFill({
         } catch {
             // Backup lokal sudah menyimpan jawaban terbaru.
         }
-    }, [draftStorageKey, form.id, schema, version.id]);
+    }, [draftStorageKey, form.slug, schema, version.id]);
 
     // Simpan segera saat halaman ditinggalkan (reload, close, back, navigasi Inertia).
     useEffect(() => {
@@ -845,7 +845,7 @@ export default function FormFill({
             ).answers;
 
             router.post(
-                `/forms/${form.id}/submit`,
+                `/forms/${form.slug}/submit`,
                 {
                     answers: finalAnswers,
                     idempotency_key: idempotencyKey,

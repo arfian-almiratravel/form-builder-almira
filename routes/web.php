@@ -27,7 +27,6 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('/forms', [FormFillController::class, 'index'])->name('forms.index');
     Route::get('/forms/{form}/submissions', [SubmissionController::class, 'formIndex'])
-        ->whereNumber('form')
         ->name('forms.submissions.index');
     Route::get('/forms/{form}/fill', [FormFillController::class, 'fill'])
         ->middleware(NoStoreResponse::class)
@@ -66,7 +65,6 @@ Route::middleware(['auth', 'can:access-admin'])->prefix('admin')->group(function
     Route::get('/forms/{form}/builder', [FormController::class, 'builder'])->name('admin.forms.builder');
     Route::put('/forms/{form}/builder', [FormController::class, 'save'])->name('admin.forms.builder.save');
     Route::put('/forms/{form}/category', [FormController::class, 'updateCategory'])
-        ->whereNumber('form')
         ->name('admin.forms.category.update');
     Route::post('/forms/{form}/publish', [FormController::class, 'publish'])->name('admin.forms.publish');
     Route::post('/forms/{form}/archive', [FormController::class, 'archive'])->name('admin.forms.archive');

@@ -72,11 +72,12 @@ class SubmissionIndexTest extends T04TestCase
                     $expectedLatest = $submissions[24];
 
                     return array_keys($first) === [
-                        'id', 'form_id', 'form_name', 'form_version_no', 'created_by', 'submitted_at',
+                        'id', 'form_id', 'form_slug', 'form_name', 'form_version_no', 'created_by', 'submitted_at',
                         'current_revision_no', 'last_edited_at', 'last_edited_by', 'is_deleted', 'deleted_at',
                     ]
                         && $first['id'] === $expectedLatest->id
                         && $first['form_id'] === $expectedLatest->form_id
+                        && $first['form_slug'] === 'form-daftar'
                         && $first['form_name'] === 'Form Daftar'
                         && $first['form_version_no'] === 1
                         && array_keys($first['created_by']) === ['id', 'name']

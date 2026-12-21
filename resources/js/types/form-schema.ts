@@ -191,6 +191,7 @@ export type Answers = Record<string, AnswerValue>;
 export type AdminFormBuilderProps = {
     form: {
         id: number;
+        slug: string;
         name: string;
         description: string | null;
         status: FormStatus;
@@ -222,7 +223,7 @@ export type UpdateFormCategoryResponse = {
 
 /** Props `GET /admin/forms/{form}/preview` — docs/04-contracts.md §4 */
 export type AdminFormPreviewProps = {
-    form: { id: number; name: string };
+    form: { id: number; slug: string; name: string };
     version: {
         id: number;
         version_no: number;
@@ -251,6 +252,7 @@ export type PublishFormResponse = {
     data: {
         form: {
             id: number;
+            slug: string;
             name: string;
             status: FormStatus;
             current_version_id: number | null;

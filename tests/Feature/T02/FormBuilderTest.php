@@ -103,7 +103,8 @@ class FormBuilderTest extends TestCase
                     return count($forms) === 2
                         && $forms[0]['name'] === 'Form Lama'
                         && $forms[1]['name'] === 'Form Baru'
-                        && array_keys($forms[0]) === ['id', 'name', 'category', 'status', 'published_version_no', 'published_revision_no', 'submissions_count', 'updated_at']
+                        && array_keys($forms[0]) === ['id', 'slug', 'name', 'category', 'status', 'published_version_no', 'published_revision_no', 'submissions_count', 'updated_at']
+                        && $forms[0]['slug'] === 'form-lama'
                         && $forms[0]['category']['name'] === 'Umum'
                         && $forms[0]['status'] === 'published'
                         && $forms[0]['published_version_no'] === 1
@@ -145,9 +146,10 @@ class FormBuilderTest extends TestCase
 
                     return is_array($payload)
                         && array_keys($payload) === [
-                            'id', 'name', 'description', 'category', 'status', 'current_version_id', 'published_version_no', 'published_revision_no',
+                            'id', 'slug', 'name', 'description', 'category', 'status', 'current_version_id', 'published_version_no', 'published_revision_no',
                         ]
                         && $payload['id'] === $form->id
+                        && $payload['slug'] === 'form-builder'
                         && $payload['name'] === 'Form Builder'
                         && $payload['description'] === null
                         && $payload['category']['name'] === 'Umum'
@@ -335,12 +337,13 @@ class FormBuilderTest extends TestCase
         $response->assertOk()
             ->assertJsonStructure([
                 'data' => [
-                    'form' => ['id', 'name', 'status', 'current_version_id', 'published_version_no', 'published_revision_no'],
+                    'form' => ['id', 'slug', 'name', 'status', 'current_version_id', 'published_version_no', 'published_revision_no'],
                     'published_version' => ['id', 'version_no', 'revision_no', 'published_at'],
                     'working_draft' => ['id', 'version_no'],
                 ],
             ])
             ->assertJsonPath('data.form.id', $form->id)
+            ->assertJsonPath('data.form.slug', 'form-publish')
             ->assertJsonPath('data.form.name', 'Form Publish')
             ->assertJsonPath('data.form.status', 'published')
             ->assertJsonPath('data.form.current_version_id', $draft->id)
@@ -585,7 +588,7 @@ class FormBuilderTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('admin/forms/preview')
-                ->where('form', ['id' => $form->id, 'name' => 'Form Preview'])
+                ->where('form', ['id' => $form->id, 'slug' => 'form-preview', 'name' => 'Form Preview'])
                 ->where('version', function ($payload) use ($draft): bool {
                     $payload = $payload instanceof Collection ? $payload->all() : (array) $payload;
 

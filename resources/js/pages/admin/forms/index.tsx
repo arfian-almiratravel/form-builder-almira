@@ -109,7 +109,7 @@ export default function AdminFormsIndex({
 
         try {
             await apiJson<ArchiveFormResponse>(
-                `/admin/forms/${archiveTarget.id}/archive`,
+                `/admin/forms/${archiveTarget.slug}/archive`,
                 'POST',
             );
             setArchiveTarget(null);
@@ -196,13 +196,13 @@ export default function AdminFormsIndex({
             render: (row) => (
                 <div className="flex flex-wrap items-center gap-1.5">
                     <Button asChild variant="outline" size="sm">
-                        <Link href={`/forms/${row.id}/submissions`}>
+                        <Link href={`/forms/${row.slug}/submissions`}>
                             <FileText aria-hidden="true" />
                             Respons ({row.submissions_count})
                         </Link>
                     </Button>
                     <Button asChild variant="outline" size="sm">
-                        <Link href={`/admin/forms/${row.id}/builder`}>
+                        <Link href={`/admin/forms/${row.slug}/builder`}>
                             {row.status === 'archived'
                                 ? 'Lihat'
                                 : 'Buka Builder'}

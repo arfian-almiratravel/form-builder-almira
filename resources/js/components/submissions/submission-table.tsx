@@ -167,7 +167,7 @@ export function SubmissionTable({
             render: (row) => (
                 <div className="space-y-1">
                     <Link
-                        href={`/forms/${row.form_id}/submissions`}
+                        href={`/forms/${row.form_slug}/submissions`}
                         className="font-medium hover:underline focus-visible:underline focus-visible:outline-none"
                     >
                         {row.form_name}

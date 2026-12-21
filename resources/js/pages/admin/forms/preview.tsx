@@ -31,7 +31,7 @@ export default function AdminFormPreview({
                     </div>
 
                     <Button asChild variant="outline" size="sm">
-                        <Link href={`/admin/forms/${form.id}/builder`}>
+                        <Link href={`/admin/forms/${form.slug}/builder`}>
                             <ArrowLeft aria-hidden="true" />
                             Kembali ke Builder
                         </Link>

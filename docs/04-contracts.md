@@ -87,6 +87,8 @@ Diurutkan berdasarkan `name`. Parent code yang tidak ada → `data: []`.
 
 ## 4. Admin — form dan builder
 
+Catatan: parameter route `{form}` pada semua endpoint form adalah **slug** form (contoh `form-request-private`), bukan ID numerik. Slug dibuat dari `name` saat form dibuat dan unik.
+
 ### `GET /admin/forms` — `admin.forms.index`
 
 Halaman: `admin/forms/index`. Hanya Admin.
@@ -95,6 +97,7 @@ Halaman: `admin/forms/index`. Hanya Admin.
 props = {
     forms: Array<{
         id: number;
+        slug: string; // slug unik dari nama form
         name: string;
         category: { id: number; name: string };
         status: 'draft' | 'published' | 'archived';
@@ -112,8 +115,8 @@ Urut `updated_at` desc. Tidak ada pagination (jumlah form internal kecil).
 ### `POST /admin/forms` — `admin.forms.store`
 
 Inertia. Body: `{ name: string, category_id?: number }` (`name` wajib 1–255; `category_id` opsional, default kategori aktif bernama `Umum`; jika dikirim harus kategori aktif). Hanya Admin.
-Membuat form `status=draft`, versi draft v1 dengan schema default: satu section kosong berjudul `"Bagian 1"`, `header.title = name`, settings default lain sesuai `docs/03-form-schema.md`.
-Sukses: redirect ke `admin.forms.builder`. Error: `errors.name`, `errors.category_id`.
+Membuat form `status=draft` dengan slug unik dari `name` (`Str::slug`, fallback `form`, akhiran `-2`, `-3`, dst bila duplikat), versi draft v1 dengan schema default: satu section kosong berjudul `"Bagian 1"`, `header.title = name`, settings default lain sesuai `docs/03-form-schema.md`.
+Sukses: redirect ke `admin.forms.builder` (memakai slug). Error: `errors.name`, `errors.category_id`.
 
 ### `GET /admin/forms/{form}/builder` — `admin.forms.builder`
 
@@ -123,6 +126,7 @@ Halaman: `admin/forms/builder`. Hanya Admin. Form archived tetap bisa dilihat re
 props = {
   form: {
     id: number
+    slug: string
     name: string
     description: string | null
     category: { id: number; name: string }
@@ -205,6 +209,7 @@ JSON. Hanya Admin. Body: `{ "version_id": number }`.
     "data": {
         "form": {
             "id": 1,
+            "slug": "form-umroh",
             "name": "Form Umroh",
             "status": "published",
             "current_version_id": 15,
@@ -238,7 +243,7 @@ Halaman: `admin/forms/preview`. Hanya Admin. Memakai versi draft kerja yang ters
 
 ```ts
 props = {
-  form: { id: number; name: string }
+  form: { id: number; slug: string; name: string }
   version: { id: number; version_no: number; status: 'draft'; schema: FormSchema }
   assets: Array<{ id: number; url: string; name: string; mime_type: string; size_bytes: number }>
   preview: true
@@ -281,6 +286,7 @@ Halaman: `forms/index`. Semua user login. Hanya form `status=published`, urut na
 props = {
     forms: Array<{
         id: number;
+        slug: string; // dipakai untuk URL /forms/{slug}/fill dan /forms/{slug}/submissions
         name: string;
         description: string | null;
         category: { id: number; name: string };
@@ -300,6 +306,7 @@ Halaman: `forms/submissions/index`. Semua user login. Form harus `published`/`ar
 props = {
     form: {
         id: number;
+        slug: string;
         name: string;
         status: 'draft' | 'published' | 'archived';
         published_version_no: number | null;
@@ -341,7 +348,7 @@ Halaman: `forms/fill`. Semua user login. Form harus `published`; selain itu 404.
 
 ```ts
 props = {
-  form: { id: number; name: string }
+  form: { id: number; slug: string; name: string }
   version: { id: number; version_no: number; schema: FormSchema } // published terbaru
   draft: { answers: Record<string, unknown>; updated_at: string } | null
   files: Record<string, FileMeta>   // hanya file yang direferensikan draft; {} jika tidak ada
@@ -458,6 +465,7 @@ props = {
     data: Array<{
       id: number
       form_id: number
+      form_slug: string
       form_name: string
       form_version_no: number
       created_by: { id: number; name: string }

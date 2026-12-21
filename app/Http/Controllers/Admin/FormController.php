@@ -38,6 +38,7 @@ class FormController extends Controller
 
         $payload = $forms->map(fn (Form $form): array => [
             'id' => $form->id,
+            'slug' => $form->slug,
             'name' => $form->name,
             'category' => [
                 'id' => $form->category->id,
@@ -78,6 +79,7 @@ class FormController extends Controller
         return Inertia::render('admin/forms/builder', [
             'form' => [
                 'id' => $form->id,
+                'slug' => $form->slug,
                 'name' => $form->name,
                 'description' => $form->description,
                 'category' => [
@@ -173,6 +175,7 @@ class FormController extends Controller
         return Inertia::render('admin/forms/preview', [
             'form' => [
                 'id' => $form->id,
+                'slug' => $form->slug,
                 'name' => $form->name,
             ],
             'version' => [
