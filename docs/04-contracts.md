@@ -97,7 +97,8 @@ props = {
         id: number;
         name: string;
         status: 'draft' | 'published' | 'archived';
-        published_version_no: number | null;
+        published_version_no: number | null; // snapshot internal (tidak ditampilkan sebagai revisi)
+        published_revision_no: number | null; // nomor revisi bisnis (ditampilkan di UI)
         submissions_count: number; // submission aktif (tidak terhapus)
         updated_at: string;
     }>,
@@ -125,6 +126,7 @@ props = {
     status: 'draft' | 'published' | 'archived'
     current_version_id: number | null
     published_version_no: number | null
+    published_revision_no: number | null
   }
   version: {                 // versi draft kerja
     id: number
@@ -179,7 +181,9 @@ JSON. Hanya Admin. Body:
 JSON. Hanya Admin. Body: `{ "version_id": number }`.
 
 - Validasi publish lengkap (`docs/03-form-schema.md` §7.2).
+- **Publish = Simpan + Publish di UI:** tombol Publish builder otomatis menyimpan schema lokal saat ini (`PUT builder`) terlebih dahulu, lalu memanggil endpoint ini. Jika simpan gagal, publish dibatalkan; jika publish gagal validasi, draft sudah tersimpan.
 - Transaksi: published lama → archived; draft → published; form `status=published`, `current_version_id` diperbarui; buat draft kerja baru `version_no = published.version_no + 1` dengan salinan schema.
+- **Aturan `revision_no` bisnis:** publish pertama = 1. Selama form belum pernah memiliki submission final (draft tidak dihitung; submission terhapus tetap dihitung), publish ulang mempertahankan `revision_no` yang sama (`v1`). Setelah ada submission, `revision_no` naik +1 hanya jika publish mengubah struktur/aturan isian (field/section/urutan, tipe, key, opsi, wajib, validasi, logic, relasi wilayah, atau nilai default). Perubahan kosmetik (label, placeholder, help text, width, layout radio, judul section, header, tema, tombol, pesan sukses, footer, aset, blok presentasi) tetap membuat snapshot internal baru tetapi tidak menaikkan `revision_no`. `version_no` internal tetap naik setiap publish untuk menjaga snapshot dan migrasi draft; UI memakai `revision_no`.
 - Sukses 200:
 
 ```json
@@ -190,11 +194,13 @@ JSON. Hanya Admin. Body: `{ "version_id": number }`.
             "name": "Form Umroh",
             "status": "published",
             "current_version_id": 15,
-            "published_version_no": 1
+            "published_version_no": 1,
+            "published_revision_no": 1
         },
         "published_version": {
             "id": 15,
             "version_no": 1,
+            "revision_no": 1,
             "published_at": "2026-12-17T09:00:00Z"
         },
         "working_draft": { "id": 16, "version_no": 2 }
@@ -263,7 +269,8 @@ props = {
         id: number;
         name: string;
         description: string | null;
-        published_version_no: number;
+        published_version_no: number; // snapshot internal
+        published_revision_no: number; // nomor revisi bisnis (badge UI)
         submissions_count: number; // submission aktif (tidak terhapus)
         draft: { updated_at: string } | null; // draft milik user saat ini
     }>,
@@ -308,7 +315,8 @@ props = {
 };
 ```
 
-- Kolom jawaban memakai union `key` versi published/archived (versi terbaru dulu, key lama ditambahkan di akhir), sama dengan model export.
+- Kolom jawaban memakai union `key` versi published/archived (snapshot terbaru dulu, key lama ditambahkan di akhir), sama dengan model export.
+- `submissions.data[].form_version_no` pada daftar submission, detail edit, dan export memakai `revision_no` bisnis; `submissions.form_version_id` internal tetap menunjuk snapshot schema yang dipakai submission tersebut.
 - Nilai tiap baris diformat dari jawaban revisi terbaru memakai schema versi submission: label opsi, nama wilayah, nama file, tanggal ISO, angka, dan format `Rp` untuk currency.
 
 ### `GET /forms/{form}/fill` — `forms.fill`

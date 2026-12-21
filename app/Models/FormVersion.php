@@ -11,6 +11,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $form_id
  * @property int $version_no
+ * @property int|null $revision_no
  * @property FormVersionStatus $status
  * @property array<string, mixed> $schema
  * @property Carbon|null $published_at
@@ -28,6 +29,7 @@ class FormVersion extends Model
     protected $fillable = [
         'form_id',
         'version_no',
+        'revision_no',
         'status',
         'schema',
         'published_at',
@@ -42,6 +44,7 @@ class FormVersion extends Model
         return [
             'form_id' => 'integer',
             'version_no' => 'integer',
+            'revision_no' => 'integer',
             'status' => FormVersionStatus::class,
             'schema' => 'array',
             'published_at' => 'datetime',

@@ -64,6 +64,7 @@ class FormFillController extends Controller
                 'name' => $form->name,
                 'description' => $form->description,
                 'published_version_no' => $published->version_no,
+                'published_revision_no' => $published->revision_no ?? 1,
                 'submissions_count' => (int) ($form->submissions_count ?? 0),
                 'draft' => $draft !== null ? [
                     'updated_at' => Iso8601::utcRequired($draft->updated_at),

@@ -7,6 +7,7 @@ export type FormListItem = {
     name: string;
     description: string | null;
     published_version_no: number;
+    published_revision_no: number;
     submissions_count: number;
     draft: { updated_at: string } | null;
 };
@@ -86,6 +87,7 @@ export type AdminFormListItem = {
     name: string;
     status: 'draft' | 'published' | 'archived';
     published_version_no: number | null;
+    published_revision_no: number | null;
     submissions_count: number;
     updated_at: string;
 };

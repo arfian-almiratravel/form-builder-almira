@@ -66,7 +66,7 @@ class SubmissionController extends Controller
                 'id' => $submission->id,
                 'form_id' => $submission->form_id,
                 'form_name' => $submission->form->name,
-                'form_version_no' => $submission->formVersion->version_no,
+                'form_version_no' => $submission->formVersion->revision_no ?? $submission->formVersion->version_no,
                 'created_by' => [
                     'id' => $submission->creator->id,
                     'name' => $submission->creator->name,
@@ -354,7 +354,7 @@ class SubmissionController extends Controller
                 'form_id' => $submission->form_id,
                 'form_name' => $submission->form->name,
                 'form_version_id' => $submission->form_version_id,
-                'form_version_no' => $version->version_no,
+                'form_version_no' => $version->revision_no ?? $version->version_no,
                 'current_revision_no' => $submission->current_revision_no,
                 'created_by' => [
                     'id' => $submission->creator->id,

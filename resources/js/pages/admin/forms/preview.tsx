@@ -22,9 +22,7 @@ export default function AdminFormPreview({
                             <h1 className="truncate text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
                                 Preview: {form.name}
                             </h1>
-                            <Badge variant="outline">
-                                Draft v{version.version_no}
-                            </Badge>
+                            <Badge variant="outline">Draft</Badge>
                         </div>
                         <p className="text-sm text-muted-foreground">
                             Tampilan form sesuai draft tersimpan. Kembali ke

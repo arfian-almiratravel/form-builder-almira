@@ -65,16 +65,17 @@ Catatan siklus FK: migration membuat `forms` lebih dulu tanpa FK `current_versio
 
 ### 2.3 `form_versions`
 
-| Kolom                      | Tipe                   | Aturan                                         |
-| -------------------------- | ---------------------- | ---------------------------------------------- |
-| `id`                       | bigint unsigned PK     |                                                |
-| `form_id`                  | FK `forms.id` cascade  |                                                |
-| `version_no`               | unsigned int           | unique per form; mulai 1                       |
-| `status`                   | enum/varchar           | `draft`, `published`, `archived`               |
-| `schema`                   | JSON                   | dokumen schema form (`docs/03-form-schema.md`) |
-| `published_at`             | timestamp nullable     | terisi saat published                          |
-| `published_by`             | FK `users.id` nullable |                                                |
-| `created_at`, `updated_at` | timestamp              |                                                |
+| Kolom                      | Tipe                   | Aturan                                                                                                                                                      |
+| -------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                       | bigint unsigned PK     |                                                                                                                                                             |
+| `form_id`                  | FK `forms.id` cascade  |                                                                                                                                                             |
+| `version_no`               | unsigned int           | unique per form; mulai 1; snapshot internal (naik setiap publish)                                                                                           |
+| `revision_no`              | unsigned int nullable  | nomor revisi bisnis yang ditampilkan; diisi saat published (aturan: v1 sampai ada submission; setelah itu naik hanya untuk perubahan struktur/aturan field) |
+| `status`                   | enum/varchar           | `draft`, `published`, `archived`                                                                                                                            |
+| `schema`                   | JSON                   | dokumen schema form (`docs/03-form-schema.md`)                                                                                                              |
+| `published_at`             | timestamp nullable     | terisi saat published                                                                                                                                       |
+| `published_by`             | FK `users.id` nullable |                                                                                                                                                             |
+| `created_at`, `updated_at` | timestamp              |                                                                                                                                                             |
 
 Unique: `(form_id, version_no)`. Index: `(form_id, status)`.
 

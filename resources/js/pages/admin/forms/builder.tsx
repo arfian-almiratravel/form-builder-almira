@@ -581,7 +581,7 @@ export default function AdminFormBuilder({
         return asset;
     };
 
-    const handleSave = async (): Promise<boolean> => {
+    const handleSave = async (notify = true): Promise<boolean> => {
         if (disabled || saving) {
             return false;
         }
@@ -610,7 +610,10 @@ export default function AdminFormBuilder({
             }
 
             setSaveErrorTitle('Gagal menyimpan draft');
-            toast.success('Draft tersimpan.');
+
+            if (notify) {
+                toast.success('Draft tersimpan.');
+            }
 
             return true;
         } catch (error) {
@@ -674,12 +677,27 @@ export default function AdminFormBuilder({
         setPublishErrors([]);
 
         try {
+            // Publish = simpan perubahan builder saat ini lalu publikasikan.
+            if (dirty) {
+                const saved = await handleSave(false);
+
+                if (!saved) {
+                    setPublishOpen(false);
+
+                    return;
+                }
+            }
+
+            const previousRevision = form.published_revision_no;
             const response = await apiJson<PublishFormResponse>(
                 `/admin/forms/${form.id}/publish`,
                 'POST',
                 { version_id: version.id },
             );
             const data = response.data;
+            const newRevision =
+                data.form.published_revision_no ??
+                data.published_version.revision_no;
 
             setForm((previous) => ({
                 ...previous,
@@ -687,6 +705,7 @@ export default function AdminFormBuilder({
                 status: data.form.status,
                 current_version_id: data.form.current_version_id,
                 published_version_no: data.form.published_version_no,
+                published_revision_no: newRevision,
             }));
             setVersion({
                 id: data.working_draft.id,
@@ -694,11 +713,23 @@ export default function AdminFormBuilder({
                 status: 'draft',
                 updated_at: new Date().toISOString(),
             });
+            setDirty(false);
             setPublishOpen(false);
             setSaveErrors([]);
-            toast.success(
-                `Form berhasil dipublikasikan (v${data.published_version.version_no}). Draft kerja baru v${data.working_draft.version_no} siap diedit.`,
-            );
+
+            if (previousRevision === null) {
+                toast.success(
+                    `Form berhasil dipublikasikan (v${newRevision}).`,
+                );
+            } else if (newRevision > previousRevision) {
+                toast.success(
+                    `Form berhasil dipublikasikan sebagai revisi v${newRevision}.`,
+                );
+            } else {
+                toast.success(
+                    `Perubahan dipublikasikan; nomor revisi tetap v${newRevision}.`,
+                );
+            }
         } catch (error) {
             const fieldErrors = error instanceof ApiError ? error.errors : {};
             const list = [
@@ -1007,9 +1038,7 @@ export default function AdminFormBuilder({
                             <h1 className="truncate text-base font-semibold text-foreground">
                                 {form.name}
                             </h1>
-                            <Badge variant="outline">
-                                Draft v{version.version_no}
-                            </Badge>
+                            <Badge variant="outline">Draft</Badge>
                             <FormStatusBadge status={form.status} />
                             <span aria-live="polite">
                                 {dirty ? (
@@ -1027,8 +1056,8 @@ export default function AdminFormBuilder({
                         <p className="text-[11px] text-muted-foreground">
                             Terakhir disimpan{' '}
                             {formatDateTime(version.updated_at)}
-                            {form.published_version_no
-                                ? ` · Published v${form.published_version_no}`
+                            {form.published_revision_no !== null
+                                ? ` · Published v${form.published_revision_no}`
                                 : ''}
                         </p>
                     </div>
@@ -1078,7 +1107,7 @@ export default function AdminFormBuilder({
                             title={
                                 archived
                                     ? 'Form diarsipkan (read-only)'
-                                    : 'Publikasikan form'
+                                    : 'Simpan perubahan lalu publikasikan form'
                             }
                         >
                             {publishing ? (
@@ -1415,25 +1444,14 @@ export default function AdminFormBuilder({
                         setPublishOpen(open);
                     }
                 }}
-                title="Publish form?"
-                description="Setelah dipublikasikan, form tersedia untuk CS di halaman Form. Versi published tidak dapat diubah; perubahan berikutnya dibuat sebagai draft baru."
-                confirmLabel="Ya, publish"
+                title="Simpan & publish form?"
+                description="Perubahan builder saat ini disimpan terlebih dahulu, lalu langsung dipublikasikan. Setelah dipublikasikan, form tersedia untuk CS di halaman Form."
+                confirmLabel="Simpan & Publish"
                 processing={publishing}
                 onConfirm={() => {
                     void handlePublish();
                 }}
             >
-                {dirty && (
-                    <Alert className="border-brand-accent/40 bg-brand-accent/10">
-                        <AlertCircle aria-hidden="true" />
-                        <AlertTitle>Ada perubahan belum disimpan</AlertTitle>
-                        <AlertDescription>
-                            Perubahan yang belum disimpan tidak ikut
-                            dipublikasikan dan tetap berada di draft kerja baru
-                            untuk disimpan berikutnya.
-                        </AlertDescription>
-                    </Alert>
-                )}
                 {publishErrors.length > 0 && (
                     <IssuesAlert title="Publish gagal" issues={publishErrors} />
                 )}

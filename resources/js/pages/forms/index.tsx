@@ -150,8 +150,11 @@ export default function FormsIndex({ forms = [] }: FormsIndexProps) {
                                         <Badge
                                             variant="outline"
                                             className="shrink-0"
+                                            title="Nomor revisi form"
                                         >
-                                            v{form.published_version_no}
+                                            v
+                                            {form.published_revision_no ??
+                                                form.published_version_no}
                                         </Badge>
                                     </div>
                                     {form.description && (

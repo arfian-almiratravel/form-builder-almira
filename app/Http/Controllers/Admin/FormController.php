@@ -39,6 +39,7 @@ class FormController extends Controller
             'name' => $form->name,
             'status' => $form->status->value,
             'published_version_no' => $form->currentVersion?->version_no,
+            'published_revision_no' => $form->currentVersion?->revision_no,
             'submissions_count' => (int) ($form->submissions_count ?? 0),
             'updated_at' => Iso8601::utcRequired($form->updated_at ?? Carbon::now('UTC')),
         ])->all();
@@ -73,6 +74,7 @@ class FormController extends Controller
                 'status' => $form->status->value,
                 'current_version_id' => $form->current_version_id,
                 'published_version_no' => $published?->version_no,
+                'published_revision_no' => $published?->revision_no,
             ],
             'version' => $this->versionPayload($draft),
             'assets' => $this->assetsPayload($form),

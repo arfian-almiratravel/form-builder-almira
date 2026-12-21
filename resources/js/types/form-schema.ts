@@ -194,6 +194,7 @@ export type AdminFormBuilderProps = {
         status: FormStatus;
         current_version_id: number | null;
         published_version_no: number | null;
+        published_revision_no: number | null;
     };
     version: {
         id: number;
@@ -240,10 +241,12 @@ export type PublishFormResponse = {
             status: FormStatus;
             current_version_id: number | null;
             published_version_no: number | null;
+            published_revision_no: number | null;
         };
         published_version: {
             id: number;
             version_no: number;
+            revision_no: number;
             published_at: string;
         };
         working_draft: {

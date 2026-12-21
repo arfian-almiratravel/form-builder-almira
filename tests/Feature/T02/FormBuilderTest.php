@@ -103,12 +103,14 @@ class FormBuilderTest extends TestCase
                     return count($forms) === 2
                         && $forms[0]['name'] === 'Form Lama'
                         && $forms[1]['name'] === 'Form Baru'
-                        && array_keys($forms[0]) === ['id', 'name', 'status', 'published_version_no', 'submissions_count', 'updated_at']
+                        && array_keys($forms[0]) === ['id', 'name', 'status', 'published_version_no', 'published_revision_no', 'submissions_count', 'updated_at']
                         && $forms[0]['status'] === 'published'
                         && $forms[0]['published_version_no'] === 1
+                        && $forms[0]['published_revision_no'] === 1
                         && $forms[0]['submissions_count'] === 0
                         && $forms[1]['status'] === 'draft'
                         && $forms[1]['published_version_no'] === null
+                        && $forms[1]['published_revision_no'] === null
                         && $forms[1]['submissions_count'] === 0
                         && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/', $forms[0]['updated_at']) === 1
                         && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/', $forms[1]['updated_at']) === 1;
@@ -142,14 +144,15 @@ class FormBuilderTest extends TestCase
 
                     return is_array($payload)
                         && array_keys($payload) === [
-                            'id', 'name', 'description', 'status', 'current_version_id', 'published_version_no',
+                            'id', 'name', 'description', 'status', 'current_version_id', 'published_version_no', 'published_revision_no',
                         ]
                         && $payload['id'] === $form->id
                         && $payload['name'] === 'Form Builder'
                         && $payload['description'] === null
                         && $payload['status'] === 'draft'
                         && $payload['current_version_id'] === null
-                        && $payload['published_version_no'] === null;
+                        && $payload['published_version_no'] === null
+                        && $payload['published_revision_no'] === null;
                 })
                 ->where('version', function ($payload) use ($draft): bool {
                     $payload = $payload instanceof Collection ? $payload->all() : (array) $payload;
@@ -330,8 +333,8 @@ class FormBuilderTest extends TestCase
         $response->assertOk()
             ->assertJsonStructure([
                 'data' => [
-                    'form' => ['id', 'name', 'status', 'current_version_id', 'published_version_no'],
-                    'published_version' => ['id', 'version_no', 'published_at'],
+                    'form' => ['id', 'name', 'status', 'current_version_id', 'published_version_no', 'published_revision_no'],
+                    'published_version' => ['id', 'version_no', 'revision_no', 'published_at'],
                     'working_draft' => ['id', 'version_no'],
                 ],
             ])
@@ -340,8 +343,10 @@ class FormBuilderTest extends TestCase
             ->assertJsonPath('data.form.status', 'published')
             ->assertJsonPath('data.form.current_version_id', $draft->id)
             ->assertJsonPath('data.form.published_version_no', 1)
+            ->assertJsonPath('data.form.published_revision_no', 1)
             ->assertJsonPath('data.published_version.id', $draft->id)
             ->assertJsonPath('data.published_version.version_no', 1)
+            ->assertJsonPath('data.published_version.revision_no', 1)
             ->assertJsonPath('data.working_draft.version_no', 2);
 
         $this->assertMatchesRegularExpression(
@@ -355,6 +360,7 @@ class FormBuilderTest extends TestCase
 
         $published = $draft->fresh();
         $this->assertSame(FormVersionStatus::Published, $published->status);
+        $this->assertSame(1, $published->revision_no);
         $this->assertNotNull($published->published_at);
         $this->assertSame($admin->id, $published->published_by);
         $this->assertEquals($schema, $published->schema);

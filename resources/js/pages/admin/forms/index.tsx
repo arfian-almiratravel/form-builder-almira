@@ -21,6 +21,11 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { apiJson, flattenApiErrors } from '@/lib/http';
 import { formatDateTime } from '@/lib/format';
 import type { AdminFormListItem, AdminFormsIndexProps } from '@/types';
@@ -107,9 +112,32 @@ export default function AdminFormsIndex({ forms = [] }: AdminFormsIndexProps) {
         {
             key: 'version',
             header: 'Versi Published',
-            render: (row) => (
-                <VersionBadge versionNo={row.published_version_no} />
-            ),
+            render: (row) =>
+                row.published_revision_no === null ? (
+                    <span className="text-xs text-muted-foreground">
+                        Belum dipublikasikan
+                    </span>
+                ) : (
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <span
+                                tabIndex={0}
+                                className="inline-flex rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
+                            >
+                                <VersionBadge
+                                    versionNo={row.published_revision_no}
+                                />
+                            </span>
+                        </TooltipTrigger>
+                        <TooltipContent className="max-w-xs">
+                            Nomor revisi tetap v1 selama form belum memiliki
+                            submission. Setelah ada submission, revisi naik
+                            hanya saat publish dengan perubahan struktur atau
+                            aturan field; perubahan tampilan tidak menaikkan
+                            revisi.
+                        </TooltipContent>
+                    </Tooltip>
+                ),
         },
         {
             key: 'submissions_count',

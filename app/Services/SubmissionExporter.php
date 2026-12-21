@@ -213,7 +213,7 @@ final class SubmissionExporter
             /** @var list<int|string> $row */
             $row = [
                 $submission->id,
-                $submission->formVersion->version_no,
+                $submission->formVersion->revision_no ?? $submission->formVersion->version_no,
                 $submission->creator->name,
                 $this->formatDateTime($submission->submitted_at),
                 $submission->current_revision_no,
