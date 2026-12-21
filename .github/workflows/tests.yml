@@ -49,6 +49,7 @@ jobs:
           php-version: '8.5'
           tools: composer:v2
           extensions: mbstring, intl, pdo_mysql, gd, zip, bcmath, exif, fileinfo
+          ini-values: upload_max_filesize=12M, post_max_size=16M
           coverage: none
 
       - name: Setup Node
