@@ -47,11 +47,24 @@ Aturan:
 - Admin tidak dapat menonaktifkan/menurunkan dirinya sendiri, dan tidak dapat menonaktifkan/menurunkan admin aktif terakhir.
 - Email unik case-insensitive (normalisasi lowercase saat simpan).
 
+### 2.1a `form_categories`
+
+| Kolom                      | Tipe               | Aturan                                                              |
+| -------------------------- | ------------------ | ------------------------------------------------------------------- |
+| `id`                       | bigint unsigned PK |                                                                     |
+| `name`                     | varchar(100)       | wajib, unik (case-insensitive collation)                            |
+| `sort_order`               | unsigned int       | default 0; urut tampilan                                            |
+| `is_active`                | boolean            | default true; kategori nonaktif tidak dapat dipilih untuk form baru |
+| `created_at`, `updated_at` | timestamp          |                                                                     |
+
+Tidak ada hard delete; minimal satu kategori aktif harus tersedia. Kategori awal: `Umum`, `Haji`, `Umroh`.
+
 ### 2.2 `forms`
 
 | Kolom                      | Tipe                                           | Aturan                                            |
 | -------------------------- | ---------------------------------------------- | ------------------------------------------------- |
 | `id`                       | bigint unsigned PK                             |                                                   |
+| `category_id`              | FK `form_categories.id` restrict               | wajib; satu form satu kategori                    |
 | `name`                     | varchar(255)                                   | wajib                                             |
 | `description`              | text nullable                                  |                                                   |
 | `status`                   | enum/varchar                                   | `draft`, `published`, `archived`; default `draft` |

@@ -6,7 +6,7 @@ import {
     LayoutGrid,
     RefreshCw,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/app/empty-state';
 import { PageHeader } from '@/components/app/page-header';
 import { Badge } from '@/components/ui/badge';
@@ -42,6 +42,35 @@ function friendlyStatusMessage(status: number): string {
 export default function FormsIndex({ forms = [] }: FormsIndexProps) {
     const [loading, setLoading] = useState(false);
     const [loadError, setLoadError] = useState<string | null>(null);
+    const [activeCategoryId, setActiveCategoryId] = useState<number | null>(
+        null,
+    );
+
+    const categories = useMemo(() => {
+        const map = new Map<number, string>();
+
+        for (const form of forms) {
+            if (form.category) {
+                map.set(form.category.id, form.category.name);
+            }
+        }
+
+        return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+    }, [forms]);
+
+    useEffect(() => {
+        if (
+            activeCategoryId !== null &&
+            !categories.some((category) => category.id === activeCategoryId)
+        ) {
+            setActiveCategoryId(null);
+        }
+    }, [activeCategoryId, categories]);
+
+    const visibleForms =
+        activeCategoryId === null
+            ? forms
+            : forms.filter((form) => form.category?.id === activeCategoryId);
 
     useEffect(() => {
         const offStart = router.on('start', () => {
@@ -139,81 +168,131 @@ export default function FormsIndex({ forms = [] }: FormsIndexProps) {
                         description="Form yang diterbitkan Admin akan muncul di sini."
                     />
                 ) : (
-                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                        {forms.map((form) => (
-                            <Card key={form.id} className="gap-4">
-                                <CardHeader className="space-y-2">
-                                    <div className="flex items-start justify-between gap-2">
-                                        <CardTitle className="text-base">
-                                            {form.name}
-                                        </CardTitle>
-                                        <Badge
-                                            variant="outline"
-                                            className="shrink-0"
-                                            title="Nomor revisi form"
-                                        >
-                                            v
-                                            {form.published_revision_no ??
-                                                form.published_version_no}
-                                        </Badge>
-                                    </div>
-                                    {form.description && (
-                                        <CardDescription>
-                                            {form.description}
-                                        </CardDescription>
-                                    )}
-                                </CardHeader>
-                                <CardContent className="space-y-3">
-                                    {form.draft && (
-                                        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                                            <Badge variant="secondary">
-                                                Draft tersimpan
-                                            </Badge>
-                                            <span>
-                                                {formatDateTime(
-                                                    form.draft.updated_at,
-                                                )}
-                                            </span>
+                    <>
+                        {categories.length > 0 && (
+                            <div
+                                className="flex flex-wrap items-center gap-2"
+                                role="group"
+                                aria-label="Filter kategori form"
+                            >
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={
+                                        activeCategoryId === null
+                                            ? 'default'
+                                            : 'outline'
+                                    }
+                                    aria-pressed={activeCategoryId === null}
+                                    onClick={() => setActiveCategoryId(null)}
+                                >
+                                    Semua
+                                </Button>
+                                {categories.map((category) => (
+                                    <Button
+                                        key={category.id}
+                                        type="button"
+                                        size="sm"
+                                        variant={
+                                            activeCategoryId === category.id
+                                                ? 'default'
+                                                : 'outline'
+                                        }
+                                        aria-pressed={
+                                            activeCategoryId === category.id
+                                        }
+                                        onClick={() =>
+                                            setActiveCategoryId(category.id)
+                                        }
+                                    >
+                                        {category.name}
+                                    </Button>
+                                ))}
+                            </div>
+                        )}
+
+                        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                            {visibleForms.map((form) => (
+                                <Card key={form.id} className="gap-4">
+                                    <CardHeader className="space-y-2">
+                                        <div className="flex items-start justify-between gap-2">
+                                            <CardTitle className="text-base">
+                                                {form.name}
+                                            </CardTitle>
+                                            <div className="flex shrink-0 flex-col items-end gap-1">
+                                                <Badge variant="secondary">
+                                                    {form.category?.name ?? '—'}
+                                                </Badge>
+                                                <Badge
+                                                    variant="outline"
+                                                    title="Nomor revisi form"
+                                                >
+                                                    v
+                                                    {form.published_revision_no ??
+                                                        form.published_version_no}
+                                                </Badge>
+                                            </div>
                                         </div>
-                                    )}
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <Button
-                                            asChild
-                                            className="w-full sm:w-auto"
-                                        >
-                                            <Link
-                                                href={`/forms/${form.id}/fill`}
+                                        {form.description && (
+                                            <CardDescription>
+                                                {form.description}
+                                            </CardDescription>
+                                        )}
+                                    </CardHeader>
+                                    <CardContent className="space-y-3">
+                                        {form.draft && (
+                                            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                                <Badge variant="secondary">
+                                                    Draft tersimpan
+                                                </Badge>
+                                                <span>
+                                                    {formatDateTime(
+                                                        form.draft.updated_at,
+                                                    )}
+                                                </span>
+                                            </div>
+                                        )}
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <Button
+                                                asChild
+                                                className="w-full sm:w-auto"
                                             >
-                                                {form.draft
-                                                    ? 'Lanjutkan Draft'
-                                                    : 'Isi Form'}
-                                                <ArrowRight
-                                                    className="size-4"
-                                                    aria-hidden="true"
-                                                />
-                                            </Link>
-                                        </Button>
-                                        <Button
-                                            asChild
-                                            variant="outline"
-                                            className="w-full sm:w-auto"
-                                        >
-                                            <Link
-                                                href={`/forms/${form.id}/submissions`}
+                                                <Link
+                                                    href={`/forms/${form.id}/fill`}
+                                                >
+                                                    {form.draft
+                                                        ? 'Lanjutkan Draft'
+                                                        : 'Isi Form'}
+                                                    <ArrowRight
+                                                        className="size-4"
+                                                        aria-hidden="true"
+                                                    />
+                                                </Link>
+                                            </Button>
+                                            <Button
+                                                asChild
+                                                variant="outline"
+                                                className="w-full sm:w-auto"
                                             >
-                                                <FileText
-                                                    className="size-4"
-                                                    aria-hidden="true"
-                                                />
-                                                Respons (
-                                                {form.submissions_count ?? 0})
-                                            </Link>
-                                        </Button>
-                                    </div>
-                                </CardContent>
-                            </Card>
-                        ))}
-                    </div>
+                                                <Link
+                                                    href={`/forms/${form.id}/submissions`}
+                                                >
+                                                    <FileText
+                                                        className="size-4"
+                                                        aria-hidden="true"
+                                                    />
+                                                    Respons (
+                                                    {form.submissions_count ??
+                                                        0}
+                                                    )
+                                                </Link>
+                                            </Button>
+                                        </div>
+                                    </CardContent>
+                                </Card>
+                            ))}
+                        </div>
+                    </>
                 )}
             </div>
         </>

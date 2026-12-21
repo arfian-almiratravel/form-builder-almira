@@ -2,6 +2,7 @@
 
 use App\Enums\RegionLevel;
 use App\Http\Controllers\Admin\FormAssetController;
+use App\Http\Controllers\Admin\FormCategoryController;
 use App\Http\Controllers\Admin\FormController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\FileController;
@@ -64,10 +65,19 @@ Route::middleware(['auth', 'can:access-admin'])->prefix('admin')->group(function
     Route::post('/forms', [FormController::class, 'store'])->name('admin.forms.store');
     Route::get('/forms/{form}/builder', [FormController::class, 'builder'])->name('admin.forms.builder');
     Route::put('/forms/{form}/builder', [FormController::class, 'save'])->name('admin.forms.builder.save');
+    Route::put('/forms/{form}/category', [FormController::class, 'updateCategory'])
+        ->whereNumber('form')
+        ->name('admin.forms.category.update');
     Route::post('/forms/{form}/publish', [FormController::class, 'publish'])->name('admin.forms.publish');
     Route::post('/forms/{form}/archive', [FormController::class, 'archive'])->name('admin.forms.archive');
     Route::get('/forms/{form}/preview', [FormController::class, 'preview'])->name('admin.forms.preview');
     Route::post('/forms/{form}/assets', [FormAssetController::class, 'store'])->name('admin.forms.assets.store');
+
+    Route::get('/categories', [FormCategoryController::class, 'index'])->name('admin.categories.index');
+    Route::post('/categories', [FormCategoryController::class, 'store'])->name('admin.categories.store');
+    Route::put('/categories/{category}', [FormCategoryController::class, 'update'])
+        ->whereNumber('category')
+        ->name('admin.categories.update');
 
     Route::get('/users', [UserController::class, 'index'])->name('admin.users.index');
     Route::post('/users', [UserController::class, 'store'])->name('admin.users.store');

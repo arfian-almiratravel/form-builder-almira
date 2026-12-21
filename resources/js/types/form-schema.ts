@@ -1,5 +1,7 @@
 /** Tipe schema form sesuai docs/03-form-schema.md dan kontrak builder docs/04-contracts.md §4. */
 
+import type { FormCategoryOption } from './contracts';
+
 export type FieldType =
     | 'text'
     | 'textarea'
@@ -195,6 +197,7 @@ export type AdminFormBuilderProps = {
         current_version_id: number | null;
         published_version_no: number | null;
         published_revision_no: number | null;
+        category: { id: number; name: string };
     };
     version: {
         id: number;
@@ -204,6 +207,17 @@ export type AdminFormBuilderProps = {
         updated_at: string;
     };
     assets: FormAsset[];
+    categories: FormCategoryOption[];
+};
+
+/** Respons `PUT /admin/forms/{form}/category` */
+export type UpdateFormCategoryResponse = {
+    data: {
+        form: {
+            id: number;
+            category: { id: number; name: string };
+        };
+    };
 };
 
 /** Props `GET /admin/forms/{form}/preview` — docs/04-contracts.md §4 */

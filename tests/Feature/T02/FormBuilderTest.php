@@ -103,7 +103,8 @@ class FormBuilderTest extends TestCase
                     return count($forms) === 2
                         && $forms[0]['name'] === 'Form Lama'
                         && $forms[1]['name'] === 'Form Baru'
-                        && array_keys($forms[0]) === ['id', 'name', 'status', 'published_version_no', 'published_revision_no', 'submissions_count', 'updated_at']
+                        && array_keys($forms[0]) === ['id', 'name', 'category', 'status', 'published_version_no', 'published_revision_no', 'submissions_count', 'updated_at']
+                        && $forms[0]['category']['name'] === 'Umum'
                         && $forms[0]['status'] === 'published'
                         && $forms[0]['published_version_no'] === 1
                         && $forms[0]['published_revision_no'] === 1
@@ -144,11 +145,12 @@ class FormBuilderTest extends TestCase
 
                     return is_array($payload)
                         && array_keys($payload) === [
-                            'id', 'name', 'description', 'status', 'current_version_id', 'published_version_no', 'published_revision_no',
+                            'id', 'name', 'description', 'category', 'status', 'current_version_id', 'published_version_no', 'published_revision_no',
                         ]
                         && $payload['id'] === $form->id
                         && $payload['name'] === 'Form Builder'
                         && $payload['description'] === null
+                        && $payload['category']['name'] === 'Umum'
                         && $payload['status'] === 'draft'
                         && $payload['current_version_id'] === null
                         && $payload['published_version_no'] === null

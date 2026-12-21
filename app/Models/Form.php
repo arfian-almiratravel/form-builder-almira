@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
+ * @property int $category_id
  * @property string $name
  * @property string|null $description
  * @property FormStatus $status
@@ -18,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read FormVersion|null $currentVersion
+ * @property-read FormCategory $category
  * @property-read User $creator
  */
 class Form extends Model
@@ -26,6 +28,7 @@ class Form extends Model
      * @var list<string>
      */
     protected $fillable = [
+        'category_id',
         'name',
         'description',
         'status',
@@ -39,10 +42,19 @@ class Form extends Model
     protected function casts(): array
     {
         return [
+            'category_id' => 'integer',
             'status' => FormStatus::class,
             'current_version_id' => 'integer',
             'created_by' => 'integer',
         ];
+    }
+
+    /**
+     * @return BelongsTo<FormCategory, $this>
+     */
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(FormCategory::class, 'category_id');
     }
 
     /**

@@ -6,6 +6,7 @@ export type FormListItem = {
     id: number;
     name: string;
     description: string | null;
+    category: { id: number; name: string };
     published_version_no: number;
     published_revision_no: number;
     submissions_count: number;
@@ -82,9 +83,28 @@ export type SubmissionEditProps = {
 };
 
 /** Props `GET /admin/forms` — docs/04-contracts.md §4 */
+export type FormCategoryOption = {
+    id: number;
+    name: string;
+    is_active: boolean;
+};
+
+export type FormCategoryListItem = {
+    id: number;
+    name: string;
+    sort_order: number;
+    is_active: boolean;
+    forms_count: number;
+};
+
+export type AdminCategoriesIndexProps = {
+    categories?: FormCategoryListItem[];
+};
+
 export type AdminFormListItem = {
     id: number;
     name: string;
+    category: { id: number; name: string };
     status: 'draft' | 'published' | 'archived';
     published_version_no: number | null;
     published_revision_no: number | null;
@@ -94,6 +114,7 @@ export type AdminFormListItem = {
 
 export type AdminFormsIndexProps = {
     forms?: AdminFormListItem[];
+    categories?: FormCategoryOption[];
 };
 
 /** Props `GET /submissions` — docs/04-contracts.md §6 */
@@ -180,6 +201,7 @@ export type FormSubmissionsIndexProps = {
         name: string;
         status: 'draft' | 'published' | 'archived';
         published_version_no: number | null;
+        category: { id: number; name: string };
     };
     filters: FormResponseFilters;
     userOptions: SelectOption[];

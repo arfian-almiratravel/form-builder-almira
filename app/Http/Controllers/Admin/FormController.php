@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\PublishFormRequest;
 use App\Http\Requests\Admin\SaveBuilderRequest;
 use App\Http\Requests\Admin\StoreFormRequest;
+use App\Http\Requests\Admin\UpdateFormCategoryAssignmentRequest;
 use App\Models\Form;
+use App\Models\FormCategory;
 use App\Models\FormVersion;
 use App\Models\User;
 use App\Services\FormArchiver;
@@ -28,7 +30,7 @@ class FormController extends Controller
     public function index(): Response
     {
         $forms = Form::query()
-            ->with('currentVersion')
+            ->with(['currentVersion', 'category'])
             ->withCount('submissions')
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
@@ -37,6 +39,10 @@ class FormController extends Controller
         $payload = $forms->map(fn (Form $form): array => [
             'id' => $form->id,
             'name' => $form->name,
+            'category' => [
+                'id' => $form->category->id,
+                'name' => $form->category->name,
+            ],
             'status' => $form->status->value,
             'published_version_no' => $form->currentVersion?->version_no,
             'published_revision_no' => $form->currentVersion?->revision_no,
@@ -46,6 +52,7 @@ class FormController extends Controller
 
         return Inertia::render('admin/forms/index', [
             'forms' => $payload,
+            'categories' => $this->categoryOptions(),
         ]);
     }
 
@@ -55,8 +62,9 @@ class FormController extends Controller
 
         /** @var string $name */
         $name = $validated['name'];
+        $categoryId = isset($validated['category_id']) ? (int) $validated['category_id'] : null;
 
-        $form = $versionService->createFormWithDefaultDraft($this->actor($request), $name);
+        $form = $versionService->createFormWithDefaultDraft($this->actor($request), $name, $categoryId);
 
         return redirect()->route('admin.forms.builder', $form);
     }
@@ -65,12 +73,17 @@ class FormController extends Controller
     {
         $draft = $versionService->workingDraft($form);
         $published = $versionService->publishedVersion($form);
+        $form->loadMissing('category');
 
         return Inertia::render('admin/forms/builder', [
             'form' => [
                 'id' => $form->id,
                 'name' => $form->name,
                 'description' => $form->description,
+                'category' => [
+                    'id' => $form->category->id,
+                    'name' => $form->category->name,
+                ],
                 'status' => $form->status->value,
                 'current_version_id' => $form->current_version_id,
                 'published_version_no' => $published?->version_no,
@@ -78,6 +91,7 @@ class FormController extends Controller
             ],
             'version' => $this->versionPayload($draft),
             'assets' => $this->assetsPayload($form),
+            'categories' => $this->categoryOptions(),
         ]);
     }
 
@@ -113,6 +127,29 @@ class FormController extends Controller
         );
 
         return response()->json(['data' => $result]);
+    }
+
+    public function updateCategory(UpdateFormCategoryAssignmentRequest $request, Form $form): JsonResponse
+    {
+        $validated = $request->validated();
+
+        /** @var FormCategory $category */
+        $category = FormCategory::query()->findOrFail((int) $validated['category_id']);
+
+        $form->category_id = $category->id;
+        $form->save();
+
+        return response()->json([
+            'data' => [
+                'form' => [
+                    'id' => $form->id,
+                    'category' => [
+                        'id' => $category->id,
+                        'name' => $category->name,
+                    ],
+                ],
+            ],
+        ]);
     }
 
     public function archive(Request $request, Form $form, FormArchiver $archiver): JsonResponse
@@ -161,6 +198,30 @@ class FormController extends Controller
             'schema' => $version->schema,
             'updated_at' => Iso8601::utcRequired($version->updated_at ?? Carbon::now('UTC')),
         ];
+    }
+
+    /**
+     * @return list<array{id: int, name: string, is_active: bool}>
+     */
+    private function categoryOptions(): array
+    {
+        $options = [];
+
+        foreach (
+            FormCategory::query()
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->orderBy('id')
+                ->get(['id', 'name', 'is_active']) as $category
+        ) {
+            $options[] = [
+                'id' => $category->id,
+                'name' => $category->name,
+                'is_active' => $category->is_active,
+            ];
+        }
+
+        return $options;
     }
 
     /**

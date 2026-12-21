@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\FormStatus;
 use App\Enums\FormVersionStatus;
 use App\Models\Form;
+use App\Models\FormCategory;
 use App\Models\FormVersion;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -14,10 +15,13 @@ final class FormVersionService
 {
     public function __construct(private readonly FormSchemaValidator $schemaValidator) {}
 
-    public function createFormWithDefaultDraft(User $creator, string $name): Form
+    public function createFormWithDefaultDraft(User $creator, string $name, ?int $categoryId = null): Form
     {
-        return DB::transaction(function () use ($creator, $name): Form {
+        return DB::transaction(function () use ($creator, $name, $categoryId): Form {
+            $category = $this->resolveCategory($categoryId);
+
             $form = Form::query()->create([
+                'category_id' => $category->id,
                 'name' => $name,
                 'description' => null,
                 'status' => FormStatus::Draft,
@@ -29,6 +33,35 @@ final class FormVersionService
 
             return $form->refresh();
         });
+    }
+
+    private function resolveCategory(?int $categoryId): FormCategory
+    {
+        if ($categoryId !== null) {
+            $category = FormCategory::query()->find($categoryId);
+
+            if ($category === null || ! $category->is_active) {
+                throw ValidationException::withMessages([
+                    'category_id' => ['Kategori tidak tersedia.'],
+                ]);
+            }
+
+            return $category;
+        }
+
+        $default = FormCategory::query()
+            ->where('name', FormCategory::DEFAULT_NAME)
+            ->first();
+
+        if ($default === null) {
+            $default = FormCategory::query()->create([
+                'name' => FormCategory::DEFAULT_NAME,
+                'sort_order' => 1,
+                'is_active' => true,
+            ]);
+        }
+
+        return $default;
     }
 
     /**

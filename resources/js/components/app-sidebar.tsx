@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { FileText, LayoutGrid, Settings2, Users } from 'lucide-react';
+import { FileText, LayoutGrid, Settings2, Tags, Users } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavMain } from '@/components/nav-main';
 import {
@@ -35,6 +35,11 @@ export function AppSidebar() {
             title: 'Kelola Form',
             href: '/admin/forms',
             icon: Settings2,
+        });
+        adminNavItems.push({
+            title: 'Kategori',
+            href: '/admin/categories',
+            icon: Tags,
         });
     }
 

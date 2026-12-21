@@ -427,7 +427,7 @@ export default function FormSubmissionsIndex({
 
                 <PageHeader
                     title={`Respons: ${form.name}`}
-                    description="Submission yang dikirim melalui form ini."
+                    description={`Kategori: ${form.category?.name ?? '—'} · Submission yang dikirim melalui form ini.`}
                     actions={
                         <ExportButtons
                             formId={form.id}

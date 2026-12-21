@@ -36,7 +36,7 @@ class FormFillController extends Controller
         $forms = Form::query()
             ->where('status', FormStatus::Published->value)
             ->whereNotNull('current_version_id')
-            ->with('currentVersion')
+            ->with(['currentVersion', 'category'])
             ->withCount('submissions')
             ->orderBy('name')
             ->orderBy('id')
@@ -63,6 +63,10 @@ class FormFillController extends Controller
                 'id' => $form->id,
                 'name' => $form->name,
                 'description' => $form->description,
+                'category' => [
+                    'id' => $form->category->id,
+                    'name' => $form->category->name,
+                ],
                 'published_version_no' => $published->version_no,
                 'published_revision_no' => $published->revision_no ?? 1,
                 'submissions_count' => (int) ($form->submissions_count ?? 0),

@@ -156,7 +156,7 @@ class SubmissionController extends Controller
             ];
         }
 
-        $form->loadMissing('currentVersion');
+        $form->loadMissing(['currentVersion', 'category']);
 
         return Inertia::render('forms/submissions/index', [
             'form' => [
@@ -164,6 +164,10 @@ class SubmissionController extends Controller
                 'name' => $form->name,
                 'status' => $form->status->value,
                 'published_version_no' => $form->currentVersion?->version_no,
+                'category' => [
+                    'id' => $form->category->id,
+                    'name' => $form->category->name,
+                ],
             ],
             'filters' => [
                 'created_by' => $filters->createdBy,

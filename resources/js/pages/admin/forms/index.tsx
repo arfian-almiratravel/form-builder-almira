@@ -28,25 +28,57 @@ import {
 } from '@/components/ui/tooltip';
 import { apiJson, flattenApiErrors } from '@/lib/http';
 import { formatDateTime } from '@/lib/format';
-import type { AdminFormListItem, AdminFormsIndexProps } from '@/types';
+import type {
+    AdminFormListItem,
+    AdminFormsIndexProps,
+    FormCategoryOption,
+} from '@/types';
 
 type ArchiveFormResponse = {
     data: { form: { id: number; status: string } };
 };
 
-export default function AdminFormsIndex({ forms = [] }: AdminFormsIndexProps) {
+const FILTER_SELECT_CLASS =
+    'flex h-10 w-full rounded-md border border-input bg-card px-3 py-1 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60 md:h-9 aria-invalid:border-destructive';
+
+function defaultActiveCategoryId(categories: FormCategoryOption[]): string {
+    const active = categories.filter((category) => category.is_active);
+    const umum = active.find(
+        (category) => category.name.toLowerCase() === 'umum',
+    );
+    const selected = umum ?? active[0];
+
+    return selected ? String(selected.id) : '';
+}
+
+export default function AdminFormsIndex({
+    forms = [],
+    categories = [],
+}: AdminFormsIndexProps) {
     const [createOpen, setCreateOpen] = useState(false);
     const [archiveTarget, setArchiveTarget] =
         useState<AdminFormListItem | null>(null);
     const [archiving, setArchiving] = useState(false);
     const [archiveErrors, setArchiveErrors] = useState<string[]>([]);
     const [refreshing, setRefreshing] = useState(false);
+    const [selectedCategory, setSelectedCategory] = useState<string>('');
 
-    const createForm = useForm<{ name: string }>({ name: '' });
+    const activeCategories = categories.filter(
+        (category) => category.is_active,
+    );
+    const fallbackCategoryId = defaultActiveCategoryId(categories);
+
+    const createForm = useForm<{ name: string; category_id: string }>({
+        name: '',
+        category_id: fallbackCategoryId,
+    });
 
     const openCreate = (): void => {
         createForm.clearErrors();
-        createForm.setData('name', '');
+        createForm.setData({
+            name: '',
+            category_id: defaultActiveCategoryId(categories),
+        });
         setCreateOpen(true);
     };
 
@@ -102,6 +134,15 @@ export default function AdminFormsIndex({ forms = [] }: AdminFormsIndexProps) {
             header: 'Nama',
             render: (row) => (
                 <span className="font-medium text-foreground">{row.name}</span>
+            ),
+        },
+        {
+            key: 'category',
+            header: 'Kategori',
+            render: (row) => (
+                <span className="inline-flex rounded-md border border-border bg-muted/50 px-2 py-0.5 text-xs font-medium text-foreground">
+                    {row.category.name}
+                </span>
             ),
         },
         {
@@ -183,6 +224,13 @@ export default function AdminFormsIndex({ forms = [] }: AdminFormsIndexProps) {
         },
     ];
 
+    const filteredForms =
+        selectedCategory === ''
+            ? forms
+            : forms.filter(
+                  (row) => String(row.category.id) === selectedCategory,
+              );
+
     return (
         <>
             <Head title="Kelola Form" />
@@ -216,14 +264,61 @@ export default function AdminFormsIndex({ forms = [] }: AdminFormsIndexProps) {
                         }
                     />
                 ) : (
-                    <DataTable
-                        columns={columns}
-                        rows={forms}
-                        getRowKey={(row) => row.id}
-                        caption="Daftar form"
-                        empty="Belum ada form."
-                        loading={refreshing}
-                    />
+                    <>
+                        <div
+                            className="flex flex-wrap items-center gap-2"
+                            role="group"
+                            aria-label="Filter kategori form"
+                        >
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant={
+                                    selectedCategory === ''
+                                        ? 'default'
+                                        : 'outline'
+                                }
+                                aria-pressed={selectedCategory === ''}
+                                onClick={() => setSelectedCategory('')}
+                            >
+                                Semua
+                            </Button>
+                            {categories.map((category) => (
+                                <Button
+                                    key={category.id}
+                                    type="button"
+                                    size="sm"
+                                    variant={
+                                        selectedCategory === String(category.id)
+                                            ? 'default'
+                                            : 'outline'
+                                    }
+                                    aria-pressed={
+                                        selectedCategory === String(category.id)
+                                    }
+                                    onClick={() =>
+                                        setSelectedCategory(String(category.id))
+                                    }
+                                >
+                                    {category.name}
+                                    {!category.is_active ? ' (nonaktif)' : ''}
+                                </Button>
+                            ))}
+                        </div>
+
+                        <DataTable
+                            columns={columns}
+                            rows={filteredForms}
+                            getRowKey={(row) => row.id}
+                            caption="Daftar form"
+                            empty={
+                                selectedCategory === ''
+                                    ? 'Belum ada form.'
+                                    : 'Tidak ada form pada kategori ini.'
+                            }
+                            loading={refreshing}
+                        />
+                    </>
                 )}
             </div>
 
@@ -262,6 +357,81 @@ export default function AdminFormsIndex({ forms = [] }: AdminFormsIndexProps) {
                         className="space-y-3"
                         noValidate
                     >
+                        {activeCategories.length === 0 && (
+                            <Alert className="border-brand-accent/40 bg-brand-accent/10">
+                                <AlertTitle>
+                                    Belum ada kategori aktif
+                                </AlertTitle>
+                                <AlertDescription>
+                                    Tambahkan atau aktifkan kategori terlebih
+                                    dahulu di{' '}
+                                    <Link
+                                        href="/admin/categories"
+                                        className="font-medium underline underline-offset-2"
+                                    >
+                                        Kategori Form
+                                    </Link>
+                                    .
+                                </AlertDescription>
+                            </Alert>
+                        )}
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="create-form-category">
+                                Kategori
+                                <span
+                                    className="ml-0.5 text-destructive"
+                                    aria-hidden="true"
+                                >
+                                    *
+                                </span>
+                            </Label>
+                            <select
+                                id="create-form-category"
+                                value={createForm.data.category_id}
+                                onChange={(event) =>
+                                    createForm.setData(
+                                        'category_id',
+                                        event.target.value,
+                                    )
+                                }
+                                required
+                                disabled={createForm.processing}
+                                className={FILTER_SELECT_CLASS}
+                                aria-invalid={
+                                    createForm.errors.category_id
+                                        ? true
+                                        : undefined
+                                }
+                                aria-describedby={
+                                    createForm.errors.category_id
+                                        ? 'create-form-category-error'
+                                        : undefined
+                                }
+                            >
+                                <option value="" disabled>
+                                    Pilih kategori
+                                </option>
+                                {activeCategories.map((category) => (
+                                    <option
+                                        key={category.id}
+                                        value={String(category.id)}
+                                    >
+                                        {category.name}
+                                    </option>
+                                ))}
+                            </select>
+                            {createForm.errors.category_id && (
+                                <p
+                                    id="create-form-category-error"
+                                    role="alert"
+                                    className="text-sm text-destructive"
+                                >
+                                    {createForm.errors.category_id}
+                                </p>
+                            )}
+                        </div>
+
                         <div className="space-y-1.5">
                             <Label htmlFor="create-form-name">
                                 Nama form
@@ -320,7 +490,11 @@ export default function AdminFormsIndex({ forms = [] }: AdminFormsIndexProps) {
                         <Button
                             type="submit"
                             form="create-form"
-                            disabled={createForm.processing}
+                            disabled={
+                                createForm.processing ||
+                                activeCategories.length === 0 ||
+                                createForm.data.category_id === ''
+                            }
                         >
                             {createForm.processing && (
                                 <Loader2

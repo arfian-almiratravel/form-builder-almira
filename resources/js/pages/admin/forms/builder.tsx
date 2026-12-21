@@ -81,6 +81,7 @@ import type {
     FormSection,
     PublishFormResponse,
     SaveBuilderResponse,
+    UpdateFormCategoryResponse,
     UploadFormAssetResponse,
 } from '@/types';
 
@@ -186,8 +187,11 @@ export default function AdminFormBuilder({
     form: initialForm,
     version: initialVersion,
     assets: initialAssets,
+    categories: initialCategories,
 }: AdminFormBuilderProps) {
+    const categories = initialCategories ?? [];
     const [form, setForm] = useState(initialForm);
+    const [categorySaving, setCategorySaving] = useState(false);
     const [version, setVersion] = useState<VersionState>(() => ({
         id: initialVersion.id,
         version_no: initialVersion.version_no,
@@ -659,6 +663,42 @@ export default function AdminFormBuilder({
         navigateToPreview();
     };
 
+    const handleCategoryChange = async (categoryId: number): Promise<void> => {
+        if (
+            disabled ||
+            categorySaving ||
+            publishing ||
+            saving ||
+            form.category.id === categoryId
+        ) {
+            return;
+        }
+
+        setCategorySaving(true);
+
+        try {
+            const response = await apiJson<UpdateFormCategoryResponse>(
+                `/admin/forms/${form.id}/category`,
+                'PUT',
+                { category_id: categoryId },
+            );
+
+            setForm((previous) => ({
+                ...previous,
+                category: response.data.form.category,
+            }));
+            toast.success('Kategori form diperbarui.');
+        } catch (error) {
+            toast.error(
+                error instanceof ApiError
+                    ? error.message
+                    : 'Gagal mengubah kategori form.',
+            );
+        } finally {
+            setCategorySaving(false);
+        }
+    };
+
     const handleSaveAndPreview = async (): Promise<void> => {
         const ok = await handleSave();
 
@@ -1039,6 +1079,53 @@ export default function AdminFormBuilder({
                                 {form.name}
                             </h1>
                             <Badge variant="outline">Draft</Badge>
+                            <label
+                                htmlFor="builder-form-category"
+                                className="sr-only"
+                            >
+                                Kategori form
+                            </label>
+                            <select
+                                id="builder-form-category"
+                                value={form.category.id}
+                                onChange={(event) =>
+                                    void handleCategoryChange(
+                                        Number(event.target.value),
+                                    )
+                                }
+                                disabled={
+                                    disabled ||
+                                    categorySaving ||
+                                    publishing ||
+                                    saving
+                                }
+                                title="Kategori form (tidak mengubah nomor revisi)"
+                                className="h-7 rounded-md border border-input bg-card px-2 text-xs font-medium text-foreground shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                                {!categories.some(
+                                    (category) =>
+                                        category.id === form.category.id,
+                                ) && (
+                                    <option value={form.category.id}>
+                                        {form.category.name}
+                                    </option>
+                                )}
+                                {categories.map((category) => (
+                                    <option
+                                        key={category.id}
+                                        value={category.id}
+                                        disabled={
+                                            !category.is_active &&
+                                            category.id !== form.category.id
+                                        }
+                                    >
+                                        {category.name}
+                                        {!category.is_active
+                                            ? ' (nonaktif)'
+                                            : ''}
+                                    </option>
+                                ))}
+                            </select>
                             <FormStatusBadge status={form.status} />
                             <span aria-live="polite">
                                 {dirty ? (

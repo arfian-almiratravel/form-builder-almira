@@ -96,12 +96,14 @@ props = {
     forms: Array<{
         id: number;
         name: string;
+        category: { id: number; name: string };
         status: 'draft' | 'published' | 'archived';
         published_version_no: number | null; // snapshot internal (tidak ditampilkan sebagai revisi)
         published_revision_no: number | null; // nomor revisi bisnis (ditampilkan di UI)
         submissions_count: number; // submission aktif (tidak terhapus)
         updated_at: string;
     }>,
+    categories: Array<{ id: number; name: string; is_active: boolean }>; // semua kategori untuk dialog/filter
 };
 ```
 
@@ -109,9 +111,9 @@ Urut `updated_at` desc. Tidak ada pagination (jumlah form internal kecil).
 
 ### `POST /admin/forms` — `admin.forms.store`
 
-Inertia. Body: `{ name: string }` (wajib, 1–255). Hanya Admin.
+Inertia. Body: `{ name: string, category_id?: number }` (`name` wajib 1–255; `category_id` opsional, default kategori aktif bernama `Umum`; jika dikirim harus kategori aktif). Hanya Admin.
 Membuat form `status=draft`, versi draft v1 dengan schema default: satu section kosong berjudul `"Bagian 1"`, `header.title = name`, settings default lain sesuai `docs/03-form-schema.md`.
-Sukses: redirect ke `admin.forms.builder`. Error: `errors.name`.
+Sukses: redirect ke `admin.forms.builder`. Error: `errors.name`, `errors.category_id`.
 
 ### `GET /admin/forms/{form}/builder` — `admin.forms.builder`
 
@@ -123,11 +125,13 @@ props = {
     id: number
     name: string
     description: string | null
+    category: { id: number; name: string }
     status: 'draft' | 'published' | 'archived'
     current_version_id: number | null
     published_version_no: number | null
     published_revision_no: number | null
   }
+  categories: Array<{ id: number; name: string; is_active: boolean }>
   version: {                 // versi draft kerja
     id: number
     version_no: number
@@ -175,6 +179,16 @@ JSON. Hanya Admin. Body:
 ```
 
 - Error 422: `errors.schema` (string[]) untuk schema tidak valid; `errors.version_id` jika versi salah/usang/form diarsipkan.
+
+### `PUT /admin/forms/{form}/category` — `admin.forms.category.update`
+
+JSON. Hanya Admin. Body: `{ "category_id": number }` (wajib, kategori aktif). Mengubah kategori form tanpa membuat versi/snapshot baru dan tanpa menaikkan `revision_no`. Sukses 200:
+
+```json
+{ "data": { "form": { "id": 1, "category": { "id": 2, "name": "Haji" } } } }
+```
+
+Error 422: `errors.category_id`; CS → 403.
 
 ### `POST /admin/forms/{form}/publish` — `admin.forms.publish`
 
@@ -269,6 +283,7 @@ props = {
         id: number;
         name: string;
         description: string | null;
+        category: { id: number; name: string };
         published_version_no: number; // snapshot internal
         published_revision_no: number; // nomor revisi bisnis (badge UI)
         submissions_count: number; // submission aktif (tidak terhapus)
@@ -288,6 +303,7 @@ props = {
         name: string;
         status: 'draft' | 'published' | 'archived';
         published_version_no: number | null;
+        category: { id: number; name: string };
     };
     filters: {
         created_by: number | null;
@@ -549,7 +565,19 @@ Inertia. **Hanya Admin**. Soft delete; activity log `submission_deleted`; redire
 
 Inertia. **Hanya Admin**. Restore soft delete; activity log `submission_restored`; redirect back dengan `flash.success = "Submission dipulihkan."`
 
-## 7. Admin — pengguna
+## 6A. Admin — kategori form
+
+Kategori hanya untuk pengelompokan/filter; tidak membatasi akses CS. Satu form satu kategori. Hanya Admin yang dapat mengelola; tidak ada route hapus (nonaktifkan lewat update). Minimal satu kategori aktif harus tersedia.
+
+| Method | Path                           | Name                      | Body / Props                                                                                                                                                                                                         |
+| ------ | ------------------------------ | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/admin/categories`            | `admin.categories.index`  | Halaman `admin/categories/index`; props `categories: [{id, name, sort_order, is_active, forms_count}]` urut `sort_order`, `name`, `id`; memuat aktif + nonaktif                                                      |
+| POST   | `/admin/categories`            | `admin.categories.store`  | Inertia `{name (wajib, unik, maks 100), sort_order? (0–9999, default 0), is_active? (bool, default true)}`; sukses redirect back `flash.success = "Kategori dibuat."`                                                |
+| PUT    | `/admin/categories/{category}` | `admin.categories.update` | Inertia `{name, sort_order, is_active}`; `name` unik mengabaikan diri sendiri; menonaktifkan kategori aktif terakhir ditolak dengan error `is_active`; sukses redirect back `flash.success = "Kategori diperbarui."` |
+
+Seeder awal (`FormCategorySeeder`, idempotent): `Umum`, `Haji`, `Umroh`. CS/guest ditolak dari route admin.
+
+## 7. Admin - pengguna
 
 ### `GET /admin/users` — `admin.users.index`
 
@@ -618,6 +646,11 @@ submissions.edit
 submissions.update
 submissions.destroy
 submissions.restore
+
+admin.categories.index
+admin.categories.store
+admin.categories.update
+admin.forms.category.update
 
 admin.users.index
 admin.users.store
