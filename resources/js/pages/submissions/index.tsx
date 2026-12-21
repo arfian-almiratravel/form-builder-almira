@@ -327,11 +327,11 @@ export default function SubmissionsIndex({
 
     return (
         <>
-            <Head title="Submission" />
+            <Head title="Semua Submission" />
             <div className="space-y-6 p-4 md:p-6">
                 <PageHeader
-                    title="Submission"
-                    description="Lihat, filter, dan ekspor submission yang dikirim tim CS dan Admin."
+                    title="Semua Submission"
+                    description="Lihat, filter, dan ekspor submission dari seluruh form. Untuk tampilan per form, buka menu Respons pada form terkait."
                     actions={
                         <ExportButtons
                             formId={selectedFormId}
@@ -597,7 +597,7 @@ export default function SubmissionsIndex({
 SubmissionsIndex.layout = {
     breadcrumbs: [
         {
-            title: 'Submission',
+            title: 'Semua Submission',
             href: '/submissions',
         },
     ],

@@ -166,7 +166,12 @@ export function SubmissionTable({
             header: 'Form',
             render: (row) => (
                 <div className="space-y-1">
-                    <div className="font-medium">{row.form_name}</div>
+                    <Link
+                        href={`/forms/${row.form_id}/submissions`}
+                        className="font-medium hover:underline focus-visible:underline focus-visible:outline-none"
+                    >
+                        {row.form_name}
+                    </Link>
                     <VersionBadge versionNo={row.form_version_no} />
                 </div>
             ),

@@ -9,6 +9,7 @@ use App\Http\Controllers\FormAssetShowController;
 use App\Http\Controllers\FormFillController;
 use App\Http\Controllers\RegionController;
 use App\Http\Controllers\SubmissionController;
+use App\Http\Middleware\NoStoreResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -24,7 +25,12 @@ Route::middleware(['auth'])->group(function () {
         ->name('regions.index');
 
     Route::get('/forms', [FormFillController::class, 'index'])->name('forms.index');
-    Route::get('/forms/{form}/fill', [FormFillController::class, 'fill'])->name('forms.fill');
+    Route::get('/forms/{form}/submissions', [SubmissionController::class, 'formIndex'])
+        ->whereNumber('form')
+        ->name('forms.submissions.index');
+    Route::get('/forms/{form}/fill', [FormFillController::class, 'fill'])
+        ->middleware(NoStoreResponse::class)
+        ->name('forms.fill');
     Route::put('/forms/{form}/draft', [FormFillController::class, 'saveDraft'])->name('forms.draft.save');
     Route::post('/forms/{form}/submit', [FormFillController::class, 'submit'])->name('forms.submit');
 

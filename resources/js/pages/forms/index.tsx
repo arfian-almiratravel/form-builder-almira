@@ -1,5 +1,11 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { AlertCircle, ArrowRight, LayoutGrid, RefreshCw } from 'lucide-react';
+import {
+    AlertCircle,
+    ArrowRight,
+    FileText,
+    LayoutGrid,
+    RefreshCw,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/app/empty-state';
 import { PageHeader } from '@/components/app/page-header';
@@ -167,20 +173,40 @@ export default function FormsIndex({ forms = [] }: FormsIndexProps) {
                                             </span>
                                         </div>
                                     )}
-                                    <Button
-                                        asChild
-                                        className="w-full sm:w-auto"
-                                    >
-                                        <Link href={`/forms/${form.id}/fill`}>
-                                            {form.draft
-                                                ? 'Lanjutkan Draft'
-                                                : 'Isi Form'}
-                                            <ArrowRight
-                                                className="size-4"
-                                                aria-hidden="true"
-                                            />
-                                        </Link>
-                                    </Button>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <Button
+                                            asChild
+                                            className="w-full sm:w-auto"
+                                        >
+                                            <Link
+                                                href={`/forms/${form.id}/fill`}
+                                            >
+                                                {form.draft
+                                                    ? 'Lanjutkan Draft'
+                                                    : 'Isi Form'}
+                                                <ArrowRight
+                                                    className="size-4"
+                                                    aria-hidden="true"
+                                                />
+                                            </Link>
+                                        </Button>
+                                        <Button
+                                            asChild
+                                            variant="outline"
+                                            className="w-full sm:w-auto"
+                                        >
+                                            <Link
+                                                href={`/forms/${form.id}/submissions`}
+                                            >
+                                                <FileText
+                                                    className="size-4"
+                                                    aria-hidden="true"
+                                                />
+                                                Respons (
+                                                {form.submissions_count ?? 0})
+                                            </Link>
+                                        </Button>
+                                    </div>
                                 </CardContent>
                             </Card>
                         ))}

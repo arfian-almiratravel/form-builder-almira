@@ -90,3 +90,11 @@ Setiap task wajib merujuk acceptance yang relevan. Pengujian otomatis membuktika
 6. Export Excel dan CSV dengan filter form, CS, tanggal; buka hasil dan cocokkan kolom/nilai; cek tombol export nonaktif tanpa form.
 7. Admin: soft delete, lihat filter trash, restore; cek akses file sebagai CS saat terhapus vs setelah restore.
 8. Cek tampilan mobile form, tampilan submission, dan aksesibilitas keyboard dasar.
+
+## H. Revisi prioritas — Responses per form & stabilitas pengisian
+
+- AC-70 Setiap form punya halaman `/forms/{form}/submissions` (tab Respons) berisi kolom jawaban dinamis dari schema (union antar versi), nilai terformat, filter CS/tanggal/trash, pagination, dan export Excel/CSV langsung untuk form tersebut; CS/Admin dapat mengakses form published/archived, CS tidak dapat membuka form draft; tautan Respons tersedia di daftar form CS, kelola form Admin, dan tabel Semua Submission.
+- AC-71 Halaman isi form memakai `Cache-Control: no-store`; draft tersimpan otomatis (debounce) dan ada backup lokal; reload/back di tengah pengisian memulihkan jawaban (server atau backup lokal) tanpa meminta user mengisi ulang dari kosong.
+- AC-72 Setelah submit sukses, riwayat halaman form diganti (`replace`) sehingga Back tidak kembali ke form terisi; reload halaman detail tidak mengirim ulang; form baru mulai kosong hanya jika dibuka lagi dengan sengaja.
+- AC-73 Idempotency key disimpan per tab sampai submit sukses; double click, retry setelah error jaringan, atau reload setelah respons hilang tidak membuat submission ganda; data dan key dipertahankan saat submit gagal validasi.
+- AC-74 Kegagalan autosave tidak menghilangkan isian: data tetap di backup lokal, status error terlihat, dan simpan dicoba ulang untuk error yang dapat pulih atau saat user mengubah/menyimpan ulang.

@@ -264,10 +264,52 @@ props = {
         name: string;
         description: string | null;
         published_version_no: number;
+        submissions_count: number; // submission aktif (tidak terhapus)
         draft: { updated_at: string } | null; // draft milik user saat ini
     }>,
 };
 ```
+
+### `GET /forms/{form}/submissions` — `forms.submissions.index`
+
+Halaman: `forms/submissions/index`. Semua user login. Form harus `published`/`archived`; CS membuka form `draft` → 404; Admin boleh melihat form draft (daftar kosong). Halaman respons per form (tab Responses): filter `created_by`, `date_from`, `date_to`, `trashed` (khusus Admin), `page`; export memakai `submissions.export` dengan `form_id` form ini.
+
+```ts
+props = {
+    form: {
+        id: number;
+        name: string;
+        status: 'draft' | 'published' | 'archived';
+        published_version_no: number | null;
+    };
+    filters: {
+        created_by: number | null;
+        date_from: string | null;
+        date_to: string | null;
+        trashed: 'only' | 'with' | null;
+    };
+    userOptions: Array<{ id: number; name: string }>;
+    columns: Array<{ key: string; label: string }>; // union field answerable antar versi non-draft
+    submissions: {
+        data: Array<{
+            id: number;
+            created_by: { id: number; name: string };
+            submitted_at: string;
+            current_revision_no: number;
+            last_edited_at: string | null;
+            last_edited_by: { id: number; name: string } | null;
+            is_deleted: boolean;
+            deleted_at: string | null;
+            values: Record<string, string>; // key kolom → nilai tampilan terformat
+        }>;
+        meta: { current_page: number; last_page: number; per_page: number; total: number };
+        links: { prev: string | null; next: string | null };
+    };
+};
+```
+
+- Kolom jawaban memakai union `key` versi published/archived (versi terbaru dulu, key lama ditambahkan di akhir), sama dengan model export.
+- Nilai tiap baris diformat dari jawaban revisi terbaru memakai schema versi submission: label opsi, nama wilayah, nama file, tanggal ISO, angka, dan format `Rp` untuk currency.
 
 ### `GET /forms/{form}/fill` — `forms.fill`
 
@@ -285,16 +327,19 @@ props = {
 
 - Jika draft ada pada versi published lama, backend memigrasikannya sesuai `docs/03-form-schema.md` §8 sebelum mengembalikan props dan menyimpan hasil migrasi.
 - Frontend menyimpan `draft.updated_at` untuk ditampilkan; tidak ada optimistic lock pada draft (satu draft hanya bisa diubah pemiliknya).
+- Response halaman memakai header `Cache-Control: no-store, no-cache, must-revalidate, max-age=0` dan `Pragma: no-cache` (middleware `NoStoreResponse`) agar reload/back tidak menampilkan form basi.
+- Frontend melakukan autosave draft (debounce ±1,2 detik) + backup `localStorage` per user+form; jawaban yang belum tersimpan dipulihkan saat reload/back. Idempotency key submit disimpan di `sessionStorage` per tab sampai submit sukses.
 
 ### `PUT /forms/{form}/draft` — `forms.draft.save`
 
-Inertia. Semua user login. Form harus `published`.
+Semua user login. Form harus `published`.
 
 Body: `{ "answers": { "fld_...": "..." } }` — objek jawaban lengkap (replace, bukan patch), mengikuti aturan draft `docs/03-form-schema.md` §6.2.
 
 - Backend memigrasikan draft lama dulu bila versi published berubah, lalu menyimpan `answers` ke draft versi terbaru (upsert satu baris per user+form).
-- Sukses: redirect back, `flash.success = "Draft tersimpan."`; props `draft` terbarui.
-- Error validasi: redirect back dengan `errors` (`answers`, `answers.<fieldId>`, atau `file`).
+- Request Inertia biasa: redirect back, `flash.success = "Draft tersimpan."`; props `draft` terbarui.
+- Request JSON (`Accept: application/json`, dipakai autosave/manual save frontend): 200 `{ "data": { "draft": { "answers": {...}, "updated_at": "..." } } }` dengan `Cache-Control: no-store, private`.
+- Error validasi: redirect back (Inertia) atau 422 JSON `errors` (`answers`, `answers.<fieldId>`, atau `file`).
 
 ### `POST /forms/{form}/submit` — `forms.submit`
 
@@ -308,14 +353,14 @@ Body:
 
 Aturan:
 
-- `idempotency_key` wajib UUID; frontend membuat satu UUID per sesi halaman fill dan memakainya ulang untuk retry submit.
+- `idempotency_key` wajib UUID; frontend membuat satu UUID per sesi halaman fill (disimpan di `sessionStorage` per tab sampai sukses) dan memakainya ulang untuk retry setelah reload/back atau gangguan jaringan.
 - Jika sudah ada submission dengan key tersebut:
     - milik user yang sama → redirect ke `submissions.show` dengan `flash.info = "Form ini sudah dikirim sebelumnya."`;
     - milik user lain → error validasi `idempotency_key`.
 - Validasi final jawaban terhadap versi published terbaru (`docs/03-form-schema.md` §6.3). Field tersembunyi diabaikan.
 - Transaksi: kunci draft user (jika ada) → buat `submissions` + `submission_revisions` revisi 1 → ikat file → hapus draft → activity log `submission_submitted` → commit → queue email ke `created_by`.
-- Sukses: redirect ke `submissions.show` dengan `flash.success = "Form berhasil dikirim."`.
-- Error: redirect back dengan `errors.answers.<fieldId>` / `errors.answers` / `errors.idempotency_key`.
+- Sukses: redirect ke `submissions.show` dengan `flash.success = "Form berhasil dikirim."`. Frontend memakai `replace: true` sehingga tombol Back tidak kembali ke form yang sudah dikirim; backup lokal dan idempotency key tab dibersihkan.
+- Error: redirect back dengan `errors.answers.<fieldId>` / `errors.answers` / `errors.idempotency_key`; isian, backup lokal, dan idempotency key tetap dipertahankan untuk retry.
 
 ### `POST /files` — `files.store`
 
@@ -539,6 +584,7 @@ Inertia. Hanya Admin. Body: `{ name, email, role, is_active, password?: string|n
 home
 regions.index
 forms.index
+forms.submissions.index
 forms.fill
 forms.draft.save
 forms.submit

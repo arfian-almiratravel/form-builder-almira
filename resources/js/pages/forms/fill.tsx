@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { AlertCircle, Info, Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
@@ -18,6 +18,7 @@ import {
     validateAnswers,
 } from '@/lib/form-answers';
 import { formatDateTime } from '@/lib/format';
+import { ApiError, apiJson, getCookie } from '@/lib/http';
 import { isAnswerableField, settingsFromSchema } from '@/lib/schema-utils';
 import type { AnswerValue, Answers, FileMeta, FormFillProps } from '@/types';
 
@@ -78,26 +79,177 @@ function friendlyStatusMessage(status: number): string {
     return 'Permintaan tidak dapat diproses. Silakan coba lagi.';
 }
 
-function draftUpdatedAtFromPage(page: unknown): string | null {
-    if (!page || typeof page !== 'object') {
+type DraftSaveResponse = {
+    data: {
+        draft: {
+            answers: Record<string, unknown>;
+            updated_at: string;
+        };
+    };
+};
+
+type LocalDraftBackup = {
+    versionId: number;
+    answers: Record<string, unknown>;
+    savedAt: number;
+    files: Record<string, FileMeta>;
+};
+
+type SaveErrorState = {
+    message: string;
+    retryable: boolean;
+};
+
+const DRAFT_DEBOUNCE_MS = 1200;
+const DRAFT_RETRY_MS = 3000;
+
+function draftBackupStorageKey(
+    userId: number | string,
+    formId: number,
+): string {
+    return `form-builder-almira:fill-draft:${userId}:${formId}`;
+}
+
+function submitKeyStorage(userId: number | string, formId: number): string {
+    return `form-builder-almira:fill-submit:${userId}:${formId}`;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+    return value !== null && typeof value === 'object' && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : null;
+}
+
+function readDraftBackup(key: string): LocalDraftBackup | null {
+    if (typeof window === 'undefined') {
         return null;
     }
 
-    const props = (page as { props?: unknown }).props;
+    try {
+        const raw = window.localStorage.getItem(key);
 
-    if (!props || typeof props !== 'object') {
+        if (!raw) {
+            return null;
+        }
+
+        const parsed = asRecord(JSON.parse(raw) as unknown);
+
+        if (!parsed) {
+            return null;
+        }
+
+        const { versionId, savedAt } = parsed;
+        const answers = asRecord(parsed.answers);
+
+        if (
+            typeof versionId !== 'number' ||
+            !Number.isFinite(versionId) ||
+            typeof savedAt !== 'number' ||
+            !Number.isFinite(savedAt) ||
+            !answers
+        ) {
+            return null;
+        }
+
+        const files: Record<string, FileMeta> = {};
+        const rawFiles = asRecord(parsed.files);
+
+        if (rawFiles) {
+            for (const [fileId, rawMeta] of Object.entries(rawFiles)) {
+                const meta = asRecord(rawMeta);
+
+                if (
+                    meta &&
+                    typeof meta.id === 'number' &&
+                    typeof meta.original_name === 'string' &&
+                    typeof meta.mime_type === 'string' &&
+                    typeof meta.size_bytes === 'number' &&
+                    typeof meta.preview_url === 'string' &&
+                    typeof meta.download_url === 'string'
+                ) {
+                    files[fileId] = {
+                        id: meta.id,
+                        original_name: meta.original_name,
+                        mime_type: meta.mime_type,
+                        size_bytes: meta.size_bytes,
+                        preview_url: meta.preview_url,
+                        download_url: meta.download_url,
+                    };
+                }
+            }
+        }
+
+        return { versionId, answers, savedAt, files };
+    } catch {
         return null;
     }
+}
 
-    const draft = (props as { draft?: unknown }).draft;
-
-    if (!draft || typeof draft !== 'object') {
-        return null;
+function writeDraftBackup(key: string, backup: LocalDraftBackup): void {
+    if (typeof window === 'undefined') {
+        return;
     }
 
-    const updatedAt = (draft as { updated_at?: unknown }).updated_at;
+    try {
+        window.localStorage.setItem(key, JSON.stringify(backup));
+    } catch {
+        // Penyimpanan browser tidak tersedia/penuh; autosave server tetap berjalan.
+    }
+}
 
-    return typeof updatedAt === 'string' ? updatedAt : null;
+function removeDraftBackup(key: string): void {
+    if (typeof window === 'undefined') {
+        return;
+    }
+
+    try {
+        window.localStorage.removeItem(key);
+    } catch {
+        // ignore
+    }
+}
+
+function readOrCreateIdempotencyKey(key: string): string {
+    if (typeof window !== 'undefined') {
+        try {
+            const existing = window.sessionStorage.getItem(key);
+
+            if (existing !== null && existing.trim() !== '') {
+                return existing;
+            }
+
+            const created = createUuidV4();
+            window.sessionStorage.setItem(key, created);
+
+            return created;
+        } catch {
+            // sessionStorage tidak tersedia: pakai key per halaman.
+        }
+    }
+
+    return createUuidV4();
+}
+
+function clearIdempotencyKey(key: string): void {
+    if (typeof window === 'undefined') {
+        return;
+    }
+
+    try {
+        window.sessionStorage.removeItem(key);
+    } catch {
+        // ignore
+    }
+}
+
+function timestampMs(value: string | null | undefined): number {
+    if (!value) {
+        return 0;
+    }
+
+    const ms = Date.parse(value);
+
+    return Number.isFinite(ms) ? ms : 0;
 }
 
 function visibleFieldOrder(
@@ -127,52 +279,91 @@ export default function FormFill({
 }: FormFillProps) {
     const schema = version.schema;
     const settings = useMemo(() => settingsFromSchema(schema), [schema]);
-
-    const [answers, setAnswers] = useState<Answers>(() =>
-        answersFromDraft(schema, draft?.answers ?? null),
+    const page = usePage();
+    const authUserId = page.props.auth?.user?.id ?? 'guest';
+    const draftStorageKey = useMemo(
+        () => draftBackupStorageKey(authUserId, form.id),
+        [authUserId, form.id],
     );
+    const submitStorageKey = useMemo(
+        () => submitKeyStorage(authUserId, form.id),
+        [authUserId, form.id],
+    );
+
+    const initialBackupRef = useRef<LocalDraftBackup | null | undefined>(
+        undefined,
+    );
+
+    if (initialBackupRef.current === undefined) {
+        initialBackupRef.current = readDraftBackup(draftStorageKey);
+    }
+
+    const [answers, setAnswers] = useState<Answers>(() => {
+        const backup = initialBackupRef.current;
+
+        if (
+            backup !== null &&
+            backup !== undefined &&
+            backup.versionId === version.id &&
+            backup.savedAt > timestampMs(draft?.updated_at)
+        ) {
+            return answersFromDraft(schema, backup.answers);
+        }
+
+        return answersFromDraft(schema, draft?.answers ?? null);
+    });
     const [savedSnapshot, setSavedSnapshot] = useState<string>(() =>
-        serializeAnswers(answers),
+        serializeAnswers(answersFromDraft(schema, draft?.answers ?? null)),
     );
     const [savedAt, setSavedAt] = useState<string | null>(
         draft?.updated_at ?? null,
     );
-    const [fileMeta, setFileMeta] = useState<Record<string, FileMeta>>(() => ({
-        ...files,
-    }));
+    const [fileMeta, setFileMeta] = useState<Record<string, FileMeta>>(() => {
+        const backup = initialBackupRef.current;
+        const backupFiles =
+            backup !== null &&
+            backup !== undefined &&
+            backup.versionId === version.id
+                ? backup.files
+                : {};
+
+        return { ...backupFiles, ...files };
+    });
     const [errors, setErrors] = useState<Record<string, string[]>>({});
     const [scrollRequest, setScrollRequest] = useState<ScrollRequest | null>(
         null,
     );
     const [savingDraft, setSavingDraft] = useState(false);
+    const [saveError, setSaveError] = useState<SaveErrorState | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [confirmOpen, setConfirmOpen] = useState(false);
-    const [idempotencyKey] = useState<string>(() => createUuidV4());
+    const [idempotencyKey] = useState<string>(() =>
+        readOrCreateIdempotencyKey(submitStorageKey),
+    );
 
     const answersRef = useRef(answers);
+    const fileMetaRef = useRef(fileMeta);
+    const savedSnapshotRef = useRef(savedSnapshot);
+    const dirtyRef = useRef(false);
     const alertRef = useRef<HTMLDivElement | null>(null);
     const savingDraftRef = useRef(false);
+    const savePromiseRef = useRef<Promise<boolean> | null>(null);
     const submittingRef = useRef(false);
-    const bypassGuardRef = useRef(false);
     const submittedRef = useRef(false);
     const scrollIdRef = useRef(0);
 
+    const currentSnapshot = useMemo(
+        () => serializeAnswers(draftPayloadFromAnswers(schema, answers)),
+        [answers, schema],
+    );
+    const dirty = currentSnapshot !== savedSnapshot;
+
     useEffect(() => {
         answersRef.current = answers;
-    }, [answers]);
-
-    useEffect(() => {
-        if (draft?.updated_at) {
-            setSavedAt(draft.updated_at);
-        }
-    }, [draft?.updated_at]);
-
-    useEffect(() => {
-        setFileMeta((previous) => ({ ...files, ...previous }));
-    }, [files]);
-
-    const currentSnapshot = useMemo(() => serializeAnswers(answers), [answers]);
-    const dirty = currentSnapshot !== savedSnapshot;
+        fileMetaRef.current = fileMeta;
+        savedSnapshotRef.current = savedSnapshot;
+        dirtyRef.current = dirty;
+    }, [answers, fileMeta, savedSnapshot, dirty]);
 
     const fieldIdsInSchema = useMemo(
         () => new Set(answerableFieldList(schema).map((field) => field.id)),
@@ -331,26 +522,230 @@ export default function FormFill({
         return () => window.cancelAnimationFrame(frame);
     }, [scrollRequest]);
 
-    // Error HTTP/network Inertia ditampilkan ramah sebagai toast, tanpa stack trace.
+    const persistDraft = useCallback(
+        async (mode: 'auto' | 'manual'): Promise<boolean> => {
+            if (
+                savingDraftRef.current ||
+                submittingRef.current ||
+                submittedRef.current
+            ) {
+                return false;
+            }
+
+            const payload = draftPayloadFromAnswers(schema, answersRef.current);
+            const snapshot = serializeAnswers(payload);
+
+            savingDraftRef.current = true;
+            setSavingDraft(true);
+            setSaveError(null);
+            writeDraftBackup(draftStorageKey, {
+                versionId: version.id,
+                answers: payload,
+                savedAt: Date.now(),
+                files: fileMetaRef.current,
+            });
+
+            const task = (async (): Promise<boolean> => {
+                try {
+                    const response = await apiJson<DraftSaveResponse>(
+                        `/forms/${form.id}/draft`,
+                        'PUT',
+                        { answers: payload },
+                    );
+                    const updatedAt =
+                        response?.data?.draft?.updated_at ??
+                        new Date().toISOString();
+
+                    setSavedSnapshot(snapshot);
+                    setSavedAt(updatedAt);
+
+                    const latestPayload = draftPayloadFromAnswers(
+                        schema,
+                        answersRef.current,
+                    );
+
+                    if (serializeAnswers(latestPayload) === snapshot) {
+                        writeDraftBackup(draftStorageKey, {
+                            versionId: version.id,
+                            answers: payload,
+                            savedAt: timestampMs(updatedAt) || Date.now(),
+                            files: fileMetaRef.current,
+                        });
+                    }
+
+                    if (mode === 'manual') {
+                        toast.success('Draft tersimpan.');
+                    }
+
+                    return true;
+                } catch (caught: unknown) {
+                    const message =
+                        caught instanceof ApiError
+                            ? caught.message
+                            : 'Gagal menyimpan draft. Silakan coba lagi.';
+                    const retryable =
+                        !(caught instanceof ApiError) ||
+                        caught.status === 0 ||
+                        caught.status === 419 ||
+                        caught.status >= 500;
+
+                    setSaveError({ message, retryable });
+
+                    if (
+                        caught instanceof ApiError &&
+                        Object.keys(caught.errors).length > 0
+                    ) {
+                        setErrors(caught.errors);
+                    }
+
+                    if (mode === 'manual') {
+                        toast.error(message);
+                    }
+
+                    return false;
+                } finally {
+                    savingDraftRef.current = false;
+                    savePromiseRef.current = null;
+                    setSavingDraft(false);
+                }
+            })();
+
+            savePromiseRef.current = task;
+
+            return task;
+        },
+        [draftStorageKey, form.id, schema, version.id],
+    );
+
+    // Backup lokal: melindungi isian saat reload/back sebelum autosave selesai.
     useEffect(() => {
-        const resetProcessing = (): void => {
-            savingDraftRef.current = false;
+        if (submittedRef.current) {
+            return;
+        }
+
+        writeDraftBackup(draftStorageKey, {
+            versionId: version.id,
+            answers: draftPayloadFromAnswers(schema, answers),
+            savedAt: Date.now(),
+            files: fileMeta,
+        });
+    }, [answers, draftStorageKey, fileMeta, schema, version.id]);
+
+    // Autosave draft berdebounce; retry hanya untuk error yang bisa pulih.
+    useEffect(() => {
+        if (
+            !dirty ||
+            submittingRef.current ||
+            submittedRef.current ||
+            savingDraft
+        ) {
+            return;
+        }
+
+        if (saveError !== null && !saveError.retryable) {
+            return;
+        }
+
+        const delay = saveError !== null ? DRAFT_RETRY_MS : DRAFT_DEBOUNCE_MS;
+        const timer = window.setTimeout(() => {
+            void persistDraft('auto');
+        }, delay);
+
+        return () => {
+            window.clearTimeout(timer);
+        };
+    }, [
+        currentSnapshot,
+        dirty,
+        persistDraft,
+        saveError,
+        savingDraft,
+        submitting,
+    ]);
+
+    const flushDraftOnExit = useCallback((): void => {
+        if (
+            !dirtyRef.current ||
+            submittingRef.current ||
+            submittedRef.current ||
+            typeof window === 'undefined'
+        ) {
+            return;
+        }
+
+        const payload = draftPayloadFromAnswers(schema, answersRef.current);
+
+        writeDraftBackup(draftStorageKey, {
+            versionId: version.id,
+            answers: payload,
+            savedAt: Date.now(),
+            files: fileMetaRef.current,
+        });
+
+        try {
+            const headers: Record<string, string> = {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+            };
+            const xsrf = getCookie('XSRF-TOKEN');
+
+            if (xsrf) {
+                headers['X-XSRF-TOKEN'] = xsrf;
+            }
+
+            void fetch(`/forms/${form.id}/draft`, {
+                method: 'PUT',
+                headers,
+                credentials: 'same-origin',
+                keepalive: true,
+                body: JSON.stringify({ answers: payload }),
+            }).catch(() => {
+                // Backup lokal sudah menyimpan jawaban terbaru.
+            });
+        } catch {
+            // Backup lokal sudah menyimpan jawaban terbaru.
+        }
+    }, [draftStorageKey, form.id, schema, version.id]);
+
+    // Simpan segera saat halaman ditinggalkan (reload, close, back, navigasi Inertia).
+    useEffect(() => {
+        const handlePageHide = (): void => {
+            flushDraftOnExit();
+        };
+        const handleVisibility = (): void => {
+            if (document.visibilityState === 'hidden') {
+                flushDraftOnExit();
+            }
+        };
+
+        window.addEventListener('pagehide', handlePageHide);
+        document.addEventListener('visibilitychange', handleVisibility);
+
+        return () => {
+            window.removeEventListener('pagehide', handlePageHide);
+            document.removeEventListener('visibilitychange', handleVisibility);
+            flushDraftOnExit();
+        };
+    }, [flushDraftOnExit]);
+
+    // Error HTTP/network Inertia saat submit ditampilkan ramah sebagai toast.
+    useEffect(() => {
+        const resetSubmit = (): void => {
             submittingRef.current = false;
-            bypassGuardRef.current = false;
-            setSavingDraft(false);
             setSubmitting(false);
             setConfirmOpen(false);
         };
 
         const offHttpException = router.on('httpException', (event) => {
             event.preventDefault();
-            resetProcessing();
+            resetSubmit();
             toast.error(friendlyStatusMessage(event.detail.response.status));
         });
 
         const offNetworkError = router.on('networkError', (event) => {
             event.preventDefault();
-            resetProcessing();
+            resetSubmit();
             toast.error(
                 'Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.',
             );
@@ -362,47 +757,10 @@ export default function FormFill({
         };
     }, []);
 
-    // Guard perubahan belum disimpan: beforeunload (reload/close) + navigasi Inertia.
-    useEffect(() => {
-        if (!dirty || submittedRef.current) {
-            return;
-        }
-
-        const handleBeforeUnload = (event: BeforeUnloadEvent): void => {
-            event.preventDefault();
-            event.returnValue = '';
-        };
-
-        window.addEventListener('beforeunload', handleBeforeUnload);
-
-        return () => {
-            window.removeEventListener('beforeunload', handleBeforeUnload);
-        };
-    }, [dirty]);
-
-    useEffect(() => {
-        if (!dirty) {
-            return;
-        }
-
-        return router.on('before', (event) => {
-            if (bypassGuardRef.current || submittedRef.current) {
-                return;
-            }
-
-            if (
-                !window.confirm(
-                    'Perubahan belum disimpan. Yakin meninggalkan halaman?',
-                )
-            ) {
-                event.preventDefault();
-            }
-        });
-    }, [dirty]);
-
     const handleChange = useCallback(
         (fieldId: string, value: AnswerValue): void => {
             setAnswers((previous) => ({ ...previous, [fieldId]: value }));
+            setSaveError(null);
             setErrors((previous) => {
                 const key = `answers.${fieldId}`;
 
@@ -431,43 +789,8 @@ export default function FormFill({
             return;
         }
 
-        savingDraftRef.current = true;
-        setSavingDraft(true);
-        bypassGuardRef.current = true;
         setErrors({});
-
-        const payload = draftPayloadFromAnswers(schema, answersRef.current);
-        const snapshot = serializeAnswers(payload);
-
-        router.put(
-            `/forms/${form.id}/draft`,
-            { answers: payload },
-            {
-                preserveState: true,
-                preserveScroll: true,
-                onSuccess: (page) => {
-                    setSavedSnapshot(snapshot);
-
-                    const nextUpdatedAt = draftUpdatedAtFromPage(page);
-
-                    if (nextUpdatedAt) {
-                        setSavedAt(nextUpdatedAt);
-                    }
-                },
-                onError: (raw) => {
-                    const map = normalizeInertiaErrors(
-                        raw as unknown as Record<string, unknown>,
-                    );
-                    setErrors(map);
-                    requestScroll(map, answersRef.current);
-                },
-                onFinish: () => {
-                    savingDraftRef.current = false;
-                    setSavingDraft(false);
-                    bypassGuardRef.current = false;
-                },
-            },
-        );
+        void persistDraft('manual');
     };
 
     const validateBeforeSubmit = (): boolean => {
@@ -505,52 +828,67 @@ export default function FormFill({
 
         submittingRef.current = true;
         setSubmitting(true);
-        bypassGuardRef.current = true;
         setErrors({});
 
-        const finalAnswers = buildFinalAnswers(
-            schema,
-            answersRef.current,
-        ).answers;
-        const snapshot = serializeAnswers(finalAnswers);
+        void (async () => {
+            // Tunggu autosave yang sedang berjalan agar tidak menulis draft
+            // setelah submit menghapus draft.
+            const pendingSave = savePromiseRef.current;
 
-        router.post(
-            `/forms/${form.id}/submit`,
-            {
-                answers: finalAnswers,
-                idempotency_key: idempotencyKey,
-            },
-            {
-                preserveState: true,
-                preserveScroll: true,
-                onSuccess: () => {
-                    submittedRef.current = true;
-                    setSavedSnapshot(snapshot);
-                    setConfirmOpen(false);
+            if (pendingSave) {
+                await pendingSave;
+            }
+
+            const finalAnswers = buildFinalAnswers(
+                schema,
+                answersRef.current,
+            ).answers;
+
+            router.post(
+                `/forms/${form.id}/submit`,
+                {
+                    answers: finalAnswers,
+                    idempotency_key: idempotencyKey,
                 },
-                onError: (raw) => {
-                    const map = normalizeInertiaErrors(
-                        raw as unknown as Record<string, unknown>,
-                    );
-                    setErrors(map);
-                    setConfirmOpen(false);
-                    requestScroll(map, answersRef.current);
+                {
+                    preserveState: true,
+                    preserveScroll: true,
+                    replace: true,
+                    onSuccess: () => {
+                        submittedRef.current = true;
+                        setConfirmOpen(false);
+                        removeDraftBackup(draftStorageKey);
+                        clearIdempotencyKey(submitStorageKey);
+                    },
+                    onError: (raw) => {
+                        const map = normalizeInertiaErrors(
+                            raw as unknown as Record<string, unknown>,
+                        );
+                        setErrors(map);
+                        setConfirmOpen(false);
+                        requestScroll(map, answersRef.current);
+                    },
+                    onFinish: () => {
+                        submittingRef.current = false;
+                        setSubmitting(false);
+                    },
                 },
-                onFinish: () => {
-                    submittingRef.current = false;
-                    setSubmitting(false);
-                    bypassGuardRef.current = false;
-                },
-            },
-        );
+            );
+        })();
     };
 
     const submitLabel = settings.submitLabel || 'Kirim';
-    const statusText = dirty
-        ? 'Perubahan belum disimpan'
-        : savedAt
-          ? `Draft terakhir disimpan ${formatDateTime(savedAt)}`
-          : 'Belum ada draft tersimpan';
+    const statusText = submitting
+        ? 'Mengirim jawaban...'
+        : savingDraft
+          ? 'Menyimpan draft...'
+          : saveError !== null
+            ? `Gagal menyimpan draft: ${saveError.message}`
+            : dirty
+              ? 'Perubahan menunggu simpan otomatis...'
+              : savedAt
+                ? `Tersimpan otomatis • ${formatDateTime(savedAt)}`
+                : 'Isian akan tersimpan otomatis';
 
     const showErrorSummary =
         generalMessages.length > 0 || hasVisibleFieldErrors;
@@ -571,9 +909,13 @@ export default function FormFill({
                     aria-live="polite"
                     className="text-xs font-medium"
                     style={{
-                        color: dirty
-                            ? 'var(--form-primary)'
-                            : 'color-mix(in srgb, var(--form-text) 70%, transparent)',
+                        color:
+                            dirty ||
+                            savingDraft ||
+                            submitting ||
+                            saveError !== null
+                                ? 'var(--form-primary)'
+                                : 'color-mix(in srgb, var(--form-text) 70%, transparent)',
                     }}
                 >
                     {statusText}
@@ -699,6 +1041,7 @@ export default function FormFill({
                     files={fileMeta}
                     errors={errors}
                     formVersionId={version.id}
+                    disabled={submitting}
                     onChange={handleChange}
                     onFileUploaded={handleFileUploaded}
                     onSubmit={handleRequestSubmit}

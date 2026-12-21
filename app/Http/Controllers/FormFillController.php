@@ -17,8 +17,10 @@ use App\Services\FileStorageService;
 use App\Services\FormSchemaReader;
 use App\Services\SubmissionService;
 use App\Support\Iso8601;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -35,6 +37,7 @@ class FormFillController extends Controller
             ->where('status', FormStatus::Published->value)
             ->whereNotNull('current_version_id')
             ->with('currentVersion')
+            ->withCount('submissions')
             ->orderBy('name')
             ->orderBy('id')
             ->get();
@@ -61,6 +64,7 @@ class FormFillController extends Controller
                 'name' => $form->name,
                 'description' => $form->description,
                 'published_version_no' => $published->version_no,
+                'submissions_count' => (int) ($form->submissions_count ?? 0),
                 'draft' => $draft !== null ? [
                     'updated_at' => Iso8601::utcRequired($draft->updated_at),
                 ] : null,
@@ -129,7 +133,7 @@ class FormFillController extends Controller
         ]);
     }
 
-    public function saveDraft(SaveDraftRequest $request, Form $form, DraftService $drafts): RedirectResponse
+    public function saveDraft(SaveDraftRequest $request, Form $form, DraftService $drafts): RedirectResponse|JsonResponse
     {
         $this->ensureFillable($form);
         $published = $this->publishedVersion($form);
@@ -138,7 +142,23 @@ class FormFillController extends Controller
         $validated = $request->validated();
         $answers = is_array($validated['answers'] ?? null) ? $validated['answers'] : [];
 
-        $drafts->saveDraft($form, $published, $user, $answers);
+        $draft = $drafts->saveDraft($form, $published, $user, $answers);
+
+        if ($request->expectsJson()) {
+            /** @var array<string, mixed> $savedAnswers */
+            $savedAnswers = $draft->answers;
+
+            return response()
+                ->json([
+                    'data' => [
+                        'draft' => [
+                            'answers' => $savedAnswers === [] ? (object) [] : $savedAnswers,
+                            'updated_at' => Iso8601::utcRequired($draft->updated_at ?? Carbon::now('UTC')),
+                        ],
+                    ],
+                ])
+                ->header('Cache-Control', 'no-store, private');
+        }
 
         return redirect()->back()->with('success', 'Draft tersimpan.');
     }

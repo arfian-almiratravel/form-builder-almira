@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\FieldType;
 use App\Enums\FormStatus;
+use App\Http\Requests\FormSubmissionIndexRequest;
 use App\Http\Requests\SubmissionExportRequest;
 use App\Http\Requests\SubmissionIndexRequest;
 use App\Http\Requests\UpdateSubmissionRequest;
@@ -18,6 +19,7 @@ use App\Services\FileStorageService;
 use App\Services\FormSchemaReader;
 use App\Services\SubmissionDiffService;
 use App\Services\SubmissionExporter;
+use App\Services\SubmissionResponseTable;
 use App\Services\SubmissionRevisionService;
 use App\Support\Iso8601;
 use App\Support\SubmissionFilters;
@@ -39,6 +41,7 @@ class SubmissionController extends Controller
         private readonly SubmissionDiffService $diffService,
         private readonly SubmissionRevisionService $revisionService,
         private readonly SubmissionExporter $exporter,
+        private readonly SubmissionResponseTable $responseTable,
         private readonly ActivityLogger $activityLogger,
     ) {}
 
@@ -84,6 +87,92 @@ class SubmissionController extends Controller
             'filters' => $filters->toArray(),
             'formOptions' => $this->formOptions(),
             'userOptions' => $this->userOptions(),
+            'submissions' => [
+                'data' => $rows,
+                'meta' => [
+                    'current_page' => $paginator->currentPage(),
+                    'last_page' => $paginator->lastPage(),
+                    'per_page' => $paginator->perPage(),
+                    'total' => $paginator->total(),
+                ],
+                'links' => [
+                    'prev' => $paginator->previousPageUrl(),
+                    'next' => $paginator->nextPageUrl(),
+                ],
+            ],
+        ]);
+    }
+
+    /**
+     * Per-form responses page: same submission list scoped to one form with
+     * dynamic answer columns (Tally-like Responses tab).
+     */
+    public function formIndex(FormSubmissionIndexRequest $request, Form $form): Response
+    {
+        $user = $this->actor($request);
+
+        if ($form->status === FormStatus::Draft && ! $user->isAdmin()) {
+            abort(404);
+        }
+
+        $validated = $request->validated();
+        $validated['form_id'] = $form->id;
+        $filters = SubmissionFilters::fromValidated($validated);
+
+        /** @var Builder<Submission> $query */
+        $query = Submission::query()->with(['formVersion', 'creator', 'lastEditor']);
+        $filters->apply($query);
+
+        $paginator = $query
+            ->orderByDesc('submitted_at')
+            ->orderByDesc('id')
+            ->paginate(20)
+            ->withQueryString();
+
+        /** @var list<Submission> $items */
+        $items = array_values($paginator->items());
+        $columns = $this->responseTable->columns($form->id);
+        $valuesBySubmission = $this->responseTable->values($items, $columns);
+
+        $rows = [];
+
+        foreach ($items as $submission) {
+            $rows[] = [
+                'id' => $submission->id,
+                'created_by' => [
+                    'id' => $submission->creator->id,
+                    'name' => $submission->creator->name,
+                ],
+                'submitted_at' => Iso8601::utcRequired($submission->submitted_at),
+                'current_revision_no' => $submission->current_revision_no,
+                'last_edited_at' => Iso8601::utc($submission->last_edited_at),
+                'last_edited_by' => $submission->lastEditor !== null ? [
+                    'id' => $submission->lastEditor->id,
+                    'name' => $submission->lastEditor->name,
+                ] : null,
+                'is_deleted' => $submission->trashed(),
+                'deleted_at' => Iso8601::utc($submission->deleted_at),
+                'values' => (object) ($valuesBySubmission[$submission->id] ?? []),
+            ];
+        }
+
+        $form->loadMissing('currentVersion');
+
+        return Inertia::render('forms/submissions/index', [
+            'form' => [
+                'id' => $form->id,
+                'name' => $form->name,
+                'status' => $form->status->value,
+                'published_version_no' => $form->currentVersion?->version_no,
+            ],
+            'filters' => [
+                'created_by' => $filters->createdBy,
+                'date_from' => $filters->dateFrom,
+                'date_to' => $filters->dateTo,
+                'trashed' => $filters->trashed,
+            ],
+            'userOptions' => $this->userOptions(),
+            'columns' => $columns,
             'submissions' => [
                 'data' => $rows,
                 'meta' => [

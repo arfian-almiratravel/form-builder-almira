@@ -87,6 +87,32 @@ final class SubmissionDiffService
     }
 
     /**
+     * Format every answerable field of one submission snapshot for tables.
+     *
+     * @param  array<array-key, mixed>  $schema
+     * @param  array<array-key, mixed>  $answers
+     * @return array<string, string> field_id => display string
+     */
+    public function formatAnswers(array $schema, array $answers): array
+    {
+        $fields = $this->reader->answerableFields($schema);
+        $fileNames = $this->loadFileNames($fields, [], $answers);
+        $regionNames = $this->loadRegionNames($fields, [], $answers);
+        $formatted = [];
+
+        foreach ($fields as $fieldId => $field) {
+            $formatted[$fieldId] = $this->formatValue(
+                $field,
+                $answers[$fieldId] ?? null,
+                $fileNames,
+                $regionNames,
+            );
+        }
+
+        return $formatted;
+    }
+
+    /**
      * @param  array<string, array<string, mixed>>  $fields
      * @param  array<array-key, mixed>  $before
      * @param  array<array-key, mixed>  $after

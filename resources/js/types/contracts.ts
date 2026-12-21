@@ -7,6 +7,7 @@ export type FormListItem = {
     name: string;
     description: string | null;
     published_version_no: number;
+    submissions_count: number;
     draft: { updated_at: string } | null;
 };
 
@@ -144,6 +145,48 @@ export type SubmissionsIndexProps = {
     formOptions: SelectOption[];
     userOptions: SelectOption[];
     submissions: SubmissionListPayload;
+};
+
+/** Props `GET /forms/{form}/submissions` — per-form responses page */
+export type FormResponseFilters = {
+    created_by: number | null;
+    date_from: string | null;
+    date_to: string | null;
+    trashed: 'only' | 'with' | null;
+};
+
+export type FormResponseColumn = {
+    key: string;
+    label: string;
+};
+
+export type FormResponseRow = {
+    id: number;
+    created_by: { id: number; name: string };
+    submitted_at: string;
+    current_revision_no: number;
+    last_edited_at: string | null;
+    last_edited_by: { id: number; name: string } | null;
+    is_deleted: boolean;
+    deleted_at: string | null;
+    values: Record<string, string>;
+};
+
+export type FormSubmissionsIndexProps = {
+    form: {
+        id: number;
+        name: string;
+        status: 'draft' | 'published' | 'archived';
+        published_version_no: number | null;
+    };
+    filters: FormResponseFilters;
+    userOptions: SelectOption[];
+    columns: FormResponseColumn[];
+    submissions: {
+        data: FormResponseRow[];
+        meta: PaginationMeta;
+        links: PaginationLinks;
+    };
 };
 
 /** Props `GET /admin/users` — docs/04-contracts.md §7 */

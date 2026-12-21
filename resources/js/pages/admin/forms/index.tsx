@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { FilePlus2, Loader2, Settings2 } from 'lucide-react';
+import { FilePlus2, FileText, Loader2, Settings2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/app/confirm-dialog';
@@ -126,6 +126,12 @@ export default function AdminFormsIndex({ forms = [] }: AdminFormsIndexProps) {
             header: 'Aksi',
             render: (row) => (
                 <div className="flex flex-wrap items-center gap-1.5">
+                    <Button asChild variant="outline" size="sm">
+                        <Link href={`/forms/${row.id}/submissions`}>
+                            <FileText aria-hidden="true" />
+                            Respons ({row.submissions_count})
+                        </Link>
+                    </Button>
                     <Button asChild variant="outline" size="sm">
                         <Link href={`/admin/forms/${row.id}/builder`}>
                             {row.status === 'archived'

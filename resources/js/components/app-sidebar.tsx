@@ -19,7 +19,7 @@ const mainNavItems: NavItem[] = [
         icon: LayoutGrid,
     },
     {
-        title: 'Submission',
+        title: 'Semua Submission',
         href: '/submissions',
         icon: FileText,
     },
