@@ -1301,7 +1301,7 @@ export default function AdminFormBuilder({
                                         onAdd={handleAddPaletteItem}
                                     />
                                 </aside>
-                                <main className="min-h-0 min-w-0">
+                                <main className="flex min-h-0 min-w-0 flex-col">
                                     <CanvasPanel
                                         schema={schema}
                                         selectedFieldId={
