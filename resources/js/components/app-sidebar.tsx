@@ -61,7 +61,7 @@ export function AppSidebar() {
                             asChild
                             tooltip={{ children: 'Form Builder Almira' }}
                         >
-                            <Link href="/forms" prefetch>
+                            <Link href="/forms">
                                 <AppLogo />
                             </Link>
                         </SidebarMenuButton>

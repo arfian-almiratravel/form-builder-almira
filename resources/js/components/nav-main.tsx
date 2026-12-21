@@ -46,7 +46,6 @@ export function NavMain({
                                 >
                                     <Link
                                         href={item.href}
-                                        prefetch
                                         aria-current={
                                             active ? 'page' : undefined
                                         }

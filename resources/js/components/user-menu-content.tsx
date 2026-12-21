@@ -40,7 +40,6 @@ export function UserMenuContent({ user }: Props) {
                     <Link
                         className="block w-full cursor-pointer"
                         href={editProfile()}
-                        prefetch
                         onClick={cleanup}
                     >
                         <Settings className="mr-2" aria-hidden="true" />
@@ -51,7 +50,6 @@ export function UserMenuContent({ user }: Props) {
                     <Link
                         className="block w-full cursor-pointer"
                         href={editSecurity()}
-                        prefetch
                         onClick={cleanup}
                     >
                         <KeyRound className="mr-2" aria-hidden="true" />
