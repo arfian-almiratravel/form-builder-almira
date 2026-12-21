@@ -190,9 +190,6 @@ export function FieldInspector({
                     {fieldDisplayLabel(field)}
                 </span>
                 <Badge variant="outline">{FIELD_TYPE_LABELS[field.type]}</Badge>
-                <span className="font-mono text-[11px] text-muted-foreground">
-                    {field.id}
-                </span>
             </div>
 
             <InspectorSection title="Umum">
@@ -209,22 +206,6 @@ export function FieldInspector({
                         onChange={(event) =>
                             patch({ label: event.target.value })
                         }
-                    />
-                </InspectorItem>
-
-                <InspectorItem
-                    label="Key jawaban"
-                    htmlFor="inspector-field-key"
-                    hint="snake_case, unik; dipakai sebagai nama kolom export."
-                    required
-                >
-                    <Input
-                        id="inspector-field-key"
-                        value={field.key ?? ''}
-                        disabled={disabled}
-                        maxLength={64}
-                        className="font-mono text-xs"
-                        onChange={(event) => patch({ key: event.target.value })}
                     />
                 </InspectorItem>
 

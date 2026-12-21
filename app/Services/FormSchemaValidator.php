@@ -138,7 +138,7 @@ final class FormSchemaValidator
                 }
 
                 if (array_key_exists('key', $field) && $field['key'] !== null && ! is_string($field['key'])) {
-                    $errors[] = "{$fieldLabel}: key harus berupa string.";
+                    $errors[] = "{$fieldLabel}: nama internal field harus berupa teks.";
                 }
 
                 if (array_key_exists('required', $field) && ! is_bool($field['required'])) {
@@ -241,14 +241,14 @@ final class FormSchemaValidator
                 $key = $field['key'] ?? null;
 
                 if (! is_string($key) || $key === '') {
-                    $errors[] = "{$fieldLabel}: key wajib diisi.";
+                    $errors[] = "{$fieldLabel}: nama internal field wajib diisi.";
                 } else {
                     if (preg_match('/^[a-z][a-z0-9_]{0,63}$/', $key) !== 1) {
-                        $errors[] = "{$fieldLabel}: format key harus ^[a-z][a-z0-9_]{0,63}$.";
+                        $errors[] = "{$fieldLabel}: nama internal field tidak valid.";
                     }
 
                     if (isset($seenKeys[$key])) {
-                        $errors[] = "{$fieldLabel}: key duplikat ({$key}).";
+                        $errors[] = "{$fieldLabel}: nama internal field duplikat.";
                     } else {
                         $seenKeys[$key] = true;
                     }

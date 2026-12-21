@@ -174,6 +174,7 @@ export function normalizeSchema(
 
     const sectionsRaw = Array.isArray(source.sections) ? source.sections : [];
 
+    const usedKeys = new Set<string>();
     const sections: FormSection[] = sectionsRaw.map((section) => ({
         ...section,
         id:
@@ -183,7 +184,38 @@ export function normalizeSchema(
         title: typeof section.title === 'string' ? section.title : '',
         description: section.description ?? null,
         fields: Array.isArray(section.fields)
-            ? section.fields.map((field) => cloneSchema(field))
+            ? section.fields.map((rawField) => {
+                  const field = cloneSchema(rawField);
+
+                  if (!isAnswerableField(field)) {
+                      return field;
+                  }
+
+                  const key = field.key;
+
+                  if (
+                      typeof key === 'string' &&
+                      KEY_PATTERN.test(key) &&
+                      !usedKeys.has(key)
+                  ) {
+                      usedKeys.add(key);
+
+                      return field;
+                  }
+
+                  const label =
+                      typeof field.label === 'string' ? field.label.trim() : '';
+                  const fallback =
+                      label !== ''
+                          ? label
+                          : typeof key === 'string' && key !== ''
+                            ? key
+                            : field.type;
+                  const nextKey = uniqueKeyFromSet(usedKeys, fallback);
+                  usedKeys.add(nextKey);
+
+                  return { ...field, key: nextKey };
+              })
             : [],
     }));
 
@@ -317,12 +349,7 @@ export function slugKey(text: string, fallback = 'field'): string {
     return base === '' ? fallback : base;
 }
 
-export function uniqueKey(
-    schema: FormSchema,
-    base: string,
-    excludeFieldId?: string,
-): string {
-    const existing = allFieldKeys(schema, excludeFieldId);
+function uniqueKeyFromSet(existing: Set<string>, base: string): string {
     const clean = slugKey(base, 'field');
 
     if (!existing.has(clean)) {
@@ -339,6 +366,14 @@ export function uniqueKey(
     }
 
     return `field_${Date.now().toString(36)}`.slice(0, 64);
+}
+
+export function uniqueKey(
+    schema: FormSchema,
+    base: string,
+    excludeFieldId?: string,
+): string {
+    return uniqueKeyFromSet(allFieldKeys(schema, excludeFieldId), base);
 }
 
 export type FieldLocation = {
@@ -932,16 +967,16 @@ function validateAnswerableField(
     const key = field.key;
 
     if (typeof key !== 'string' || key === '') {
-        addIssue(field.id, 'Key wajib diisi sebelum publish.');
+        addIssue(field.id, 'Nama internal field belum terisi.');
     } else {
         if (!KEY_PATTERN.test(key)) {
-            addIssue(field.id, 'Format key harus ^[a-z][a-z0-9_]{0,63}$.');
+            addIssue(field.id, 'Nama internal field tidak valid.');
         }
 
         const existing = seenKeys.get(key);
 
         if (existing && existing !== field.id) {
-            addIssue(field.id, `Key duplikat (${key}) dengan field lain.`);
+            addIssue(field.id, 'Nama internal field ganda dengan field lain.');
         } else {
             seenKeys.set(key, field.id);
         }

@@ -338,7 +338,7 @@ props = {
 };
 ```
 
-- Kolom jawaban memakai union `key` versi published/archived (snapshot terbaru dulu, key lama ditambahkan di akhir), sama dengan model export.
+- Kolom jawaban memakai union `key` versi published/archived (snapshot terbaru dulu, key lama ditambahkan di akhir), sama dengan model export; label kolom memakai label terbaru untuk `key` tersebut dan label ganda diberi akhiran ` (2)`, ` (3)`, dst.
 - `submissions.data[].form_version_no` pada daftar submission, detail edit, dan export memakai `revision_no` bisnis; `submissions.form_version_id` internal tetap menunjuk snapshot schema yang dipakai submission tersebut.
 - Nilai tiap baris diformat dari jawaban revisi terbaru memakai schema versi submission: label opsi, nama wilayah, nama file, tanggal ISO, angka, dan format `Rp` untuk currency.
 
@@ -489,7 +489,7 @@ Semua user login. Query: filter yang sama dengan index (`form_id`, `created_by`,
 - `form_id` **wajib**.
 - `format`: `xlsx` (default) atau `csv`.
 
-Response: unduhan file `submissions-form-{form_id}-{Ymd-His}.{xlsx|csv}`. Export memakai seluruh baris terfilter (bukan hanya halaman aktif), revisi terbaru tiap submission, label field sesuai versi form, metadata kolom: `submission_id`, `form_version_no`, `created_by`, `submitted_at`, `current_revision_no`, `last_edited_by`, `last_edited_at`. Detail kolom dan sanitasi di `docs/03-form-schema.md` §9 dan `docs/06-acceptance.md`. Catat activity log `submission_exported` (jumlah baris, format, form_id, jumlah filter; tanpa jawaban).
+Response: unduhan file `submissions-form-{form_id}-{Ymd-His}.{xlsx|csv}`. Export memakai seluruh baris terfilter (bukan hanya halaman aktif), revisi terbaru tiap submission, judul kolom field berupa **label field** (label terbaru untuk key yang sama; label ganda diberi akhiran ` (2)`, dst.; kolom merupakan union semua versi published/archived), metadata kolom: `submission_id`, `form_version_no`, `created_by`, `submitted_at`, `current_revision_no`, `last_edited_by`, `last_edited_at`. Detail kolom dan sanitasi di `docs/03-form-schema.md` §9 dan `docs/06-acceptance.md`. Catat activity log `submission_exported` (jumlah baris, format, form_id, jumlah filter; tanpa jawaban).
 
 Error: jika `Accept: application/json` → 422 JSON; jika request web → redirect back dengan `errors`/`flash.error` (`form_id` wajib, format tidak valid, dsb).
 

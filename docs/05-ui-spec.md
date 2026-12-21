@@ -144,7 +144,7 @@ Layout 3 panel (desktop):
     - Hapus field: dialog konfirmasi; jika field direferensikan kondisi field lain, tampilkan peringatan bahwa kondisi terkait akan dihapus/dibersihkan atau harus diperbaiki sebelum publish. Jangan biarkan referensi menggantung setelah publish.
 4. **Panel kanan — Inspector** (lebar ~340px, scroll): tab atas **Field** dan **Form**.
     - Tab Field (aktif saat field dipilih; jika belum ada, empty state "Pilih field untuk mengatur properti"):
-        - Field answerable: Umum (label, key, placeholder, help text, required, lebar 1–12), Validasi (sesuai tipe: min/max length, min/max number/currency/stepper, min/max date, options editor untuk select/radio, layout radio 1–3 kolom, konfigurasi region level + dependsOn, file multiple/maxFiles/accept), Logika (`visibleWhen`: toggle aktif, logic all/any, daftar kondisi field+operator+value, validasi referensi).
+        - Field answerable: Umum (label, placeholder, help text, required, lebar 1-12), Validasi (sesuai tipe: min/max length, min/max number/currency/stepper, min/max date, options editor untuk select/radio, layout radio 1-3 kolom, konfigurasi region level + dependsOn, file multiple/maxFiles/accept), Logika (`visibleWhen`: toggle aktif, logic all/any, daftar kondisi field+operator+value, validasi referensi). Key internal field tidak ditampilkan/diedit di UI; dibuat/dinormalisasi otomatis dari label atau tipe field.
         - Blok presentasi: teks/level, asset gambar (pilih dari `assets` atau upload baru), alt, caption, lebar.
     - Tab Form: Pengaturan form:
         - Header: upload/pilih logo, judul, subjudul.

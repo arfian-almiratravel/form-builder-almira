@@ -143,11 +143,6 @@ export function FieldCard({
                             </Badge>
                         )}
                     </span>
-                    {answerable && field.key && (
-                        <span className="mt-0.5 block truncate font-mono text-[10px] text-muted-foreground">
-                            {field.key}
-                        </span>
-                    )}
                 </button>
 
                 <div className="flex shrink-0 items-center">

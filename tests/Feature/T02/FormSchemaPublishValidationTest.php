@@ -582,7 +582,7 @@ class FormSchemaPublishValidationTest extends TestCase
         $badKey = $this->schemaWithFields([
             $this->textField('fld_nama_lengkap', 'NamaLengkap'),
         ]);
-        $this->assertPublishRejected($admin, $badKey, 'format key');
+        $this->assertPublishRejected($admin, $badKey, 'nama internal field tidak valid');
 
         $duplicateKey = $this->schemaWithFields([
             $this->textField('fld_nama_satu', 'nama'),

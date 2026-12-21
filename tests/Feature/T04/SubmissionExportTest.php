@@ -243,14 +243,14 @@ class SubmissionExportTest extends T04TestCase
             'current_revision_no',
             'last_edited_by',
             'last_edited_at',
-            'Nama (nama)',
-            'Paket (paket)',
-            'Provinsi (provinsi)',
-            'Berkas (berkas)',
-            'Tanggal (tanggal)',
-            'Umur (umur)',
-            'Biaya (biaya)',
-            'Langkah (langkah)',
+            'Nama',
+            'Paket',
+            'Provinsi',
+            'Berkas',
+            'Tanggal',
+            'Umur',
+            'Biaya',
+            'Langkah',
         ];
         $this->assertSame($expectedHeaders, $parsed['headers']);
         $this->assertCount(21, $parsed['rows']);
@@ -268,17 +268,17 @@ class SubmissionExportTest extends T04TestCase
         $this->assertSame(1, $row['current_revision_no']);
         $this->assertSame('', $row['last_edited_by'] ?? '');
         $this->assertSame('', $row['last_edited_at'] ?? '');
-        $this->assertSame('Budi Santoso', $row['Nama (nama)']);
-        $this->assertSame('Premium', $row['Paket (paket)']);
-        $this->assertSame('Daerah Khusus Ibukota Jakarta', $row['Provinsi (provinsi)']);
-        $this->assertSame('ktp.pdf; foto.png', $row['Berkas (berkas)']);
-        $this->assertSame('2025-03-04', $row['Tanggal (tanggal)']);
-        $this->assertSame(42, $row['Umur (umur)']);
-        $this->assertSame(1_250_000, $row['Biaya (biaya)']);
-        $this->assertSame(3, $row['Langkah (langkah)']);
+        $this->assertSame('Budi Santoso', $row['Nama']);
+        $this->assertSame('Premium', $row['Paket']);
+        $this->assertSame('Daerah Khusus Ibukota Jakarta', $row['Provinsi']);
+        $this->assertSame('ktp.pdf; foto.png', $row['Berkas']);
+        $this->assertSame('2025-03-04', $row['Tanggal']);
+        $this->assertSame(42, $row['Umur']);
+        $this->assertSame(1_250_000, $row['Biaya']);
+        $this->assertSame(3, $row['Langkah']);
 
         // Currency cell is numeric with Rp #,##0 format.
-        $biayaColumn = array_search('Biaya (biaya)', $parsed['headers'], true);
+        $biayaColumn = array_search('Biaya', $parsed['headers'], true);
         $this->assertIsInt($biayaColumn);
         $detailedRowNumber = null;
 
@@ -378,7 +378,7 @@ class SubmissionExportTest extends T04TestCase
         $parsed = $this->parseCsv($content);
         $this->assertSame([
             'submission_id', 'form_version_no', 'created_by', 'submitted_at', 'current_revision_no',
-            'last_edited_by', 'last_edited_at', 'Nama (nama)',
+            'last_edited_by', 'last_edited_at', 'Nama',
         ], $parsed['headers']);
         // Only csA, Jakarta date 2026-12-18, not deleted.
         $this->assertCount(1, $parsed['rows']);
@@ -449,7 +449,7 @@ class SubmissionExportTest extends T04TestCase
         $spreadsheet = $this->loadXlsx($xlsxResponse);
         $sheet = $spreadsheet->getActiveSheet();
         $parsed = $this->sheetRows($spreadsheet);
-        $teksColumn = array_search('Teks (teks)', $parsed['headers'], true);
+        $teksColumn = array_search('Teks', $parsed['headers'], true);
         $idColumn = array_search('submission_id', $parsed['headers'], true);
         $this->assertIsInt($teksColumn);
         $this->assertIsInt($idColumn);
@@ -553,10 +553,10 @@ class SubmissionExportTest extends T04TestCase
         $this->assertSame([
             'submission_id', 'form_version_no', 'created_by', 'submitted_at', 'current_revision_no',
             'last_edited_by', 'last_edited_at',
-            'Nama Baru Label (nama)',
-            'Paket Baru (paket)',
-            'Telepon (telepon)',
-            'Field Lama (lama)',
+            'Nama Baru Label',
+            'Paket Baru',
+            'Telepon',
+            'Field Lama',
         ], $parsed['headers']);
 
         $byId = [];
@@ -570,16 +570,57 @@ class SubmissionExportTest extends T04TestCase
         $this->assertSame(2, $rowV1['current_revision_no']);
         $this->assertSame('Editor V1', $rowV1['last_edited_by']);
         $this->assertSame('2026-12-16 09:00:00', $rowV1['last_edited_at']);
-        $this->assertSame('V1 Baru', $rowV1['Nama Baru Label (nama)']);
-        $this->assertSame('Reguler Lama', $rowV1['Paket Baru (paket)']);
-        $this->assertSame('', $rowV1['Telepon (telepon)'] ?? '');
-        $this->assertSame('Ada', $rowV1['Field Lama (lama)']);
+        $this->assertSame('V1 Baru', $rowV1['Nama Baru Label']);
+        $this->assertSame('Reguler Lama', $rowV1['Paket Baru']);
+        $this->assertSame('', $rowV1['Telepon'] ?? '');
+        $this->assertSame('Ada', $rowV1['Field Lama']);
 
         $rowV2 = $byId[$submissionV2->id];
         $this->assertSame(2, $rowV2['form_version_no']);
-        $this->assertSame('V2', $rowV2['Nama Baru Label (nama)']);
-        $this->assertSame('Reguler Baru', $rowV2['Paket Baru (paket)']);
-        $this->assertSame('0812', $rowV2['Telepon (telepon)']);
-        $this->assertSame('', $rowV2['Field Lama (lama)'] ?? '');
+        $this->assertSame('V2', $rowV2['Nama Baru Label']);
+        $this->assertSame('Reguler Baru', $rowV2['Paket Baru']);
+        $this->assertSame('0812', $rowV2['Telepon']);
+        $this->assertSame('', $rowV2['Field Lama'] ?? '');
+    }
+
+    public function test_export_headers_use_labels_only_and_disambiguate_duplicate_labels(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $cs = User::factory()->create();
+        $form = $this->publishFields($admin, [
+            $this->textField('fld_nama_satu', 'nama_satu', ['label' => 'Nama Lengkap']),
+            $this->textField('fld_nama_dua', 'nama_dua', ['label' => 'Nama Lengkap']),
+            $this->textField('fld_alamat', 'alamat', ['label' => 'Alamat']),
+        ], 'Form Label Ganda');
+
+        $this->createSubmission($cs, $form, [
+            'fld_nama_satu' => 'Satu',
+            'fld_nama_dua' => 'Dua',
+            'fld_alamat' => 'Jl. Contoh',
+        ], null, Carbon::parse('2026-12-18T01:00:00Z'));
+
+        $csvResponse = $this->actingAs($cs)->get(route('submissions.export', [
+            'form_id' => $form->id,
+            'format' => 'csv',
+        ]));
+        $parsed = $this->parseCsv($csvResponse->streamedContent());
+
+        $expectedHeaders = [
+            'submission_id', 'form_version_no', 'created_by', 'submitted_at', 'current_revision_no',
+            'last_edited_by', 'last_edited_at',
+            'Nama Lengkap', 'Nama Lengkap (2)', 'Alamat',
+        ];
+
+        $this->assertSame($expectedHeaders, $parsed['headers']);
+        $this->assertSame('Satu', $parsed['rows'][0][7]);
+        $this->assertSame('Dua', $parsed['rows'][0][8]);
+        $this->assertSame('Jl. Contoh', $parsed['rows'][0][9]);
+
+        $xlsxResponse = $this->actingAs($cs)->get(route('submissions.export', [
+            'form_id' => $form->id,
+            'format' => 'xlsx',
+        ]));
+        $xlsxParsed = $this->sheetRows($this->loadXlsx($xlsxResponse));
+        $this->assertSame($expectedHeaders, $xlsxParsed['headers']);
     }
 }

@@ -57,7 +57,25 @@ final class SubmissionResponseTable
             }
         }
 
-        return array_values($columns);
+        $result = [];
+        $usedLabels = [];
+
+        foreach ($columns as $column) {
+            $labelValue = trim($column['label']);
+            $base = $labelValue !== '' ? $labelValue : $column['key'];
+            $label = $base;
+            $counter = 2;
+
+            while (isset($usedLabels[$label])) {
+                $label = $base.' ('.$counter.')';
+                $counter++;
+            }
+
+            $usedLabels[$label] = true;
+            $result[] = ['key' => $column['key'], 'label' => $label];
+        }
+
+        return $result;
     }
 
     /**

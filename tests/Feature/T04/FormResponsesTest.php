@@ -212,4 +212,26 @@ class FormResponsesTest extends T04TestCase
             ->get(route('forms.submissions.index', $form))
             ->assertOk();
     }
+
+    public function test_duplicate_field_labels_are_disambiguated_in_columns(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $cs = User::factory()->create();
+
+        $form = $this->publishFields($admin, [
+            $this->textField('fld_nama_satu', 'nama_satu', ['label' => 'Nama Lengkap']),
+            $this->textField('fld_nama_dua', 'nama_dua', ['label' => 'Nama Lengkap']),
+            $this->textField('fld_alamat', 'alamat', ['label' => 'Alamat']),
+        ], 'Form Label Ganda');
+
+        $this->actingAs($cs)
+            ->get(route('forms.submissions.index', $form))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('columns', 3)
+                ->where('columns.0', ['key' => 'nama_satu', 'label' => 'Nama Lengkap'])
+                ->where('columns.1', ['key' => 'nama_dua', 'label' => 'Nama Lengkap (2)'])
+                ->where('columns.2', ['key' => 'alamat', 'label' => 'Alamat'])
+            );
+    }
 }

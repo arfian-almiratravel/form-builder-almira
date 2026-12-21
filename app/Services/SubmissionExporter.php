@@ -192,11 +192,22 @@ final class SubmissionExporter
         }
 
         $headings = self::META_HEADERS;
+        /** @var array<string, true> $usedHeadings */
+        $usedHeadings = array_fill_keys(self::META_HEADERS, true);
 
         foreach ($columns as $column) {
-            $headings[] = $column['label'] !== $column['key']
-                ? $column['label'].' ('.$column['key'].')'
-                : $column['key'];
+            $label = trim($column['label']);
+            $base = $label !== '' ? $label : $column['key'];
+            $heading = $base;
+            $counter = 2;
+
+            while (isset($usedHeadings[$heading])) {
+                $heading = $base.' ('.$counter.')';
+                $counter++;
+            }
+
+            $usedHeadings[$heading] = true;
+            $headings[] = $heading;
         }
 
         /** @var list<list<int|string>> $rows */

@@ -45,7 +45,7 @@ Aturan umum:
 - `fields` berisi field answerable dan blok presentasi dalam urutan tampil.
 - Layout memakai grid 12 kolom; `width` field 1–12. Default `12`.
 - `id` field unik sepanjang schema, format `^fld_[a-z0-9_]{4,48}$`. ID tidak boleh berubah saat label/urutan diubah.
-- `key` field answerable unik, format `^[a-z][a-z0-9_]{0,63}$`; dipakai untuk nama kolom export.
+- `key` field answerable unik, format `^[a-z][a-z0-9_]{0,63}$`; identifier internal untuk memetakan jawaban antar versi. Tidak ditampilkan/diedit di UI; dibuat otomatis oleh builder (dari label/tipe field) dan dipertahankan stabil saat label berubah. Judul kolom export memakai `label` field, bukan `key`.
 - String di-trim pada validasi final; string kosong pada field opsional dinormalisasi menjadi `null`.
 
 ## 2. Settings
@@ -65,18 +65,18 @@ Tidak ada CSS/HTML/JS bebas di settings.
 
 ## 3. Field answerable — properti umum
 
-| Properti       | Wajib | Aturan                                             |
-| -------------- | ----- | -------------------------------------------------- |
-| `id`           | ya    | `fld_...`, unik                                    |
-| `type`         | ya    | salah satu tipe answerable di §4                   |
-| `key`          | ya    | snake_case, unik                                   |
-| `label`        | ya    | string 1–200                                       |
-| `placeholder`  | tidak | string nullable, maks 200                          |
-| `helpText`     | tidak | string nullable, maks 500                          |
-| `required`     | ya    | boolean                                            |
-| `width`        | ya    | integer 1–12                                       |
-| `visibleWhen`  | tidak | objek kondisi atau null                            |
-| `defaultValue` | tidak | hanya jika didukung tipe; bentuk harus sesuai tipe |
+| Properti       | Wajib | Aturan                                              |
+| -------------- | ----- | --------------------------------------------------- |
+| `id`           | ya    | `fld_...`, unik                                     |
+| `type`         | ya    | salah satu tipe answerable di §4                    |
+| `key`          | ya    | snake_case, unik; internal, tidak ditampilkan di UI |
+| `label`        | ya    | string 1–200                                        |
+| `placeholder`  | tidak | string nullable, maks 200                           |
+| `helpText`     | tidak | string nullable, maks 500                           |
+| `required`     | ya    | boolean                                             |
+| `width`        | ya    | integer 1–12                                        |
+| `visibleWhen`  | tidak | objek kondisi atau null                             |
+| `defaultValue` | tidak | hanya jika didukung tipe; bentuk harus sesuai tipe  |
 
 Field presentasi (`heading`, `paragraph`, `image`) tidak memiliki `key`, `label`, `required`, `helpText`, `visibleWhen`, atau jawaban. Field presentasi wajib punya `id`, `type`, `width`, dan konfigurasi tipenya.
 
@@ -316,6 +316,9 @@ Ketika user membuka `GET /forms/{form}/fill` dan draft-nya merujuk versi publish
 - `number`/`stepper`: angka.
 - Nilai kosong: string kosong di CSV/Excel.
 - Kolom export mengikuti urutan field answerable pada versi form; field presentasi tidak diekspor.
+- Kolom field adalah **union semua versi published/archived** (versi terbaru dulu, key yang hanya ada di versi lama ditambahkan di belakang), sehingga submission lama tetap diekspor; kolom yang tidak ada di versi submission lama bernilai kosong. Field yang masih draft belum ikut.
+- Judul kolom field memakai **label field** (bukan `key`). Jika ada beberapa field dengan label sama, kolom berikutnya diberi akhiran ` (2)`, ` (3)`, dst.
+- Jika label field diubah pada versi baru dengan `key` yang sama, judul kolom memakai label terbaru dan nilai submission lama tetap berada di kolom yang sama.
 
 ## 10. Contoh skema field
 
