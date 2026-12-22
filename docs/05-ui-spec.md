@@ -77,7 +77,7 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
 ### 3.3 `/forms/{form}` — Isi form
 
 - Halaman publik (tanpa login) untuk jamaah maupun CS; layout publik tanpa sidebar dan tanpa link ke daftar form internal. `noindex, nofollow`.
-- Render `FormRenderer` mode `fill` dari schema published + draft (draft server hanya untuk user login). Tidak ada field metadata otomatis; Admin/CS membuat field identitas seperti biasa di builder.
+- Render `FormRenderer` mode `fill` dari schema published + draft (draft server hanya untuk user login). Tidak ada field metadata otomatis; Admin/CS membuat field identitas seperti biasa di builder. Dropdown wilayah memakai `GET /regions/{level}` yang dapat diakses publik (read-only) sehingga field wilayah tetap berfungsi tanpa login.
 - Honeypot anti-bot tersembunyi disertakan di form. Untuk tamu, jawaban + `guest_token` disimpan di `localStorage` (tanpa draft server); tombol Simpan Draft menyimpan backup lokal. User login tetap memakai draft server.
 - File upload tamu mengirim `guest_token` ke `POST /files` dan memakai signed URL untuk preview/download.
 - Banner `upgradeNotice` (Alert info) bila draft dimigrasikan ke versi baru.

@@ -67,7 +67,7 @@ Halaman login memakai halaman starter kit yang disesuaikan tanpa tautan registra
 
 ### `GET /regions/{level}` — `regions.index`
 
-Auth. `{level}`: `province` | `regency` | `district` | `village`; level lain → 404.
+Publik (tanpa login), read-only, rate limit `throttle:120,1`; dipakai form internal maupun form publik. `{level}`: `province` | `regency` | `district` | `village`; level lain → 404.
 
 Query:
 

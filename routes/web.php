@@ -43,6 +43,12 @@ Route::get('/form-assets/{formAsset}', [FormAssetShowController::class, 'show'])
     ->middleware('throttle:120,1')
     ->name('form-assets.show');
 
+// Master wilayah read-only untuk dropdown wilayah, termasuk form publik tanpa login.
+Route::get('/regions/{level}', [RegionController::class, 'index'])
+    ->whereIn('level', RegionLevel::values())
+    ->middleware('throttle:120,1')
+    ->name('regions.index');
+
 // Akses file tamu lewat URL bertanda tangan (signed) sementara.
 Route::middleware('signed')->group(function () {
     Route::get('/guest-files/{file}', [FileController::class, 'guestShow'])->name('files.guest.show');
@@ -50,10 +56,6 @@ Route::middleware('signed')->group(function () {
 });
 
 Route::middleware(['auth'])->group(function () {
-    Route::get('/regions/{level}', [RegionController::class, 'index'])
-        ->whereIn('level', RegionLevel::values())
-        ->name('regions.index');
-
     Route::get('/forms', [FormFillController::class, 'index'])->name('forms.index');
     Route::get('/forms/{form}/submissions', [SubmissionController::class, 'formIndex'])
         ->name('forms.submissions.index');

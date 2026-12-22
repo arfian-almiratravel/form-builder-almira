@@ -9,7 +9,8 @@ class RegionIndexRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user() !== null;
+        // Endpoint read-only master wilayah; dapat diakses tamu untuk form publik.
+        return true;
     }
 
     /**

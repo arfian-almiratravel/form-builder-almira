@@ -16,10 +16,25 @@ class RegionTest extends T03TestCase
         $this->seedRegionFixtures();
     }
 
-    public function test_region_endpoint_requires_authentication(): void
+    public function test_region_endpoint_is_accessible_without_login_for_public_forms(): void
     {
-        $this->getJson('/regions/province')->assertUnauthorized();
-        $this->get('/regions/province')->assertRedirect(route('login'));
+        $this->getJson('/regions/province')
+            ->assertOk()
+            ->assertExactJson(['data' => [
+                ['code' => '31', 'name' => 'Daerah Khusus Ibukota Jakarta'],
+                ['code' => '32', 'name' => 'Jawa Barat'],
+            ]]);
+
+        $this->getJson('/regions/regency?parent_code=31')
+            ->assertOk()
+            ->assertExactJson(['data' => [
+                ['code' => '31.01', 'name' => 'Kabupaten Administrasi Kepulauan Seribu'],
+                ['code' => '31.71', 'name' => 'Kota Administrasi Jakarta Pusat'],
+            ]]);
+
+        $this->get('/regions/province')
+            ->assertOk()
+            ->assertJsonStructure(['data' => [['code', 'name']]]);
     }
 
     public function test_region_endpoint_returns_sorted_codes_and_names_for_all_levels(): void

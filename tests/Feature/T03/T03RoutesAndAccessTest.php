@@ -46,8 +46,6 @@ class T03RoutesAndAccessTest extends T03TestCase
             'idempotency_key' => '66666666-6666-4666-8666-666666666666',
         ]);
 
-        $this->get('/regions/province')->assertRedirect(route('login'));
-        $this->getJson('/regions/province')->assertUnauthorized();
         $this->get('/forms')->assertRedirect(route('login'));
         $this->get(route('forms.fill', $form))
             ->assertOk()
@@ -72,7 +70,7 @@ class T03RoutesAndAccessTest extends T03TestCase
     {
         $user = User::factory()->inactive()->create();
 
-        $this->actingAs($user)->get('/regions/province')
+        $this->actingAs($user)->get('/forms')
             ->assertRedirect(route('login'))
             ->assertSessionHas('error', EnsureUserIsActive::INACTIVE_MESSAGE);
 
