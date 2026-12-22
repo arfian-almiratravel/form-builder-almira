@@ -78,15 +78,15 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
 
 - Halaman publik (tanpa login) untuk jamaah maupun CS; layout publik tanpa sidebar dan tanpa link ke daftar form internal. `noindex, nofollow`.
 - Render `FormRenderer` mode `fill` dari schema published + draft (draft server hanya untuk user login). Tidak ada field metadata otomatis; Admin/CS membuat field identitas seperti biasa di builder. Dropdown wilayah memakai `GET /regions/{level}` yang dapat diakses publik (read-only) sehingga field wilayah tetap berfungsi tanpa login.
-- Honeypot anti-bot tersembunyi disertakan di form. Untuk tamu, jawaban + `guest_token` disimpan di `localStorage` (tanpa draft server); tombol Simpan Draft menyimpan backup lokal. User login tetap memakai draft server.
+- Honeypot anti-bot tersembunyi disertakan di form. Untuk tamu, jawaban + `guest_token` disimpan otomatis di `localStorage` (tanpa draft server). User login tetap memakai autosave draft server + backup `localStorage`. Tidak ada tombol Simpan Draft manual di halaman pengisian.
 - File upload tamu mengirim `guest_token` ke `POST /files` dan memakai signed URL untuk preview/download.
 - Banner `upgradeNotice` (Alert info) bila draft dimigrasikan ke versi baru.
 - Bagian atas: header form (logo, judul, subjudul).
 - Field conditional dirender hanya saat terlihat; perubahan nilai yang memengaruhi kondisi langsung memperbarui visibilitas.
 - Region select: memilih induk mereset anak & cucu yang sudah terisi; daftar anak diambil dari `GET /regions/{level}?parent_code=...`; pencarian untuk level dengan daftar panjang (Combobox).
 - File upload: tombol "Upload Gambar"/"Upload File", menampilkan nama file, ukuran, tombol preview/download, hapus dari jawaban; batas 4 MB dan `accept` ditampilkan; upload langsung ke `POST /files`; tampilkan progress dan error.
-- Action bar bawah (sticky di mobile, normal di desktop): status "Perubahan belum disimpan" / "Draft terakhir disimpan <waktu>"; tombol **Simpan Draft** (secondary, loading state) dan **Kirim** (primary, memakai `primaryColor` form? Di halaman renderer tombol mengikuti tema form).
-- Simpan Draft: kirim `PUT /forms/{form}/draft` dengan `{answers}`; jangan reload state form; update status tersimpan dari props; error ditampilkan di field/alert.
+- Action bar bawah (sticky di mobile, normal di desktop): hanya tombol **Kirim** (primary; mengikuti tema form). Tidak ada tombol Simpan Draft manual dan tidak ada keterangan "Tersimpan otomatis <waktu>" di tampilan.
+- Autosave: perubahan dikirim otomatis (debounce) ke `PUT /forms/{form}/draft` untuk user login dan ke `localStorage` untuk semua pengguna tanpa reload state form; status sementara hanya tampil saat menunggu/menyimpan atau gagal (mis. "Menyimpan draft...", "Gagal menyimpan draft: ..."); error validasi ditampilkan di field/alert.
 - Kirim: validasi client (Zod + conditional) → jika valid buka **Dialog konfirmasi** ("Kirim jawaban final? Setelah dikirim, perubahan berikutnya akan tercatat sebagai revisi."); kirim `POST /forms/{form}/submit` dengan `{answers, idempotency_key}`. Tombol disabled selama processing. Jika server mengembalikan error validasi, petakan ke field dan scroll ke error pertama.
 - Unsaved changes: peringatan sebelum meninggalkan halaman (beforeunload dan/atau Inertia confirm) bila ada perubahan belum disimpan.
 - Setelah sukses: user login diarahkan ke detail submission; tamu diarahkan ke `/forms/{slug}?submitted=1` yang menampilkan halaman sukses (pesan sukses form).

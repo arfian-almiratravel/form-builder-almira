@@ -17,7 +17,6 @@ import {
     serializeAnswers,
     validateAnswers,
 } from '@/lib/form-answers';
-import { formatDateTime } from '@/lib/format';
 import { ApiError, apiJson, getCookie } from '@/lib/http';
 import { isAnswerableField, settingsFromSchema } from '@/lib/schema-utils';
 import type { AnswerValue, Answers, FileMeta, FormFillProps } from '@/types';
@@ -355,9 +354,6 @@ export default function FormFill({
     const [savedSnapshot, setSavedSnapshot] = useState<string>(() =>
         serializeAnswers(answersFromDraft(schema, draft?.answers ?? null)),
     );
-    const [savedAt, setSavedAt] = useState<string | null>(
-        draft?.updated_at ?? null,
-    );
     const [fileMeta, setFileMeta] = useState<Record<string, FileMeta>>(() => {
         const backup = initialBackupRef.current;
         const backupFiles =
@@ -562,112 +558,95 @@ export default function FormFill({
         return () => window.cancelAnimationFrame(frame);
     }, [scrollRequest]);
 
-    const persistDraft = useCallback(
-        async (mode: 'auto' | 'manual'): Promise<boolean> => {
-            if (
-                savingDraftRef.current ||
-                submittingRef.current ||
-                submittedRef.current
-            ) {
-                return false;
-            }
+    const persistDraft = useCallback(async (): Promise<boolean> => {
+        if (
+            savingDraftRef.current ||
+            submittingRef.current ||
+            submittedRef.current
+        ) {
+            return false;
+        }
 
-            const payload = draftPayloadFromAnswers(schema, answersRef.current);
-            const snapshot = serializeAnswers(payload);
+        const payload = draftPayloadFromAnswers(schema, answersRef.current);
+        const snapshot = serializeAnswers(payload);
 
-            setSaveError(null);
-            writeDraftBackup(draftStorageKey, {
-                versionId: version.id,
-                answers: payload,
-                savedAt: Date.now(),
-                files: fileMetaRef.current,
-            });
+        setSaveError(null);
+        writeDraftBackup(draftStorageKey, {
+            versionId: version.id,
+            answers: payload,
+            savedAt: Date.now(),
+            files: fileMetaRef.current,
+        });
 
-            if (isGuest) {
+        if (isGuest) {
+            setSavedSnapshot(snapshot);
+
+            return true;
+        }
+
+        savingDraftRef.current = true;
+        setSavingDraft(true);
+
+        const task = (async (): Promise<boolean> => {
+            try {
+                const response = await apiJson<DraftSaveResponse>(
+                    `/forms/${form.slug}/draft`,
+                    'PUT',
+                    { answers: payload },
+                );
+                const updatedAt =
+                    response?.data?.draft?.updated_at ??
+                    new Date().toISOString();
+
                 setSavedSnapshot(snapshot);
-                setSavedAt(new Date().toISOString());
 
-                if (mode === 'manual') {
-                    toast.success('Draft tersimpan di perangkat ini.');
+                const latestPayload = draftPayloadFromAnswers(
+                    schema,
+                    answersRef.current,
+                );
+
+                if (serializeAnswers(latestPayload) === snapshot) {
+                    writeDraftBackup(draftStorageKey, {
+                        versionId: version.id,
+                        answers: payload,
+                        savedAt: timestampMs(updatedAt) || Date.now(),
+                        files: fileMetaRef.current,
+                    });
                 }
 
                 return true;
-            }
+            } catch (caught: unknown) {
+                const message =
+                    caught instanceof ApiError
+                        ? caught.message
+                        : 'Gagal menyimpan draft. Silakan coba lagi.';
+                const retryable =
+                    !(caught instanceof ApiError) ||
+                    caught.status === 0 ||
+                    caught.status === 419 ||
+                    caught.status >= 500;
 
-            savingDraftRef.current = true;
-            setSavingDraft(true);
+                setSaveError({ message, retryable });
 
-            const task = (async (): Promise<boolean> => {
-                try {
-                    const response = await apiJson<DraftSaveResponse>(
-                        `/forms/${form.slug}/draft`,
-                        'PUT',
-                        { answers: payload },
-                    );
-                    const updatedAt =
-                        response?.data?.draft?.updated_at ??
-                        new Date().toISOString();
-
-                    setSavedSnapshot(snapshot);
-                    setSavedAt(updatedAt);
-
-                    const latestPayload = draftPayloadFromAnswers(
-                        schema,
-                        answersRef.current,
-                    );
-
-                    if (serializeAnswers(latestPayload) === snapshot) {
-                        writeDraftBackup(draftStorageKey, {
-                            versionId: version.id,
-                            answers: payload,
-                            savedAt: timestampMs(updatedAt) || Date.now(),
-                            files: fileMetaRef.current,
-                        });
-                    }
-
-                    if (mode === 'manual') {
-                        toast.success('Draft tersimpan.');
-                    }
-
-                    return true;
-                } catch (caught: unknown) {
-                    const message =
-                        caught instanceof ApiError
-                            ? caught.message
-                            : 'Gagal menyimpan draft. Silakan coba lagi.';
-                    const retryable =
-                        !(caught instanceof ApiError) ||
-                        caught.status === 0 ||
-                        caught.status === 419 ||
-                        caught.status >= 500;
-
-                    setSaveError({ message, retryable });
-
-                    if (
-                        caught instanceof ApiError &&
-                        Object.keys(caught.errors).length > 0
-                    ) {
-                        setErrors(caught.errors);
-                    }
-
-                    if (mode === 'manual') {
-                        toast.error(message);
-                    }
-
-                    return false;
-                } finally {
-                    savingDraftRef.current = false;
-                    savePromiseRef.current = null;
-                    setSavingDraft(false);
+                if (
+                    caught instanceof ApiError &&
+                    Object.keys(caught.errors).length > 0
+                ) {
+                    setErrors(caught.errors);
                 }
-            })();
 
-            savePromiseRef.current = task;
+                return false;
+            } finally {
+                savingDraftRef.current = false;
+                savePromiseRef.current = null;
+                setSavingDraft(false);
+            }
+        })();
 
-            return task;
-        },
-        [draftStorageKey, form.slug, isGuest, schema, version.id],
-    );
+        savePromiseRef.current = task;
+
+        return task;
+    }, [draftStorageKey, form.slug, isGuest, schema, version.id]);
 
     // Backup lokal: melindungi isian saat reload/back sebelum autosave selesai.
     useEffect(() => {
@@ -700,7 +679,7 @@ export default function FormFill({
 
         const delay = saveError !== null ? DRAFT_RETRY_MS : DRAFT_DEBOUNCE_MS;
         const timer = window.setTimeout(() => {
-            void persistDraft('auto');
+            void persistDraft();
         }, delay);
 
         return () => {
@@ -840,15 +819,6 @@ export default function FormFill({
         }));
     }, []);
 
-    const handleSaveDraft = (): void => {
-        if (savingDraftRef.current || submittingRef.current) {
-            return;
-        }
-
-        setErrors({});
-        void persistDraft('manual');
-    };
-
     const validateBeforeSubmit = (): boolean => {
         const result = validateAnswers(schema, answersRef.current);
 
@@ -946,9 +916,7 @@ export default function FormFill({
             ? `Gagal menyimpan draft: ${saveError.message}`
             : dirty
               ? 'Perubahan menunggu simpan otomatis...'
-              : savedAt
-                ? `Tersimpan otomatis • ${formatDateTime(savedAt)}`
-                : 'Isian akan tersimpan otomatis';
+              : null;
 
     const showErrorSummary =
         generalMessages.length > 0 || hasVisibleFieldErrors;
@@ -964,44 +932,17 @@ export default function FormFill({
             }}
         >
             <div className="flex flex-col gap-2.5">
-                <p
-                    role="status"
-                    aria-live="polite"
-                    className="text-xs font-medium"
-                    style={{
-                        color:
-                            dirty ||
-                            savingDraft ||
-                            submitting ||
-                            saveError !== null
-                                ? 'var(--form-primary)'
-                                : 'color-mix(in srgb, var(--form-text) 70%, transparent)',
-                    }}
-                >
-                    {statusText}
-                </p>
-                <div className="flex flex-col gap-2">
-                    <button
-                        type="button"
-                        onClick={handleSaveDraft}
-                        disabled={savingDraft || submitting}
-                        aria-busy={savingDraft || undefined}
-                        className="flex h-11 w-full items-center justify-center gap-2 rounded-lg border px-4 text-sm font-semibold shadow-xs transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-[var(--form-primary)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-                        style={{
-                            backgroundColor: 'var(--form-surface)',
-                            color: 'var(--form-text)',
-                            borderColor:
-                                'color-mix(in srgb, var(--form-text) 25%, transparent)',
-                        }}
+                {statusText !== null && (
+                    <p
+                        role="status"
+                        aria-live="polite"
+                        className="text-xs font-medium"
+                        style={{ color: 'var(--form-primary)' }}
                     >
-                        {savingDraft && (
-                            <Loader2
-                                className="size-4 animate-spin"
-                                aria-hidden="true"
-                            />
-                        )}
-                        {savingDraft ? 'Menyimpan...' : 'Simpan Draft'}
-                    </button>
+                        {statusText}
+                    </p>
+                )}
+                <div className="flex flex-col gap-2">
                     <button
                         type="submit"
                         disabled={savingDraft || submitting}

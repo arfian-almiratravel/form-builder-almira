@@ -44,19 +44,20 @@ Status: baseline disetujui pengguna pada 17 Desember 2026. Perubahan keputusan t
 | D-34 | **Auto-link field wilayah (Opsi A)**: menambahkan field wilayah apa pun dari palette (klik/drag) otomatis membuat satu rantai lengkap Provinsi → Kabupaten/Kota → Kecamatan → Desa berurutan di posisi field dan saling tertaut; field yang ditambahkan menjadi field terpilih dan setiap penambahan membuat blok rantai baru (mendukung dua alamat). Label field hasil auto-create tetap dapat diubah bebas. Menghapus field induk otomatis mengarahkan field anak ke kandidat lain di atasnya atau mengosongkan `dependsOn` dengan peringatan; urutan terbalik akibat pindah manual ditampilkan sebagai peringatan dan publish ditolak (client & server). | Mempercepat penyusunan field wilayah; setiap blok alamat langsung lengkap dan urutan/relasi tetap valid saat publish. |
 | D-35 | **UI wilayah**: Level Wilayah dan Field Induk ditampilkan sebagai ringkasan read-only di Inspector; kontrol edit keduanya berada di bagian "Pengaturan lanjutan" yang tertutup secara default. Jika dibuka, ubah Level Wilayah otomatis mengarahkan ulang Field Induk ke kandidat sesuai di atasnya dan Field Induk tetap dapat dipilih manual (kandidat di bawah field ditandai). | Tampilan sehari-hari bersih; kasus khusus tetap dapat diperbaiki tanpa menghilangkan kontrol sepenuhnya. |
 | D-36 | **Akses publik master wilayah**: `GET /regions/{level}` read-only dapat diakses tanpa login dengan rate limit agar dropdown wilayah berfungsi pada form publik; validasi `parent_code`/`search`/`limit` dan pembatasan level tetap berlaku. | Memperbaiki field wilayah yang gagal dimuat (401 Unauthenticated) saat form dibuka tanpa login. |
+| D-37 | **Tanpa Simpan Draft manual di halaman pengisian**: tombol "Simpan Draft" dan keterangan "Tersimpan otomatis <waktu>" dihapus dari UI halaman isi form; autosave server (user login) dan backup localStorage tetap berjalan otomatis, status sementara hanya untuk menunggu/menyimpan/gagal. Tombol Simpan Draft di builder tetap ada. | Mengurangi UI yang redundan karena autosave sudah berjalan; pengguna tetap mendapat status saat proses/error. |
 
 ## B. Keputusan provisional (boleh direvisi)
 
 Catat di `.agent/decisions/BACKLOG.md`.
 
-| ID   | Provisional                                                                                                                               | Review point                                       |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| P-01 | Palette admin memakai biru tua + aksen oranye Almira dengan token CSS di `resources/css/app.css`; light mode saja.                        | Setelah UI shell (T01-FE-SHELL) direview pengguna. |
-| P-02 | Sumber dataset wilayah diambil dari dataset publik/kredibel dan dicatat sumbernya di handoff; tidak memanggil API eksternal saat runtime. | Saat T03-BE-FILL menyiapkan seeder wilayah.        |
-| P-03 | Export `xlsx` memakai Laravel Excel, CSV memakai stream; keduanya memakai model kolom yang sama.                                          | Saat T04-BE-SUBMISSIONS.                           |
-| P-04 | Builder menyimpan perubahan lewat tombol **Simpan Draft** (tidak ada autosave); fill draft juga manual save.                              | Setelah QA M01/M02.                                |
-| P-05 | Export dengan `form_id` wajib; UI menonaktifkan tombol export sampai form dipilih.                                                        | Setelah QA M03.                                    |
-| P-06 | Nama produk di UI: "Form Builder Almira"; tidak memakai logo resmi sampai aset diberikan.                                                 | Setelah UI shell direview.                         |
+| ID   | Provisional                                                                                                                                                 | Review point                                       |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| P-01 | Palette admin memakai biru tua + aksen oranye Almira dengan token CSS di `resources/css/app.css`; light mode saja.                                          | Setelah UI shell (T01-FE-SHELL) direview pengguna. |
+| P-02 | Sumber dataset wilayah diambil dari dataset publik/kredibel dan dicatat sumbernya di handoff; tidak memanggil API eksternal saat runtime.                   | Saat T03-BE-FILL menyiapkan seeder wilayah.        |
+| P-03 | Export `xlsx` memakai Laravel Excel, CSV memakai stream; keduanya memakai model kolom yang sama.                                                            | Saat T04-BE-SUBMISSIONS.                           |
+| P-04 | Builder menyimpan perubahan lewat tombol **Simpan Draft** (tidak ada autosave); fill memakai autosave server/localStorage tanpa tombol Simpan Draft manual. | Setelah QA M01/M02.                                |
+| P-05 | Export dengan `form_id` wajib; UI menonaktifkan tombol export sampai form dipilih.                                                                          | Setelah QA M03.                                    |
+| P-06 | Nama produk di UI: "Form Builder Almira"; tidak memakai logo resmi sampai aset diberikan.                                                                   | Setelah UI shell direview.                         |
 
 ## C. Open decision non-blocking
 

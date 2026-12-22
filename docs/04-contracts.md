@@ -377,7 +377,7 @@ Body: `{ "answers": { "fld_...": "..." } }` — objek jawaban lengkap (replace, 
 
 - Backend memigrasikan draft lama dulu bila versi published berubah, lalu menyimpan `answers` ke draft versi terbaru (upsert satu baris per user+form).
 - Request Inertia biasa: redirect back, `flash.success = "Draft tersimpan."`; props `draft` terbarui.
-- Request JSON (`Accept: application/json`, dipakai autosave/manual save frontend): 200 `{ "data": { "draft": { "answers": {...}, "updated_at": "..." } } }` dengan `Cache-Control: no-store, private`.
+- Request JSON (`Accept: application/json`, dipakai autosave frontend): 200 `{ "data": { "draft": { "answers": {...}, "updated_at": "..." } } }` dengan `Cache-Control: no-store, private`.
 - Error validasi: redirect back (Inertia) atau 422 JSON `errors` (`answers`, `answers.<fieldId>`, atau `file`).
 
 ### `POST /forms/{form}/submit` — `forms.submit`
