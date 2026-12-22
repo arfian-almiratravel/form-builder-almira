@@ -2,14 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\FormStatus;
 use App\Models\FormAsset;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
 
 class FormAssetShowController extends Controller
 {
-    public function show(FormAsset $formAsset): Response
+    public function show(Request $request, FormAsset $formAsset): Response
     {
+        if ($request->user() === null && $formAsset->form->status !== FormStatus::Published) {
+            abort(404);
+        }
+
         $disk = Storage::disk($formAsset->disk);
 
         if (! $disk->exists($formAsset->path)) {

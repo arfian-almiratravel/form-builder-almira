@@ -37,6 +37,11 @@ Route::post('/files', [FileController::class, 'store'])
     ->middleware('throttle:60,1')
     ->name('files.store');
 
+// Aset gambar form (logo/header/image field): publik hanya untuk form published.
+Route::get('/form-assets/{formAsset}', [FormAssetShowController::class, 'show'])
+    ->middleware('throttle:120,1')
+    ->name('form-assets.show');
+
 // Akses file tamu lewat URL bertanda tangan (signed) sementara.
 Route::middleware('signed')->group(function () {
     Route::get('/guest-files/{file}', [FileController::class, 'guestShow'])->name('files.guest.show');
@@ -73,8 +78,6 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('/files/{file}', [FileController::class, 'show'])->name('files.show');
     Route::get('/files/{file}/download', [FileController::class, 'download'])->name('files.download');
-
-    Route::get('/form-assets/{formAsset}', [FormAssetShowController::class, 'show'])->name('form-assets.show');
 });
 
 Route::middleware(['auth', 'can:access-admin'])->prefix('admin')->group(function () {

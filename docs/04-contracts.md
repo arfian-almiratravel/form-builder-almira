@@ -274,7 +274,7 @@ Error 422: `errors.file`.
 
 ### `GET /form-assets/{formAsset}` — `form-assets.show`
 
-Auth (semua user login). Mengembalikan gambar inline dari disk privat (`Cache-Control: private, no-store`). 404 jika tidak ada.
+Publik untuk aset milik form `published` (dipakai halaman isi form publik); aset form draft/arsip hanya untuk user login. User login dapat mengakses semua aset form. Mengembalikan gambar inline dari disk privat (`Cache-Control: private, no-store`). 404 jika tidak ada atau tamu meminta aset form non-published.
 
 ## 5. Region, file, dan form untuk CS/Admin
 

@@ -5,6 +5,7 @@ namespace Tests\Feature\T02;
 use App\Models\FormAsset;
 use App\Models\User;
 use App\Services\FormAssetService;
+use App\Services\FormPublisher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -119,17 +120,35 @@ class FormAssetTest extends TestCase
         $this->assertSame([], Storage::disk('form_assets')->allFiles());
     }
 
-    public function test_form_asset_show_requires_login_and_is_accessible_to_any_authenticated_user(): void
+    public function test_form_asset_show_is_public_for_published_forms_and_404_for_draft_for_guests(): void
     {
         $admin = User::factory()->admin()->create();
         $cs = User::factory()->create();
+
+        $draftForm = $this->createFormViaService($admin, 'Form Aset Draft');
+        $draftAsset = app(FormAssetService::class)->store(
+            $draftForm,
+            $admin,
+            UploadedFile::fake()->image('draft.png', 16, 16),
+        );
+
+        // Form masih draft: tamu tidak boleh melihat aset.
+        $this->get('/form-assets/'.$draftAsset->id)->assertNotFound();
+
+        // Form published: aset dapat diakses publik untuk halaman isi form.
         $form = $this->createFormViaService($admin, 'Form Aset Akses');
         $file = UploadedFile::fake()->image('logo.png', 16, 16);
         $content = $file->getContent();
-
         $asset = app(FormAssetService::class)->store($form, $admin, $file);
+        $draft = $this->workingDraft($form);
+        $draft->schema = $this->validSingleFieldSchema();
+        $draft->save();
+        app(FormPublisher::class)->publish($form, $draft->id, $admin);
 
-        $this->get('/form-assets/'.$asset->id)->assertRedirect(route('login'));
+        $this->get('/form-assets/'.$asset->id)
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertContent($content);
 
         $response = $this->actingAs($cs)
             ->get('/form-assets/'.$asset->id);
