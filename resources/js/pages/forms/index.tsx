@@ -258,7 +258,7 @@ export default function FormsIndex({ forms = [] }: FormsIndexProps) {
                                                 className="w-full sm:w-auto"
                                             >
                                                 <Link
-                                                    href={`/forms/${form.slug}/fill`}
+                                                    href={`/forms/${form.slug}`}
                                                 >
                                                     {form.draft
                                                         ? 'Lanjutkan Draft'

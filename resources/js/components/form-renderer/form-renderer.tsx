@@ -38,6 +38,8 @@ export type FormRendererProps = {
     disabled?: boolean;
     formVersionId?: number | null;
     submissionId?: number | null;
+    guestToken?: string | null;
+    beforeSections?: ReactNode;
     actions?: ReactNode;
     onChange?: (fieldId: string, value: AnswerValue) => void;
     onFileUploaded?: (file: FileMeta) => void;
@@ -116,6 +118,8 @@ export function FormRenderer({
     disabled = false,
     formVersionId = null,
     submissionId = null,
+    guestToken = null,
+    beforeSections,
     actions,
     onChange,
     onFileUploaded,
@@ -270,6 +274,8 @@ export function FormRenderer({
                     noValidate
                     aria-label={settings.header.title || 'Form'}
                 >
+                    {beforeSections}
+
                     {(schema.sections ?? []).map((section) => (
                         <RendererSection
                             key={section.id}
@@ -284,6 +290,7 @@ export function FormRenderer({
                             editable={editable}
                             formVersionId={formVersionId}
                             submissionId={submissionId}
+                            guestToken={guestToken}
                             setValue={setValue}
                             onFileUploaded={onFileUploaded}
                         />
@@ -353,6 +360,7 @@ type SectionProps = {
     editable: boolean;
     formVersionId: number | null;
     submissionId: number | null;
+    guestToken: string | null;
     setValue: (fieldId: string, value: AnswerValue) => void;
     onFileUploaded?: (file: FileMeta) => void;
 };
@@ -369,6 +377,7 @@ function RendererSection({
     editable,
     formVersionId,
     submissionId,
+    guestToken,
     setValue,
     onFileUploaded,
 }: SectionProps) {
@@ -441,6 +450,7 @@ function RendererSection({
                                     files={files}
                                     formVersionId={formVersionId}
                                     submissionId={submissionId}
+                                    guestToken={guestToken}
                                     error={resolveFieldError(errors, field.id)}
                                     editable={editable}
                                     onValueChange={(value) =>
@@ -545,6 +555,7 @@ type AnswerableFieldProps = {
     files: Record<string, FileMeta>;
     formVersionId: number | null;
     submissionId: number | null;
+    guestToken: string | null;
     error: string | null;
     editable: boolean;
     onValueChange: (value: AnswerValue) => void;
@@ -561,6 +572,7 @@ function RendererAnswerableField({
     files,
     formVersionId,
     submissionId,
+    guestToken,
     error,
     editable,
     onValueChange,
@@ -942,6 +954,7 @@ function RendererAnswerableField({
                         field={field}
                         formVersionId={formVersionId}
                         submissionId={submissionId}
+                        guestToken={guestToken}
                         value={fileIds}
                         files={files}
                         onChange={onValueChange}

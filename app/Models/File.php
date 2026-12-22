@@ -10,7 +10,8 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $form_version_id
  * @property string $field_id
- * @property int $uploaded_by
+ * @property int|null $uploaded_by
+ * @property string|null $guest_token
  * @property int|null $submission_id
  * @property string $original_name
  * @property string $disk
@@ -21,7 +22,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read FormVersion $formVersion
- * @property-read User $uploader
+ * @property-read User|null $uploader
  * @property-read Submission|null $submission
  */
 class File extends Model
@@ -33,6 +34,7 @@ class File extends Model
         'form_version_id',
         'field_id',
         'uploaded_by',
+        'guest_token',
         'submission_id',
         'original_name',
         'disk',

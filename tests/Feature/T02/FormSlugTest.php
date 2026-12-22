@@ -43,7 +43,7 @@ class FormSlugTest extends TestCase
         $form->refresh();
 
         $this->assertSame('form-request-private', $form->slug);
-        $this->assertSame('/forms/form-request-private/fill', parse_url(route('forms.fill', $form), PHP_URL_PATH));
+        $this->assertSame('/forms/form-request-private', parse_url(route('forms.fill', $form), PHP_URL_PATH));
         $this->assertSame('/forms/form-request-private/submissions', parse_url(route('forms.submissions.index', $form), PHP_URL_PATH));
         $this->assertSame('/admin/forms/form-request-private/builder', parse_url(route('admin.forms.builder', $form), PHP_URL_PATH));
         $this->assertSame('/admin/forms/form-request-private/preview', parse_url(route('admin.forms.preview', $form), PHP_URL_PATH));
@@ -58,12 +58,16 @@ class FormSlugTest extends TestCase
             );
 
         $this->actingAs($cs)
-            ->get('/forms/form-request-private/fill')
+            ->get('/forms/form-request-private')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('forms/fill')
                 ->where('form.slug', 'form-request-private')
             );
+
+        $this->actingAs($cs)
+            ->get('/forms/form-request-private/fill')
+            ->assertRedirect('/forms/form-request-private');
 
         $this->actingAs($cs)
             ->get('/forms/form-request-private/submissions')

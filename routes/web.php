@@ -11,6 +11,7 @@ use App\Http\Controllers\FormFillController;
 use App\Http\Controllers\RegionController;
 use App\Http\Controllers\SubmissionController;
 use App\Http\Middleware\NoStoreResponse;
+use App\Models\Form;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -20,6 +21,28 @@ Route::get('/', function (Request $request) {
         : redirect()->route('login');
 })->name('home');
 
+// Halaman isi form publik (tanpa login) untuk jamaah maupun CS.
+Route::middleware(['throttle:60,1', NoStoreResponse::class])->group(function () {
+    Route::get('/forms/{form}', [FormFillController::class, 'fill'])->name('forms.fill');
+    Route::get('/forms/{form}/fill', fn (Form $form) => redirect()->route('forms.fill', $form))
+        ->name('forms.fill.legacy');
+});
+
+Route::post('/forms/{form}/submit', [FormFillController::class, 'submit'])
+    ->middleware('throttle:60,1')
+    ->name('forms.submit');
+
+// Upload file publik (tamu memakai guest_token; user login memakai akun).
+Route::post('/files', [FileController::class, 'store'])
+    ->middleware('throttle:60,1')
+    ->name('files.store');
+
+// Akses file tamu lewat URL bertanda tangan (signed) sementara.
+Route::middleware('signed')->group(function () {
+    Route::get('/guest-files/{file}', [FileController::class, 'guestShow'])->name('files.guest.show');
+    Route::get('/guest-files/{file}/download', [FileController::class, 'guestDownload'])->name('files.guest.download');
+});
+
 Route::middleware(['auth'])->group(function () {
     Route::get('/regions/{level}', [RegionController::class, 'index'])
         ->whereIn('level', RegionLevel::values())
@@ -28,11 +51,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/forms', [FormFillController::class, 'index'])->name('forms.index');
     Route::get('/forms/{form}/submissions', [SubmissionController::class, 'formIndex'])
         ->name('forms.submissions.index');
-    Route::get('/forms/{form}/fill', [FormFillController::class, 'fill'])
-        ->middleware(NoStoreResponse::class)
-        ->name('forms.fill');
     Route::put('/forms/{form}/draft', [FormFillController::class, 'saveDraft'])->name('forms.draft.save');
-    Route::post('/forms/{form}/submit', [FormFillController::class, 'submit'])->name('forms.submit');
 
     Route::get('/submissions', [SubmissionController::class, 'index'])->name('submissions.index');
     Route::get('/submissions/export', [SubmissionController::class, 'export'])->name('submissions.export');
@@ -52,7 +71,6 @@ Route::middleware(['auth'])->group(function () {
         ->whereNumber('submission')
         ->name('submissions.restore');
 
-    Route::post('/files', [FileController::class, 'store'])->name('files.store');
     Route::get('/files/{file}', [FileController::class, 'show'])->name('files.show');
     Route::get('/files/{file}/download', [FileController::class, 'download'])->name('files.download');
 

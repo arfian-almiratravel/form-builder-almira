@@ -524,9 +524,14 @@ export default function SubmissionShow({
                             <MetaItem label="Status">
                                 <SubmissionStatusBadge deleted={isDeleted} />
                             </MetaItem>
-                            <MetaItem label="Pembuat">
+                            <MetaItem label="Pengisi">
                                 {submission.created_by.name}
                             </MetaItem>
+                            {submission.respondent_contact && (
+                                <MetaItem label="Kontak Pengisi">
+                                    {submission.respondent_contact}
+                                </MetaItem>
+                            )}
                             <MetaItem label="Waktu Submit (WIB)">
                                 <time dateTime={submission.submitted_at}>
                                     {formatDateTime(submission.submitted_at)}

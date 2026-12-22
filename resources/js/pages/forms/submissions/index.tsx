@@ -354,7 +354,7 @@ export default function FormSubmissionsIndex({
         },
         {
             key: 'created_by',
-            header: 'CS',
+            header: 'Pengisi',
             render: (row) => (
                 <span className="whitespace-nowrap">{row.created_by.name}</span>
             ),

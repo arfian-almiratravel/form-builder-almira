@@ -41,23 +41,36 @@ final class SubmissionService
      */
     public function submit(
         Form $form,
-        User $user,
+        ?User $user,
         array $rawAnswers,
         string $idempotencyKey,
         ?string $ipAddress = null,
+        ?string $respondentName = null,
+        ?string $respondentContact = null,
+        ?string $guestToken = null,
     ): array {
+        $guestTokenNormalized = $guestToken !== null && $guestToken !== ''
+            ? strtolower($guestToken)
+            : null;
+
+        if ($user === null && $guestTokenNormalized === null) {
+            throw ValidationException::withMessages([
+                'guest_token' => ['Token pengisi tidak valid.'],
+            ]);
+        }
+
         $existing = Submission::withTrashed()
             ->where('idempotency_key', $idempotencyKey)
             ->first();
 
         if ($existing !== null) {
-            return $this->resolveExisting($existing, $user);
+            return $this->resolveExisting($existing, $user, $guestTokenNormalized);
         }
 
         $formName = $form->name;
 
         try {
-            $submission = DB::transaction(function () use ($form, $user, $rawAnswers, $idempotencyKey, $ipAddress): Submission {
+            $submission = DB::transaction(function () use ($form, $user, $rawAnswers, $idempotencyKey, $ipAddress, $respondentName, $respondentContact, $guestTokenNormalized): Submission {
                 $freshForm = Form::query()->find($form->id);
 
                 if ($freshForm === null || $freshForm->status !== FormStatus::Published) {
@@ -77,25 +90,51 @@ final class SubmissionService
                     abort(404);
                 }
 
-                $draft = SubmissionDraft::query()
-                    ->where('form_id', $freshForm->id)
-                    ->where('user_id', $user->id)
-                    ->lockForUpdate()
-                    ->first();
+                $draft = null;
+
+                if ($user !== null) {
+                    $draft = SubmissionDraft::query()
+                        ->where('form_id', $freshForm->id)
+                        ->where('user_id', $user->id)
+                        ->lockForUpdate()
+                        ->first();
+                }
 
                 $canonicalAnswers = $this->answerValidator->validateFinal(
                     $published->schema,
                     $rawAnswers,
                     $user,
                     $published,
+                    null,
+                    $guestTokenNormalized,
                 );
+
+                $resolvedRespondentName = $respondentName !== null ? trim($respondentName) : '';
+
+                if ($resolvedRespondentName === '' && $user !== null) {
+                    $resolvedRespondentName = $user->name;
+                }
+
+                if ($resolvedRespondentName === '') {
+                    throw ValidationException::withMessages([
+                        'respondent_name' => ['Nama pengisi wajib diisi.'],
+                    ]);
+                }
+
+                $resolvedRespondentContact = $respondentContact !== null ? trim($respondentContact) : '';
+                $resolvedRespondentContact = $resolvedRespondentContact !== ''
+                    ? $resolvedRespondentContact
+                    : null;
 
                 $now = Carbon::now('UTC');
 
                 $submission = Submission::query()->create([
                     'form_id' => $freshForm->id,
                     'form_version_id' => $published->id,
-                    'created_by' => $user->id,
+                    'created_by' => $user?->id,
+                    'respondent_name' => $resolvedRespondentName,
+                    'respondent_contact' => $resolvedRespondentContact,
+                    'guest_token' => $user === null ? $guestTokenNormalized : null,
                     'submitted_at' => $now,
                     'current_revision_no' => 1,
                     'last_edited_by' => null,
@@ -108,7 +147,7 @@ final class SubmissionService
                     'revision_no' => 1,
                     'answers' => $canonicalAnswers,
                     'change_reason' => null,
-                    'edited_by' => $user->id,
+                    'edited_by' => $user?->id,
                     'created_at' => $now,
                 ]);
 
@@ -144,13 +183,15 @@ final class SubmissionService
                 ->first();
 
             if ($existing !== null) {
-                return $this->resolveExisting($existing, $user);
+                return $this->resolveExisting($existing, $user, $guestTokenNormalized);
             }
 
             throw $exception;
         }
 
-        $this->queueSubmittedMail($submission, $formName, $user);
+        if ($user !== null) {
+            $this->queueSubmittedMail($submission, $formName, $user);
+        }
 
         return ['status' => 'created', 'submission' => $submission->refresh()];
     }
@@ -158,9 +199,16 @@ final class SubmissionService
     /**
      * @return array{status: 'existing', submission: Submission}
      */
-    private function resolveExisting(Submission $existing, User $user): array
+    private function resolveExisting(Submission $existing, ?User $user, ?string $guestToken): array
     {
-        if ($existing->created_by !== $user->id) {
+        $isOwner = $user !== null
+            ? $existing->created_by === $user->id
+            : ($existing->created_by === null
+                && $guestToken !== null
+                && is_string($existing->guest_token)
+                && hash_equals($existing->guest_token, $guestToken));
+
+        if (! $isOwner) {
             throw ValidationException::withMessages([
                 'idempotency_key' => ['Kunci pengiriman sudah digunakan.'],
             ]);

@@ -37,9 +37,10 @@ final class AnswerValidator
     public function validateFinal(
         array $schema,
         array $rawAnswers,
-        User $user,
+        ?User $user,
         FormVersion $version,
         ?Submission $existingSubmission = null,
+        ?string $guestToken = null,
     ): array {
         $fields = $this->reader->answerableFields($schema);
         /** @var array<string, list<string>> $errors */
@@ -148,6 +149,7 @@ final class AnswerValidator
                 $version,
                 $existingSubmission,
                 $errors,
+                $guestToken,
             );
         }
 
@@ -178,10 +180,11 @@ final class AnswerValidator
         array $visibility,
         array $loadedFiles,
         array $regionMaps,
-        User $user,
+        ?User $user,
         FormVersion $version,
         ?Submission $existingSubmission,
         array &$errors,
+        ?string $guestToken = null,
     ): mixed {
         if ($type === null || ! $type->isAnswerable()) {
             return null;
@@ -198,6 +201,7 @@ final class AnswerValidator
                 $version,
                 $existingSubmission,
                 $errors,
+                $guestToken,
             );
         }
 
@@ -519,10 +523,11 @@ final class AnswerValidator
         mixed $raw,
         bool $hasKey,
         array $loadedFiles,
-        User $user,
+        ?User $user,
         FormVersion $version,
         ?Submission $existingSubmission,
         array &$errors,
+        ?string $guestToken = null,
     ): array {
         $isEmpty = ! $hasKey || $raw === null || (is_array($raw) && $raw === []);
 
@@ -582,8 +587,14 @@ final class AnswerValidator
 
             $belongsToExistingSubmission = $existingSubmission !== null
                 && $file->submission_id === $existingSubmission->id;
+            $belongsToActor = $user !== null
+                ? $file->uploaded_by === $user->id
+                : ($guestToken !== null
+                    && $file->uploaded_by === null
+                    && is_string($file->guest_token)
+                    && hash_equals($file->guest_token, $guestToken));
 
-            if (! $belongsToExistingSubmission && $file->uploaded_by !== $user->id) {
+            if (! $belongsToExistingSubmission && ! $belongsToActor) {
                 $this->addError($errors, $fieldId, 'File bukan milik pengguna.');
 
                 continue;

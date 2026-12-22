@@ -298,13 +298,48 @@ class FileTest extends T03TestCase
         ])->assertStatus(422)->assertJsonValidationErrors('submission_id');
     }
 
-    public function test_file_upload_requires_login(): void
+    public function test_guest_file_upload_requires_guest_token_and_returns_signed_urls(): void
     {
-        $this->post('/files', [], ['Accept' => 'application/json'])
-            ->assertUnauthorized()
-            ->assertJsonStructure(['message']);
+        $admin = User::factory()->admin()->create();
+        $form = $this->publishFields($admin, $this->fileFields(), 'Form Upload Publik');
+        $version = $this->publishedVersion($form);
+        $payload = [
+            'file' => $this->makeUploadedJpeg('ktp-publik.jpg'),
+            'field_id' => 'fld_berkas',
+            'form_version_id' => $version->id,
+        ];
 
-        $this->post('/files', [])->assertRedirect(route('login'));
+        $this->post('/files', $payload, ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('guest_token');
+
+        $this->post('/files', [...$payload, 'guest_token' => 'bukan-uuid'], ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('guest_token');
+
+        $token = '11111111-1111-4111-8111-111111111111';
+        $response = $this->post('/files', [...$payload, 'guest_token' => $token], ['Accept' => 'application/json']);
+
+        $response->assertCreated()
+            ->assertJsonPath('data.file.original_name', 'ktp-publik.jpg');
+
+        $file = File::query()->firstOrFail();
+        $this->assertNull($file->uploaded_by);
+        $this->assertSame($token, $file->guest_token);
+
+        $previewUrl = (string) $response->json('data.file.preview_url');
+        $downloadUrl = (string) $response->json('data.file.download_url');
+        $this->assertStringContainsString('/guest-files/'.$file->id.'?', $previewUrl);
+        $this->assertStringContainsString('signature=', $previewUrl);
+        $this->assertStringContainsString('/guest-files/'.$file->id.'/download?', $downloadUrl);
+
+        $previewPath = parse_url($previewUrl, PHP_URL_PATH).'?'.parse_url($previewUrl, PHP_URL_QUERY);
+        $downloadPath = parse_url($downloadUrl, PHP_URL_PATH).'?'.parse_url($downloadUrl, PHP_URL_QUERY);
+
+        $this->get($previewPath)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $this->get($downloadPath)->assertOk();
+        $this->get('/guest-files/'.$file->id)->assertForbidden();
+        $this->get('/files/'.$file->id)->assertRedirect(route('login'));
     }
 
     public function test_draft_file_access_is_restricted_to_uploader_and_served_with_private_headers(): void

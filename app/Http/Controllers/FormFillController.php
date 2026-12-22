@@ -21,7 +21,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -90,36 +90,38 @@ class FormFillController extends Controller
     ): Response {
         $this->ensureFillable($form);
         $published = $this->publishedVersion($form);
-        $user = $this->actor($request);
-
-        $migration = $drafts->migrateIfNeeded($form, $published, $user);
-        $draft = $migration['draft'];
-
+        $user = $request->user();
+        $migration = ['draft' => null, 'migrated' => false];
         $draftPayload = null;
         $filesPayload = [];
         $referencedFileIds = [];
 
-        if ($draft !== null) {
-            /** @var array<string, mixed> $answers */
-            $answers = $draft->answers;
+        if ($user instanceof User) {
+            $migration = $drafts->migrateIfNeeded($form, $published, $user);
+            $draft = $migration['draft'];
 
-            $draftPayload = [
-                'answers' => (object) $answers,
-                'updated_at' => Iso8601::utcRequired($draft->updated_at),
-            ];
+            if ($draft !== null) {
+                /** @var array<string, mixed> $answers */
+                $answers = $draft->answers;
 
-            $referencedFileIds = $this->referencedFileIds($answers, $published->schema);
-        }
+                $draftPayload = [
+                    'answers' => (object) $answers,
+                    'updated_at' => Iso8601::utcRequired($draft->updated_at),
+                ];
 
-        if ($referencedFileIds !== []) {
-            $files = File::query()
-                ->whereIn('id', $referencedFileIds)
-                ->where('uploaded_by', $user->id)
-                ->whereNull('submission_id')
-                ->get();
+                $referencedFileIds = $this->referencedFileIds($answers, $published->schema);
+            }
 
-            foreach ($files as $file) {
-                $filesPayload[(string) $file->id] = $fileStorage->meta($file);
+            if ($referencedFileIds !== []) {
+                $files = File::query()
+                    ->whereIn('id', $referencedFileIds)
+                    ->where('uploaded_by', $user->id)
+                    ->whereNull('submission_id')
+                    ->get();
+
+                foreach ($files as $file) {
+                    $filesPayload[(string) $file->id] = $fileStorage->meta($file);
+                }
             }
         }
 
@@ -137,6 +139,7 @@ class FormFillController extends Controller
             'draft' => $draftPayload,
             'files' => $filesPayload === [] ? (object) [] : $filesPayload,
             'upgradeNotice' => $migration['migrated'] ? DraftService::UPGRADE_NOTICE : null,
+            'submitted' => $request->boolean('submitted'),
         ]);
     }
 
@@ -177,13 +180,60 @@ class FormFillController extends Controller
     ): RedirectResponse {
         $this->ensureFillable($form);
         $this->publishedVersion($form);
-        $user = $this->actor($request);
+        $user = $request->user();
+        $actor = $user instanceof User ? $user : null;
 
         $validated = $request->validated();
         $answers = is_array($validated['answers'] ?? null) ? $validated['answers'] : [];
         $idempotencyKey = (string) $validated['idempotency_key'];
+        $respondentNameValue = $validated['respondent_name'] ?? null;
+        $respondentName = is_string($respondentNameValue) ? trim($respondentNameValue) : '';
+        $contactValue = $validated['respondent_contact'] ?? null;
+        $respondentContact = is_string($contactValue) && trim($contactValue) !== ''
+            ? trim($contactValue)
+            : null;
+        $guestToken = null;
 
-        $result = $submissions->submit($form, $user, $answers, $idempotencyKey, $request->ip());
+        if ($actor === null) {
+            $guestTokenValue = $validated['guest_token'] ?? null;
+
+            if (! is_string($guestTokenValue) || $guestTokenValue === '') {
+                throw ValidationException::withMessages([
+                    'guest_token' => ['Token pengisi tidak valid.'],
+                ]);
+            }
+
+            $guestToken = strtolower($guestTokenValue);
+
+            if ($respondentName === '') {
+                throw ValidationException::withMessages([
+                    'respondent_name' => ['Nama pengisi wajib diisi.'],
+                ]);
+            }
+        }
+
+        $result = $submissions->submit(
+            $form,
+            $actor,
+            $answers,
+            $idempotencyKey,
+            $request->ip(),
+            $respondentName,
+            $respondentContact,
+            $guestToken,
+        );
+
+        if ($actor === null) {
+            return redirect()
+                ->route('forms.fill', ['form' => $form, 'submitted' => 1])
+                ->with(
+                    $result['status'] === 'existing' ? 'info' : 'success',
+                    $result['status'] === 'existing'
+                        ? 'Form ini sudah dikirim sebelumnya.'
+                        : 'Form berhasil dikirim.',
+                );
+        }
+
         $submission = $result['submission'];
 
         if ($result['status'] === 'existing') {
@@ -199,7 +249,7 @@ class FormFillController extends Controller
 
     private function ensureFillable(Form $form): void
     {
-        if (! Gate::allows('fill', $form)) {
+        if ($form->status !== FormStatus::Published) {
             abort(404);
         }
     }

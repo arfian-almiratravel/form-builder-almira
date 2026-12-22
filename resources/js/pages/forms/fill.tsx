@@ -1,11 +1,12 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { AlertCircle, Info, Loader2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Info, Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/app/confirm-dialog';
 import { FormRenderer } from '@/components/form-renderer/form-renderer';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Input } from '@/components/ui/input';
 import { computeVisibility } from '@/lib/conditional-logic';
 import {
     answerableFieldList,
@@ -25,6 +26,7 @@ import type { AnswerValue, Answers, FileMeta, FormFillProps } from '@/types';
 type ScrollRequest = {
     id: number;
     fieldIds: string[];
+    hasMetadata: boolean;
     hasGeneral: boolean;
 };
 
@@ -93,6 +95,8 @@ type LocalDraftBackup = {
     answers: Record<string, unknown>;
     savedAt: number;
     files: Record<string, FileMeta>;
+    respondentName: string;
+    respondentContact: string;
 };
 
 type SaveErrorState = {
@@ -112,6 +116,37 @@ function draftBackupStorageKey(
 
 function submitKeyStorage(userId: number | string, formId: number): string {
     return `form-builder-almira:fill-submit:${userId}:${formId}`;
+}
+
+function guestTokenStorageKey(formId: number): string {
+    return `form-builder-almira:fill-guest-token:${formId}`;
+}
+
+function readOrCreateGuestToken(formId: number): string {
+    if (typeof window !== 'undefined') {
+        try {
+            const key = guestTokenStorageKey(formId);
+            const existing = window.localStorage.getItem(key);
+
+            if (
+                existing !== null &&
+                /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+                    existing,
+                )
+            ) {
+                return existing;
+            }
+
+            const created = createUuidV4();
+            window.localStorage.setItem(key, created);
+
+            return created;
+        } catch {
+            // localStorage tidak tersedia: token per halaman.
+        }
+    }
+
+    return createUuidV4();
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -179,7 +214,20 @@ function readDraftBackup(key: string): LocalDraftBackup | null {
             }
         }
 
-        return { versionId, answers, savedAt, files };
+        return {
+            versionId,
+            answers,
+            savedAt,
+            files,
+            respondentName:
+                typeof parsed.respondentName === 'string'
+                    ? parsed.respondentName
+                    : '',
+            respondentContact:
+                typeof parsed.respondentContact === 'string'
+                    ? parsed.respondentContact
+                    : '',
+        };
     } catch {
         return null;
     }
@@ -276,11 +324,18 @@ export default function FormFill({
     draft,
     files,
     upgradeNotice,
+    submitted,
 }: FormFillProps) {
     const schema = version.schema;
     const settings = useMemo(() => settingsFromSchema(schema), [schema]);
     const page = usePage();
-    const authUserId = page.props.auth?.user?.id ?? 'guest';
+    const authUser = page.props.auth?.user ?? null;
+    const isGuest = authUser === null;
+    const authUserId = authUser?.id ?? 'guest';
+    const guestToken = useMemo(
+        () => (isGuest ? readOrCreateGuestToken(form.id) : null),
+        [isGuest, form.id],
+    );
     const draftStorageKey = useMemo(
         () => draftBackupStorageKey(authUserId, form.id),
         [authUserId, form.id],
@@ -297,6 +352,31 @@ export default function FormFill({
     if (initialBackupRef.current === undefined) {
         initialBackupRef.current = readDraftBackup(draftStorageKey);
     }
+
+    const [respondentName, setRespondentName] = useState<string>(() => {
+        const backup = initialBackupRef.current;
+
+        if (
+            backup !== null &&
+            backup !== undefined &&
+            backup.versionId === version.id &&
+            backup.respondentName.trim() !== ''
+        ) {
+            return backup.respondentName;
+        }
+
+        return authUser?.name ?? '';
+    });
+    const [respondentContact, setRespondentContact] = useState<string>(() => {
+        const backup = initialBackupRef.current;
+
+        return backup !== null &&
+            backup !== undefined &&
+            backup.versionId === version.id
+            ? backup.respondentContact
+            : '';
+    });
+    const [honeypot, setHoneypot] = useState('');
 
     const [answers, setAnswers] = useState<Answers>(() => {
         const backup = initialBackupRef.current;
@@ -343,13 +423,16 @@ export default function FormFill({
 
     const answersRef = useRef(answers);
     const fileMetaRef = useRef(fileMeta);
+    const respondentNameRef = useRef(respondentName);
+    const respondentContactRef = useRef(respondentContact);
     const savedSnapshotRef = useRef(savedSnapshot);
     const dirtyRef = useRef(false);
     const alertRef = useRef<HTMLDivElement | null>(null);
+    const metadataRef = useRef<HTMLElement | null>(null);
     const savingDraftRef = useRef(false);
     const savePromiseRef = useRef<Promise<boolean> | null>(null);
     const submittingRef = useRef(false);
-    const submittedRef = useRef(false);
+    const submittedRef = useRef(submitted);
     const scrollIdRef = useRef(0);
 
     const currentSnapshot = useMemo(
@@ -361,9 +444,18 @@ export default function FormFill({
     useEffect(() => {
         answersRef.current = answers;
         fileMetaRef.current = fileMeta;
+        respondentNameRef.current = respondentName;
+        respondentContactRef.current = respondentContact;
         savedSnapshotRef.current = savedSnapshot;
         dirtyRef.current = dirty;
-    }, [answers, fileMeta, savedSnapshot, dirty]);
+    }, [
+        answers,
+        fileMeta,
+        respondentName,
+        respondentContact,
+        savedSnapshot,
+        dirty,
+    ]);
 
     const fieldIdsInSchema = useMemo(
         () => new Set(answerableFieldList(schema).map((field) => field.id)),
@@ -374,6 +466,10 @@ export default function FormFill({
         const messages: string[] = [];
 
         for (const [key, list] of Object.entries(errors)) {
+            if (key === 'respondent_name' || key === 'respondent_contact') {
+                continue;
+            }
+
             if (key.startsWith('answers.')) {
                 const fieldId = key.slice('answers.'.length);
 
@@ -454,9 +550,14 @@ export default function FormFill({
             const allIds = new Set(
                 answerableFieldList(schema).map((field) => field.id),
             );
+            const hasMetadata =
+                (map.respondent_name?.length ?? 0) > 0 ||
+                (map.respondent_contact?.length ?? 0) > 0;
             const hasGeneral = Object.entries(map).some(
                 ([key, list]) =>
                     list.length > 0 &&
+                    key !== 'respondent_name' &&
+                    key !== 'respondent_contact' &&
                     (!key.startsWith('answers.') ||
                         !allIds.has(key.slice('answers.'.length))),
             );
@@ -464,6 +565,7 @@ export default function FormFill({
             setScrollRequest({
                 id: scrollIdRef.current,
                 fieldIds,
+                hasMetadata,
                 hasGeneral,
             });
         },
@@ -486,6 +588,10 @@ export default function FormFill({
                 if (target) {
                     break;
                 }
+            }
+
+            if (!target && scrollRequest.hasMetadata) {
+                target = metadataRef.current;
             }
 
             if (!target && scrollRequest.hasGeneral) {
@@ -535,15 +641,29 @@ export default function FormFill({
             const payload = draftPayloadFromAnswers(schema, answersRef.current);
             const snapshot = serializeAnswers(payload);
 
-            savingDraftRef.current = true;
-            setSavingDraft(true);
             setSaveError(null);
             writeDraftBackup(draftStorageKey, {
                 versionId: version.id,
                 answers: payload,
                 savedAt: Date.now(),
                 files: fileMetaRef.current,
+                respondentName: respondentNameRef.current,
+                respondentContact: respondentContactRef.current,
             });
+
+            if (isGuest) {
+                setSavedSnapshot(snapshot);
+                setSavedAt(new Date().toISOString());
+
+                if (mode === 'manual') {
+                    toast.success('Draft tersimpan di perangkat ini.');
+                }
+
+                return true;
+            }
+
+            savingDraftRef.current = true;
+            setSavingDraft(true);
 
             const task = (async (): Promise<boolean> => {
                 try {
@@ -570,6 +690,8 @@ export default function FormFill({
                             answers: payload,
                             savedAt: timestampMs(updatedAt) || Date.now(),
                             files: fileMetaRef.current,
+                            respondentName: respondentNameRef.current,
+                            respondentContact: respondentContactRef.current,
                         });
                     }
 
@@ -614,7 +736,7 @@ export default function FormFill({
 
             return task;
         },
-        [draftStorageKey, form.slug, schema, version.id],
+        [draftStorageKey, form.slug, isGuest, schema, version.id],
     );
 
     // Backup lokal: melindungi isian saat reload/back sebelum autosave selesai.
@@ -628,8 +750,18 @@ export default function FormFill({
             answers: draftPayloadFromAnswers(schema, answers),
             savedAt: Date.now(),
             files: fileMeta,
+            respondentName,
+            respondentContact,
         });
-    }, [answers, draftStorageKey, fileMeta, schema, version.id]);
+    }, [
+        answers,
+        draftStorageKey,
+        fileMeta,
+        respondentContact,
+        respondentName,
+        schema,
+        version.id,
+    ]);
 
     // Autosave draft berdebounce; retry hanya untuk error yang bisa pulih.
     useEffect(() => {
@@ -680,7 +812,13 @@ export default function FormFill({
             answers: payload,
             savedAt: Date.now(),
             files: fileMetaRef.current,
+            respondentName: respondentNameRef.current,
+            respondentContact: respondentContactRef.current,
         });
+
+        if (isGuest) {
+            return;
+        }
 
         try {
             const headers: Record<string, string> = {
@@ -706,7 +844,7 @@ export default function FormFill({
         } catch {
             // Backup lokal sudah menyimpan jawaban terbaru.
         }
-    }, [draftStorageKey, form.slug, schema, version.id]);
+    }, [draftStorageKey, form.slug, isGuest, schema, version.id]);
 
     // Simpan segera saat halaman ditinggalkan (reload, close, back, navigasi Inertia).
     useEffect(() => {
@@ -777,6 +915,31 @@ export default function FormFill({
         [],
     );
 
+    const clearErrorKey = (key: string): void => {
+        setErrors((previous) => {
+            if (!(key in previous)) {
+                return previous;
+            }
+
+            const next = { ...previous };
+            delete next[key];
+
+            return next;
+        });
+    };
+
+    const handleRespondentNameChange = (value: string): void => {
+        setRespondentName(value);
+        setSaveError(null);
+        clearErrorKey('respondent_name');
+    };
+
+    const handleRespondentContactChange = (value: string): void => {
+        setRespondentContact(value);
+        setSaveError(null);
+        clearErrorKey('respondent_contact');
+    };
+
     const handleFileUploaded = useCallback((meta: FileMeta): void => {
         setFileMeta((previous) => ({
             ...previous,
@@ -794,15 +957,21 @@ export default function FormFill({
     };
 
     const validateBeforeSubmit = (): boolean => {
-        const result = validateAnswers(schema, answersRef.current);
+        const map: Record<string, string[]> = {};
 
-        if (Object.keys(result.fieldErrors).length === 0) {
+        if (respondentNameRef.current.trim() === '') {
+            map.respondent_name = ['Nama pengisi wajib diisi.'];
+        }
+
+        const result = validateAnswers(schema, answersRef.current);
+        Object.assign(map, fieldErrorsToErrorMap(result.fieldErrors));
+
+        if (Object.keys(map).length === 0) {
             setErrors({});
 
             return true;
         }
 
-        const map = fieldErrorsToErrorMap(result.fieldErrors);
         setErrors(map);
         requestScroll(map, answersRef.current);
 
@@ -849,6 +1018,12 @@ export default function FormFill({
                 {
                     answers: finalAnswers,
                     idempotency_key: idempotencyKey,
+                    respondent_name: respondentNameRef.current.trim(),
+                    respondent_contact: respondentContactRef.current.trim(),
+                    ...(isGuest && guestToken !== null
+                        ? { guest_token: guestToken }
+                        : {}),
+                    website: honeypot,
                 },
                 {
                     preserveState: true,
@@ -965,9 +1140,190 @@ export default function FormFill({
         </div>
     );
 
+    const metadataSection = (
+        <section
+            ref={metadataRef}
+            className="rounded-[14px] border p-4 shadow-xs sm:p-6"
+            style={{
+                backgroundColor: 'var(--form-surface)',
+                borderColor:
+                    'color-mix(in srgb, var(--form-text) 14%, transparent)',
+            }}
+        >
+            <div className="mb-4 space-y-1">
+                <h2 className="text-lg font-semibold sm:text-xl">
+                    Data Pengisi
+                </h2>
+                <p className="text-sm opacity-70">
+                    Lengkapi identitas pengisi sebelum mengisi formulir.
+                </p>
+            </div>
+            <div className="grid grid-cols-12 gap-x-4 gap-y-5">
+                <div
+                    className="form-field-col space-y-1.5"
+                    style={{ '--field-span': 12 } as CSSProperties}
+                >
+                    <label
+                        htmlFor="respondent-name"
+                        className="block text-sm font-medium"
+                    >
+                        Nama Pengisi{' '}
+                        <span className="text-destructive" aria-hidden="true">
+                            *
+                        </span>
+                    </label>
+                    <Input
+                        id="respondent-name"
+                        value={respondentName}
+                        onChange={(event) =>
+                            handleRespondentNameChange(event.target.value)
+                        }
+                        placeholder="Nama lengkap"
+                        maxLength={255}
+                        required
+                        disabled={submitting}
+                        aria-required="true"
+                        aria-invalid={errors.respondent_name ? true : undefined}
+                        aria-describedby={
+                            errors.respondent_name
+                                ? 'respondent-name-error'
+                                : undefined
+                        }
+                    />
+                    {errors.respondent_name &&
+                        errors.respondent_name.length > 0 && (
+                            <ul
+                                id="respondent-name-error"
+                                role="alert"
+                                className="space-y-1 text-[13px] text-destructive"
+                            >
+                                {errors.respondent_name.map(
+                                    (message, index) => (
+                                        <li key={`${index}-${message}`}>
+                                            {message}
+                                        </li>
+                                    ),
+                                )}
+                            </ul>
+                        )}
+                </div>
+                <div
+                    className="form-field-col space-y-1.5"
+                    style={{ '--field-span': 12 } as CSSProperties}
+                >
+                    <label
+                        htmlFor="respondent-contact"
+                        className="block text-sm font-medium"
+                    >
+                        Kontak / No. WhatsApp{' '}
+                        <span className="text-xs font-normal opacity-70">
+                            (opsional)
+                        </span>
+                    </label>
+                    <Input
+                        id="respondent-contact"
+                        value={respondentContact}
+                        onChange={(event) =>
+                            handleRespondentContactChange(event.target.value)
+                        }
+                        placeholder="Contoh: 0812xxxx atau email"
+                        maxLength={255}
+                        disabled={submitting}
+                        aria-invalid={
+                            errors.respondent_contact ? true : undefined
+                        }
+                        aria-describedby={
+                            errors.respondent_contact
+                                ? 'respondent-contact-error'
+                                : undefined
+                        }
+                    />
+                    {errors.respondent_contact &&
+                        errors.respondent_contact.length > 0 && (
+                            <ul
+                                id="respondent-contact-error"
+                                role="alert"
+                                className="space-y-1 text-[13px] text-destructive"
+                            >
+                                {errors.respondent_contact.map(
+                                    (message, index) => (
+                                        <li key={`${index}-${message}`}>
+                                            {message}
+                                        </li>
+                                    ),
+                                )}
+                            </ul>
+                        )}
+                </div>
+                <input
+                    type="text"
+                    name="website"
+                    value={honeypot}
+                    onChange={(event) => setHoneypot(event.target.value)}
+                    tabIndex={-1}
+                    autoComplete="off"
+                    aria-hidden="true"
+                    style={{
+                        position: 'absolute',
+                        left: '-9999px',
+                        width: '1px',
+                        height: '1px',
+                        overflow: 'hidden',
+                    }}
+                />
+            </div>
+        </section>
+    );
+
+    const head = (
+        <Head title={form.name}>
+            <meta name="robots" content="noindex, nofollow" />
+        </Head>
+    );
+
+    if (submitted) {
+        return (
+            <>
+                {head}
+                <div
+                    className="flex min-h-0 flex-1 flex-col"
+                    style={{
+                        ...themeStyle,
+                        backgroundColor: 'var(--form-bg)',
+                        color: 'var(--form-text)',
+                    }}
+                >
+                    <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col items-center justify-center px-4 py-10 sm:px-6">
+                        <div
+                            className="w-full rounded-[14px] border p-6 text-center shadow-xs sm:p-10"
+                            style={{
+                                backgroundColor: 'var(--form-surface)',
+                                borderColor:
+                                    'color-mix(in srgb, var(--form-text) 14%, transparent)',
+                            }}
+                        >
+                            <CheckCircle2
+                                className="mx-auto size-12"
+                                style={{ color: 'var(--form-primary)' }}
+                                aria-hidden="true"
+                            />
+                            <h1 className="mt-4 text-2xl font-semibold tracking-tight">
+                                {form.name}
+                            </h1>
+                            <p className="mt-2 text-base opacity-85">
+                                {settings.successMessage ||
+                                    'Jawaban berhasil dikirim.'}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </>
+        );
+    }
+
     return (
         <>
-            <Head title={form.name} />
+            {head}
             <div
                 className="flex min-h-0 flex-1 flex-col"
                 style={{
@@ -1041,6 +1397,8 @@ export default function FormFill({
                     files={fileMeta}
                     errors={errors}
                     formVersionId={version.id}
+                    guestToken={guestToken}
+                    beforeSections={metadataSection}
                     disabled={submitting}
                     onChange={handleChange}
                     onFileUploaded={handleFileUploaded}
@@ -1057,7 +1415,7 @@ export default function FormFill({
                     }
                 }}
                 title="Kirim jawaban final?"
-                description="Setelah dikirim, perubahan berikutnya akan tercatat sebagai revisi."
+                description="Setelah dikirim, jawaban tidak dapat diubah oleh pengisi; perubahan hanya dapat dilakukan oleh CS/Admin."
                 confirmLabel={submitting ? 'Mengirim...' : submitLabel}
                 cancelLabel="Batal"
                 onConfirm={handleConfirmSubmit}

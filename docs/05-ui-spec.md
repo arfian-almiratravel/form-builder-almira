@@ -72,9 +72,12 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
 - Empty state: "Belum ada form yang dipublikasikan."
 - Loading skeleton saat navigasi.
 
-### 3.3 `/forms/{form}/fill` — Isi form
+### 3.3 `/forms/{form}` — Isi form
 
-- Render `FormRenderer` mode `fill` dari schema published + draft.
+- Halaman publik (tanpa login) untuk jamaah maupun CS; layout publik tanpa sidebar dan tanpa link ke daftar form internal. `noindex, nofollow`.
+- Render `FormRenderer` mode `fill` dari schema published + draft (draft server hanya untuk user login).
+- Metadata pengisi di atas field: **Nama Pengisi** (wajib) dan **Kontak / No. WhatsApp** (opsional), plus honeypot anti-bot tersembunyi. Untuk tamu, jawaban + metadata + `guest_token` disimpan di `localStorage` (tanpa draft server); tombol Simpan Draft menyimpan backup lokal. User login tetap memakai draft server.
+- File upload tamu mengirim `guest_token` ke `POST /files` dan memakai signed URL untuk preview/download.
 - Banner `upgradeNotice` (Alert info) bila draft dimigrasikan ke versi baru.
 - Bagian atas: header form (logo, judul, subjudul).
 - Field conditional dirender hanya saat terlihat; perubahan nilai yang memengaruhi kondisi langsung memperbarui visibilitas.
@@ -84,13 +87,13 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
 - Simpan Draft: kirim `PUT /forms/{form}/draft` dengan `{answers}`; jangan reload state form; update status tersimpan dari props; error ditampilkan di field/alert.
 - Kirim: validasi client (Zod + conditional) → jika valid buka **Dialog konfirmasi** ("Kirim jawaban final? Setelah dikirim, perubahan berikutnya akan tercatat sebagai revisi."); kirim `POST /forms/{form}/submit` dengan `{answers, idempotency_key}`. Tombol disabled selama processing. Jika server mengembalikan error validasi, petakan ke field dan scroll ke error pertama.
 - Unsaved changes: peringatan sebelum meninggalkan halaman (beforeunload dan/atau Inertia confirm) bila ada perubahan belum disimpan.
-- Setelah sukses diarahkan ke detail submission dengan toast sukses.
+- Setelah sukses: user login diarahkan ke detail submission; tamu diarahkan ke `/forms/{slug}?submitted=1` yang menampilkan halaman sukses (pesan sukses form).
 
 ### 3.4 `/submissions` — Daftar submission
 
 - Filter bar: Form (Select, wajib untuk export), CS (Select), Dari/Tanggal (date input), Sampai (date input), Status (khusus Admin: Aktif / Terhapus / Semua), tombol Terapkan/Reset. Filter disimpan di query string.
 - Tombol **Export Excel** dan **Export CSV** (semua user). Keduanya disabled dengan tooltip "Pilih form terlebih dahulu" sampai filter Form dipilih. Klik membuka `GET /submissions/export` dengan query filter aktif + format di tab/jendela baru (`window.location`).
-- Tabel: ID, Form (nama + versi), CS pembuat, Waktu Submit, Revisi (mis. `Rev 2`), Terakhir Diedit (nama + waktu atau "—"), Aksi:
+- Tabel: ID, Form (nama + versi), Pengisi, Waktu Submit, Revisi (mis. `Rev 2`), Terakhir Diedit (nama + waktu atau "—"), Aksi:
     - "Lihat" → detail.
     - "Edit" → halaman edit (tidak tampil untuk baris terhapus).
     - Admin pada baris terhapus: "Pulihkan".
@@ -101,7 +104,7 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
 ### 3.5 `/submissions/{submission}` — Detail submission
 
 - Header: judul `Submission #ID`, nama form + versi, badge status (Aktif/Terhapus), tombol Edit; Admin: Hapus atau Pulihkan.
-- Metadata: pembuat, waktu submit, revisi aktif, terakhir diedit oleh/waktu.
+- Metadata: pengisi (nama pengisi publik atau fallback nama user), kontak pengisi (jika ada), waktu submit, revisi aktif, terakhir diedit oleh/waktu.
 - Jika terhapus (Admin): Alert bahwa submission ada di sampah dan tombol Pulihkan.
 - Jawaban: dikelompokkan per section sesuai schema versi submission, urutan field asli, label + nilai terformat. Field presentasi tidak ditampilkan sebagai jawaban. Jika schema berubah label? gunakan schema versi submission.
 - File: daftar nama file + ukuran + tombol Lihat/Unduh via URL dari props.

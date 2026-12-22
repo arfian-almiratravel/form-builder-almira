@@ -12,10 +12,10 @@ use Illuminate\Support\Carbon;
  * @property int $revision_no
  * @property array<string, mixed> $answers
  * @property string|null $change_reason
- * @property int $edited_by
+ * @property int|null $edited_by
  * @property Carbon|null $created_at
  * @property-read Submission $submission
- * @property-read User $editor
+ * @property-read User|null $editor
  */
 class SubmissionRevision extends Model
 {

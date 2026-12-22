@@ -188,7 +188,15 @@ class FormFillIndexTest extends T03TestCase
         auth()->logout();
         $published = $this->publishedFieldsSafe($admin);
 
-        $this->get(route('forms.fill', $published))->assertRedirect(route('login'));
+        $this->get(route('forms.fill', $published))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('forms/fill')
+                ->where('draft', null)
+                ->where('files', [])
+                ->where('upgradeNotice', null)
+                ->where('submitted', false)
+            );
     }
 
     private function publishedFieldsSafe(User $admin): Form

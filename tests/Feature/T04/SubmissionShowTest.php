@@ -88,6 +88,7 @@ class SubmissionShowTest extends T04TestCase
                     'form_id' => $form->id,
                     'form_name' => 'Form Detail',
                     'created_by' => ['id' => $creator->id, 'name' => 'Pembuat'],
+                    'respondent_contact' => null,
                     'submitted_at' => '2026-12-17T01:00:00Z',
                     'current_revision_no' => 2,
                     'last_edited_by' => ['id' => $editor->id, 'name' => 'Pengedit'],

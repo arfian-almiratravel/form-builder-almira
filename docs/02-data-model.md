@@ -167,40 +167,43 @@ Aturan:
 
 ### 2.7 `submissions`
 
-| Kolom                      | Tipe                   | Aturan                                             |
-| -------------------------- | ---------------------- | -------------------------------------------------- |
-| `id`                       | bigint unsigned PK     |                                                    |
-| `form_id`                  | FK `forms.id`          |                                                    |
-| `form_version_id`          | FK `form_versions.id`  | versi saat submit pertama; tidak berubah saat edit |
-| `created_by`               | FK `users.id`          | CS/Admin yang submit                               |
-| `submitted_at`             | timestamp              | waktu submit final pertama                         |
-| `current_revision_no`      | unsigned int           | default 1; menunjuk revisi aktif                   |
-| `last_edited_by`           | FK `users.id` nullable |                                                    |
-| `last_edited_at`           | timestamp nullable     |                                                    |
-| `idempotency_key`          | char(36)               | unique; dikirim frontend saat submit               |
-| `deleted_at`               | timestamp nullable     | soft delete (hanya Admin)                          |
-| `created_at`, `updated_at` | timestamp              |                                                    |
+| Kolom                      | Tipe                   | Aturan                                                          |
+| -------------------------- | ---------------------- | --------------------------------------------------------------- |
+| `id`                       | bigint unsigned PK     |                                                                 |
+| `form_id`                  | FK `forms.id`          |                                                                 |
+| `form_version_id`          | FK `form_versions.id`  | versi saat submit pertama; tidak berubah saat edit              |
+| `created_by`               | FK `users.id` nullable | CS/Admin yang submit; `null` untuk pengisi publik (tanpa login) |
+| `respondent_name`          | varchar(255) nullable  | nama pengisi (wajib untuk tamu; fallback nama user login)       |
+| `respondent_contact`       | varchar(255) nullable  | kontak / No. WhatsApp pengisi (opsional)                        |
+| `guest_token`              | char(36) nullable      | token browser tamu untuk idempotency dan kepemilikan file       |
+| `submitted_at`             | timestamp              | waktu submit final pertama                                      |
+| `current_revision_no`      | unsigned int           | default 1; menunjuk revisi aktif                                |
+| `last_edited_by`           | FK `users.id` nullable |                                                                 |
+| `last_edited_at`           | timestamp nullable     |                                                                 |
+| `idempotency_key`          | char(36)               | unique; dikirim frontend saat submit                            |
+| `deleted_at`               | timestamp nullable     | soft delete (hanya Admin)                                       |
+| `created_at`, `updated_at` | timestamp              |                                                                 |
 
-Index: `(form_id, submitted_at)`, `created_by`, `deleted_at`, `form_version_id`.
+Index: `(form_id, submitted_at)`, `created_by`, `deleted_at`, `form_version_id`, `guest_token`.
 
 Aturan:
 
 - Tidak menyimpan jawaban di tabel ini; jawaban ada di `submission_revisions`.
 - `form_version_id` tidak pernah berubah. Edit setelah form punya versi baru tetap memakai versi submission ini.
 - Soft delete hanya Admin; restore mengisi `deleted_at=null`. CS tidak dapat melihat/mengakses submission terhapus.
-- `idempotency_key` mencegah submission ganda dari double click/retry. Key yang sama oleh user yang sama mengembalikan submission yang sudah ada; key milik user lain ditolak.
+- `idempotency_key` mencegah submission ganda dari double click/retry. Key yang sama oleh user yang sama (atau tamu dengan `guest_token` yang sama) mengembalikan submission yang sudah ada; key milik user/tamu lain ditolak.
 
 ### 2.8 `submission_revisions`
 
-| Kolom           | Tipe                        | Aturan                                 |
-| --------------- | --------------------------- | -------------------------------------- |
-| `id`            | bigint unsigned PK          |                                        |
-| `submission_id` | FK `submissions.id` cascade |                                        |
-| `revision_no`   | unsigned int                | mulai 1; unique per submission         |
-| `answers`       | JSON                        | jawaban kanonik final untuk revisi ini |
-| `change_reason` | varchar(500) nullable       | hanya revisi > 1; opsional             |
-| `edited_by`     | FK `users.id`               | revisi 1 = pembuat submission          |
-| `created_at`    | timestamp                   | immutable; tidak ada `updated_at`      |
+| Kolom           | Tipe                        | Aturan                                                             |
+| --------------- | --------------------------- | ------------------------------------------------------------------ |
+| `id`            | bigint unsigned PK          |                                                                    |
+| `submission_id` | FK `submissions.id` cascade |                                                                    |
+| `revision_no`   | unsigned int                | mulai 1; unique per submission                                     |
+| `answers`       | JSON                        | jawaban kanonik final untuk revisi ini                             |
+| `change_reason` | varchar(500) nullable       | hanya revisi > 1; opsional                                         |
+| `edited_by`     | FK `users.id` nullable      | revisi 1 = pembuat submission; `null` untuk pengiriman tamu publik |
+| `created_at`    | timestamp                   | immutable; tidak ada `updated_at`                                  |
 
 Unique: `(submission_id, revision_no)`. Index: `submission_id`.
 
@@ -219,7 +222,8 @@ Aturan:
 | `id`                       | bigint unsigned PK           |                                                   |
 | `form_version_id`          | FK `form_versions.id`        | versi form tempat field berada                    |
 | `field_id`                 | varchar(64)                  | ID field di schema                                |
-| `uploaded_by`              | FK `users.id`                | pengunggah                                        |
+| `uploaded_by`              | FK `users.id` nullable       | pengunggah; `null` untuk pengisi publik           |
+| `guest_token`              | char(36) nullable            | token browser tamu pemilik file draft             |
 | `submission_id`            | FK `submissions.id` nullable | terisi saat file terkait submission (submit/edit) |
 | `original_name`            | varchar(255)                 | nama asli (sanitasi)                              |
 | `disk`                     | varchar(50)                  | disk privat                                       |
@@ -229,14 +233,14 @@ Aturan:
 | `checksum_sha256`          | char(64) nullable            | hash isi file                                     |
 | `created_at`, `updated_at` | timestamp                    |                                                   |
 
-Index: `submission_id`, `(uploaded_by, submission_id)`, `(form_version_id, field_id)`.
+Index: `submission_id`, `(uploaded_by, submission_id)`, `(form_version_id, field_id)`, `guest_token`.
 
 Aturan:
 
-- Upload file memerlukan `field_id` + `form_version_id` yang valid dan field bertipe `file_upload`; server memeriksa `accept`, ukuran ≤ 4 MB, MIME asli.
-- File draft: `submission_id=null`; hanya `uploaded_by` yang boleh preview/download.
+- Upload file memerlukan `field_id` + `form_version_id` yang valid dan field bertipe `file_upload`; server memeriksa `accept`, ukuran maks 4 MB, MIME asli. Tamu wajib mengirim `guest_token` (UUID) dan tidak boleh mengisi `submission_id`; user login memakai akun.
+- File draft user login: `submission_id=null`; hanya `uploaded_by` yang boleh preview/download. File draft tamu: hanya dapat diakses lewat signed URL sementara dari respons upload.
 - File submission: `submission_id` terisi; semua user login (CS/Admin) boleh preview/download, termasuk file yang hanya direferensikan revisi lama. Submission terhapus: CS ditolak, Admin boleh (mengikuti policy submission).
-- Saat submit: file ID di jawaban harus milik uploader dan belum terikat submission (atau sudah terikat ke submission yang sama saat edit); backend mengisi `submission_id`.
+- Saat submit: file ID di jawaban harus milik uploader (user yang sama atau `guest_token` tamu yang sama) dan belum terikat submission (atau sudah terikat ke submission yang sama saat edit); backend mengisi `submission_id`.
 - File yang diganti saat edit tetap tersimpan dan tetap terkait submission agar histori revisi valid.
 - File yatim (draft dibatalkan/tidak direferensikan) boleh dibersihkan oleh command terjadwal setelah 7 hari; command opsional, tidak wajib MVP.
 - MIME default: `image/jpeg`, `image/png`, `image/webp`, `application/pdf`.

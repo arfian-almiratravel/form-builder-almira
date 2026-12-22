@@ -25,6 +25,7 @@ export type FormFillProps = {
     draft: { answers: Record<string, unknown>; updated_at: string } | null;
     files: Record<string, FileMeta>;
     upgradeNotice: string | null;
+    submitted: boolean;
 };
 
 /** Props `GET /submissions/{submission}` — docs/04-contracts.md §6 */
@@ -37,7 +38,7 @@ export type SubmissionRevisionChange = {
 
 export type SubmissionRevision = {
     revision_no: number;
-    edited_by: { id: number; name: string };
+    edited_by: { id: number; name: string } | null;
     created_at: string;
     change_reason: string | null;
     changes: SubmissionRevisionChange[];
@@ -47,7 +48,8 @@ export type SubmissionDetail = {
     id: number;
     form_id: number;
     form_name: string;
-    created_by: { id: number; name: string };
+    created_by: { id: number | null; name: string };
+    respondent_contact: string | null;
     submitted_at: string;
     current_revision_no: number;
     last_edited_by: { id: number; name: string } | null;
@@ -71,7 +73,7 @@ export type SubmissionEditSummary = {
     form_version_id: number;
     form_version_no: number;
     current_revision_no: number;
-    created_by: { id: number; name: string };
+    created_by: { id: number | null; name: string };
     submitted_at: string;
 };
 
@@ -134,7 +136,7 @@ export type SubmissionRow = {
     form_slug: string;
     form_name: string;
     form_version_no: number;
-    created_by: { id: number; name: string };
+    created_by: { id: number | null; name: string };
     submitted_at: string;
     current_revision_no: number;
     last_edited_at: string | null;
@@ -188,7 +190,7 @@ export type FormResponseColumn = {
 
 export type FormResponseRow = {
     id: number;
-    created_by: { id: number; name: string };
+    created_by: { id: number | null; name: string };
     submitted_at: string;
     current_revision_no: number;
     last_edited_at: string | null;

@@ -178,7 +178,7 @@ export function SubmissionTable({
         },
         {
             key: 'created_by',
-            header: 'CS Pembuat',
+            header: 'Pengisi',
             render: (row) => row.created_by.name,
         },
         {

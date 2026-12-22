@@ -7,6 +7,7 @@ use App\Models\FormVersion;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -43,8 +44,9 @@ final class FileStorageService
         UploadedFile $file,
         FormVersion $version,
         array $field,
-        User $uploader,
+        ?User $uploader,
         ?int $submissionId = null,
+        ?string $guestToken = null,
     ): File {
         $size = $file->getSize();
 
@@ -99,7 +101,8 @@ final class FileStorageService
         return File::query()->create([
             'form_version_id' => $version->id,
             'field_id' => (string) ($field['id'] ?? ''),
-            'uploaded_by' => $uploader->id,
+            'uploaded_by' => $uploader?->id,
+            'guest_token' => $uploader === null ? $guestToken : null,
             'submission_id' => $submissionId,
             'original_name' => $this->sanitizeOriginalName($file->getClientOriginalName()),
             'disk' => self::DISK,
@@ -120,15 +123,19 @@ final class FileStorageService
      *     download_url: string
      * }
      */
-    public function meta(File $file): array
+    public function meta(File $file, bool $signed = false): array
     {
         return [
             'id' => $file->id,
             'original_name' => $file->original_name,
             'mime_type' => $file->mime_type,
             'size_bytes' => $file->size_bytes,
-            'preview_url' => $file->previewUrl(),
-            'download_url' => $file->downloadUrl(),
+            'preview_url' => $signed
+                ? URL::temporarySignedRoute('files.guest.show', now()->addDay(), ['file' => $file->id])
+                : $file->previewUrl(),
+            'download_url' => $signed
+                ? URL::temporarySignedRoute('files.guest.download', now()->addDay(), ['file' => $file->id])
+                : $file->downloadUrl(),
         ];
     }
 

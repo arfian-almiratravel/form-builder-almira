@@ -18,6 +18,7 @@ use Illuminate\Http\Response;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 
@@ -27,8 +28,31 @@ class FileController extends Controller
 
     public function store(StoreFileRequest $request, FileStorageService $storage): JsonResponse
     {
-        $user = $this->actor($request);
+        $rawUser = $request->user();
+        $user = $rawUser instanceof User ? $rawUser : null;
+        $isGuest = $user === null;
         $validated = $request->validated();
+        $guestToken = null;
+
+        if ($isGuest) {
+            $rawGuestSubmissionId = $validated['submission_id'] ?? null;
+
+            if ($rawGuestSubmissionId !== null && $rawGuestSubmissionId !== '') {
+                throw ValidationException::withMessages([
+                    'submission_id' => ['Pengisi publik tidak dapat mengunggah untuk submission yang sudah ada.'],
+                ]);
+            }
+
+            $guestTokenValue = $validated['guest_token'] ?? null;
+
+            if (! is_string($guestTokenValue) || ! Str::isUuid($guestTokenValue)) {
+                throw ValidationException::withMessages([
+                    'guest_token' => ['Token pengisi tidak valid.'],
+                ]);
+            }
+
+            $guestToken = strtolower($guestTokenValue);
+        }
 
         $versionId = $this->toInt($validated['form_version_id'] ?? null);
         $version = $versionId !== null ? FormVersion::query()->find($versionId) : null;
@@ -100,11 +124,11 @@ class FileController extends Controller
             ]);
         }
 
-        $file = $storage->store($uploadedFile, $version, $field, $user, $submission?->id);
+        $file = $storage->store($uploadedFile, $version, $field, $user, $submission?->id, $guestToken);
 
         return response()->json([
             'data' => [
-                'file' => $storage->meta($file),
+                'file' => $storage->meta($file, $isGuest),
             ],
         ], 201);
     }
@@ -119,6 +143,24 @@ class FileController extends Controller
     public function download(Request $request, File $file): Response
     {
         Gate::authorize('download', $file);
+
+        return $this->serve($file, true);
+    }
+
+    public function guestShow(File $file): Response
+    {
+        if ($file->uploaded_by !== null) {
+            abort(404);
+        }
+
+        return $this->serve($file, false);
+    }
+
+    public function guestDownload(File $file): Response
+    {
+        if ($file->uploaded_by !== null) {
+            abort(404);
+        }
 
         return $this->serve($file, true);
     }
@@ -156,17 +198,6 @@ class FileController extends Controller
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);
-    }
-
-    private function actor(Request $request): User
-    {
-        $user = $request->user();
-
-        if (! $user instanceof User) {
-            abort(403);
-        }
-
-        return $user;
     }
 
     private function toInt(mixed $value): ?int

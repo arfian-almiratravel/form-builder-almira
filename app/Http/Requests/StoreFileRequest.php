@@ -9,7 +9,7 @@ class StoreFileRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user() !== null;
+        return true;
     }
 
     /**
@@ -26,6 +26,7 @@ class StoreFileRequest extends FormRequest
             'field_id' => ['required', 'string', 'max:64'],
             'form_version_id' => ['required', 'integer'],
             'submission_id' => ['nullable', 'integer'],
+            'guest_token' => ['nullable', 'uuid'],
         ];
     }
 
@@ -43,6 +44,7 @@ class StoreFileRequest extends FormRequest
             'form_version_id.required' => 'Versi form wajib diisi.',
             'form_version_id.integer' => 'Versi form tidak valid.',
             'submission_id.integer' => 'Submission tidak valid.',
+            'guest_token.uuid' => 'Token pengisi tidak valid.',
         ];
     }
 }

@@ -342,17 +342,18 @@ props = {
 - `submissions.data[].form_version_no` pada daftar submission, detail edit, dan export memakai `revision_no` bisnis; `submissions.form_version_id` internal tetap menunjuk snapshot schema yang dipakai submission tersebut.
 - Nilai tiap baris diformat dari jawaban revisi terbaru memakai schema versi submission: label opsi, nama wilayah, nama file, tanggal ISO, angka, dan format `Rp` untuk currency.
 
-### `GET /forms/{form}/fill` — `forms.fill`
+### `GET /forms/{form}` - `forms.fill`
 
-Halaman: `forms/fill`. Semua user login. Form harus `published`; selain itu 404. Props:
+Halaman: `forms/fill`. **Publik (tanpa login)** — dapat diisi jamaah maupun CS. Form harus `published`; draft/arsip/tidak ada → 404. URL lama `/forms/{form}/fill` diarahkan (redirect) ke `/forms/{form}`. Halaman memakai `noindex, nofollow` dan rate limit per IP. Props:
 
 ```ts
 props = {
   form: { id: number; slug: string; name: string }
   version: { id: number; version_no: number; schema: FormSchema } // published terbaru
   draft: { answers: Record<string, unknown>; updated_at: string } | null
-  files: Record<string, FileMeta>   // hanya file yang direferensikan draft; {} jika tidak ada
+  files: Record<string, FileMeta>   // hanya file draft user login; {} untuk tamu
   upgradeNotice: string | null      // terisi jika draft dimigrasikan ke versi baru
+  submitted: boolean                // true saat ?submitted=1 (halaman sukses)
 }
 ```
 
@@ -361,9 +362,13 @@ props = {
 - Response halaman memakai header `Cache-Control: no-store, no-cache, must-revalidate, max-age=0` dan `Pragma: no-cache` (middleware `NoStoreResponse`) agar reload/back tidak menampilkan form basi.
 - Frontend melakukan autosave draft (debounce ±1,2 detik) + backup `localStorage` per user+form; jawaban yang belum tersimpan dipulihkan saat reload/back. Idempotency key submit disimpan di `sessionStorage` per tab sampai submit sukses.
 
-### `PUT /forms/{form}/draft` — `forms.draft.save`
+- Tamu (tanpa login) tidak memakai draft server: `draft=null`, `files={}`, `upgradeNotice=null`; isian + metadata pengisi disimpan di `localStorage` browser (termasuk `guest_token` acak per form). User login tetap memakai draft server.
+- Halaman publik menampilkan metadata wajib **Nama Pengisi** dan opsional **Kontak / No. WhatsApp**, honeypot anti-bot, serta `noindex, nofollow`.
+- Tamu yang berhasil submit diarahkan ke `/forms/{slug}?submitted=1` (halaman sukses); user login tetap ke `submissions.show`.
 
-Semua user login. Form harus `published`.
+### `PUT /forms/{form}/draft` - `forms.draft.save`
+
+Hanya user login (tamu tidak memanggil endpoint ini). Form harus `published`.
 
 Body: `{ "answers": { "fld_...": "..." } }` — objek jawaban lengkap (replace, bukan patch), mengikuti aturan draft `docs/03-form-schema.md` §6.2.
 
@@ -374,12 +379,19 @@ Body: `{ "answers": { "fld_...": "..." } }` — objek jawaban lengkap (replace, 
 
 ### `POST /forms/{form}/submit` — `forms.submit`
 
-Inertia. Semua user login. Form harus `published`.
+Inertia. **Publik (tanpa login)** untuk jamaah maupun CS; user login juga boleh. Form harus `published`; rate limit per IP.
 
 Body:
 
 ```json
-{ "answers": {}, "idempotency_key": "uuid-v4" }
+{
+    "answers": {},
+    "idempotency_key": "uuid-v4",
+    "respondent_name": "Nama Pengisi",
+    "respondent_contact": "0812xxxx",
+    "guest_token": "uuid-v4",
+    "website": ""
+}
 ```
 
 Aturan:
@@ -393,18 +405,23 @@ Aturan:
 - Sukses: redirect ke `submissions.show` dengan `flash.success = "Form berhasil dikirim."`. Frontend memakai `replace: true` sehingga tombol Back tidak kembali ke form yang sudah dikirim; backup lokal dan idempotency key tab dibersihkan.
 - Error: redirect back dengan `errors.answers.<fieldId>` / `errors.answers` / `errors.idempotency_key`; isian, backup lokal, dan idempotency key tetap dipertahankan untuk retry.
 
-### `POST /files` — `files.store`
+- `respondent_name` wajib untuk tamu (fallback nama user untuk user login); `respondent_contact` opsional; `guest_token` wajib UUID untuk tamu; `website` honeypot harus kosong (diisi -> error validasi `website`).
+- Tamu yang sukses diarahkan ke `/forms/{slug}?submitted=1` dengan `flash.success`; submission tamu memiliki `created_by=null`, `edited_by=null` di revisi 1, dan tidak mengirim email konfirmasi. Key idempotency milik tamu dicek bersama `guest_token`.
+- Transaksi: kunci draft user (jika ada) -> buat `submissions` + `submission_revisions` revisi 1 (`created_by`/`edited_by` = user atau `null`) -> ikat file -> hapus draft -> activity log -> commit -> email hanya untuk user login.
 
-JSON multipart. Semua user login.
+### `POST /files` - `files.store`
 
-| Field             | Aturan                                                                                                                   |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `file`            | Wajib; file; ukuran ≤ 4.194.304 byte; MIME harus termasuk `accept` field                                                 |
-| `field_id`        | Wajib; harus field `file_upload` di `form_version_id`                                                                    |
-| `form_version_id` | Wajib; versi form yang ada (published/archived untuk edit; published untuk draft)                                        |
-| `submission_id`   | Opsional; hanya untuk edit submission aktif; jika ada, `form_version_id` harus sama dengan `submissions.form_version_id` |
+JSON multipart. User login atau tamu (publik).
 
-- Tanpa `submission_id`: file draft (`submission_id=null`), hanya boleh diakses uploader.
+| Field             | Aturan                                                                                            |
+| ----------------- | ------------------------------------------------------------------------------------------------- |
+| `file`            | Wajib; file; ukuran ≤ 4.194.304 byte; MIME harus termasuk `accept` field                          |
+| `field_id`        | Wajib; harus field `file_upload` di `form_version_id`                                             |
+| `form_version_id` | Wajib; versi form yang ada (published/archived untuk edit; published untuk draft)                 |
+| `submission_id`   | Opsional; hanya untuk user login saat edit submission aktif; tamu ditolak jika mengirim field ini |
+| `guest_token`     | Wajib UUID untuk tamu; opsional/diabaikan untuk user login; mengikat file draft ke browser tamu   |
+
+- Tanpa `submission_id`: file draft (`submission_id=null`), hanya boleh diakses uploader (user login via `/files/{id}`, tamu via signed URL `/guest-files/{id}?expires=...&signature=...` yang berlaku 24 jam).
 - Dengan `submission_id`: file langsung terikat submission; semua user login boleh mengakses sesuai aturan submission (submission terhapus → hanya Admin).
 - Sukses 201:
 
@@ -423,9 +440,13 @@ JSON multipart. Semua user login.
 }
 ```
 
-- Error 422: `errors.file`, `errors.field_id`, `errors.form_version_id`, `errors.submission_id`.
+- Error 422: `errors.file`, `errors.field_id`, `errors.form_version_id`, `errors.submission_id`, `errors.guest_token`.
 
-### `GET /files/{file}` — `files.show` dan `GET /files/{file}/download` — `files.download`
+### `GET /guest-files/{file}` - `files.guest.show` dan `GET /guest-files/{file}/download` - `files.guest.download`
+
+Publik dengan middleware `signed` (URL sementara dari respons `POST /files` tamu; berlaku 24 jam). Hanya untuk file tamu (`uploaded_by=null`); file milik user login -> 404. Signature salah/kedaluwarsa -> 403.
+
+### `GET /files/{file}` - `files.show` dan `GET /files/{file}/download` - `files.download`
 
 Auth. Akses:
 
@@ -489,7 +510,7 @@ Semua user login. Query: filter yang sama dengan index (`form_id`, `created_by`,
 - `form_id` **wajib**.
 - `format`: `xlsx` (default) atau `csv`.
 
-Response: unduhan file `submissions-form-{form_id}-{Ymd-His}.{xlsx|csv}`. Export memakai seluruh baris terfilter (bukan hanya halaman aktif), revisi terbaru tiap submission, judul kolom field berupa **label field** (label terbaru untuk key yang sama; label ganda diberi akhiran ` (2)`, dst.; kolom merupakan union semua versi published/archived), metadata kolom: `submission_id`, `form_version_no`, `created_by`, `submitted_at`, `current_revision_no`, `last_edited_by`, `last_edited_at`. Detail kolom dan sanitasi di `docs/03-form-schema.md` §9 dan `docs/06-acceptance.md`. Catat activity log `submission_exported` (jumlah baris, format, form_id, jumlah filter; tanpa jawaban).
+Response: unduhan file `submissions-form-{form_id}-{Ymd-His}.{xlsx|csv}`. Export memakai seluruh baris terfilter (bukan hanya halaman aktif), revisi terbaru tiap submission, judul kolom field berupa **label field** (label terbaru untuk key yang sama; label ganda diberi akhiran ` (2)`, dst.; kolom merupakan union semua versi published/archived), metadata kolom: `submission_id`, `form_version_no`, `pengisi`, `kontak_pengisi`, `submitted_at`, `current_revision_no`, `last_edited_by`, `last_edited_at` (`pengisi` = nama pengisi publik atau fallback nama user pembuat; `kontak_pengisi` = kontak opsional pengisi). Detail kolom dan sanitasi di `docs/03-form-schema.md` §9 dan `docs/06-acceptance.md`. Catat activity log `submission_exported` (jumlah baris, format, form_id, jumlah filter; tanpa jawaban).
 
 Error: jika `Accept: application/json` → 422 JSON; jika request web → redirect back dengan `errors`/`flash.error` (`form_id` wajib, format tidak valid, dsb).
 

@@ -238,7 +238,8 @@ class SubmissionExportTest extends T04TestCase
         $expectedHeaders = [
             'submission_id',
             'form_version_no',
-            'created_by',
+            'pengisi',
+            'kontak_pengisi',
             'submitted_at',
             'current_revision_no',
             'last_edited_by',
@@ -263,7 +264,8 @@ class SubmissionExportTest extends T04TestCase
 
         $row = $bySubmissionId[$detailed->id];
         $this->assertSame(1, $row['form_version_no']);
-        $this->assertSame('CS Export', $row['created_by']);
+        $this->assertSame('CS Export', $row['pengisi']);
+        $this->assertSame('', $row['kontak_pengisi'] ?? '');
         $this->assertSame('2026-12-18 08:02:03', $row['submitted_at']);
         $this->assertSame(1, $row['current_revision_no']);
         $this->assertSame('', $row['last_edited_by'] ?? '');
@@ -333,9 +335,9 @@ class SubmissionExportTest extends T04TestCase
 
         $csvDetailed = $csvById[$detailed->id];
         $this->assertSame('1250000', $csvDetailed[$biayaColumn]);
-        $this->assertSame('Premium', $csvDetailed[8]);
-        $this->assertSame('Daerah Khusus Ibukota Jakarta', $csvDetailed[9]);
-        $this->assertSame('ktp.pdf; foto.png', $csvDetailed[10]);
+        $this->assertSame('Premium', $csvDetailed[9]);
+        $this->assertSame('Daerah Khusus Ibukota Jakarta', $csvDetailed[10]);
+        $this->assertSame('ktp.pdf; foto.png', $csvDetailed[11]);
 
         Mail::assertNothingQueued();
     }
@@ -377,12 +379,12 @@ class SubmissionExportTest extends T04TestCase
 
         $parsed = $this->parseCsv($content);
         $this->assertSame([
-            'submission_id', 'form_version_no', 'created_by', 'submitted_at', 'current_revision_no',
+            'submission_id', 'form_version_no', 'pengisi', 'kontak_pengisi', 'submitted_at', 'current_revision_no',
             'last_edited_by', 'last_edited_at', 'Nama',
         ], $parsed['headers']);
         // Only csA, Jakarta date 2026-12-18, not deleted.
         $this->assertCount(1, $parsed['rows']);
-        $this->assertSame("Baris\nBaru", $parsed['rows'][0][7]);
+        $this->assertSame("Baris\nBaru", $parsed['rows'][0][8]);
 
         // Without filters (other than form_id), active csA + csB rows are exported.
         $allResponse = $this->actingAs($csA)->get(route('submissions.export', [
@@ -394,7 +396,7 @@ class SubmissionExportTest extends T04TestCase
         $allParsed = $this->parseCsv($allContent);
         $this->assertCount(4, $allParsed['rows']);
 
-        $names = array_map(static fn (array $row): string => (string) $row[7], $allParsed['rows']);
+        $names = array_map(static fn (array $row): string => (string) $row[8], $allParsed['rows']);
         $this->assertContains('José, "Spesial"', $names);
 
         // Admin can export trashed rows with trashed=only.
@@ -407,7 +409,7 @@ class SubmissionExportTest extends T04TestCase
         $this->assertIsString($trashContent);
         $trashParsed = $this->parseCsv($trashContent);
         $this->assertCount(1, $trashParsed['rows']);
-        $this->assertSame('Terhapus', $trashParsed['rows'][0][7]);
+        $this->assertSame('Terhapus', $trashParsed['rows'][0][8]);
 
         $log = ActivityLog::query()->where('action', 'submission_exported')->orderBy('id')->firstOrFail();
         $this->assertAnswerMapSame([
@@ -487,7 +489,7 @@ class SubmissionExportTest extends T04TestCase
 
         foreach ($submissionByValue as $raw => $submission) {
             $expected = in_array($raw, ['=1+1', '+SUM(A1:A2)', '-2+3', '@cmd'], true) ? "'".$raw : $raw;
-            $this->assertSame($expected, $csvById[$submission->id][7]);
+            $this->assertSame($expected, $csvById[$submission->id][8]);
         }
     }
 
@@ -551,7 +553,7 @@ class SubmissionExportTest extends T04TestCase
         $parsed = $this->sheetRows($spreadsheet);
 
         $this->assertSame([
-            'submission_id', 'form_version_no', 'created_by', 'submitted_at', 'current_revision_no',
+            'submission_id', 'form_version_no', 'pengisi', 'kontak_pengisi', 'submitted_at', 'current_revision_no',
             'last_edited_by', 'last_edited_at',
             'Nama Baru Label',
             'Paket Baru',
@@ -606,15 +608,15 @@ class SubmissionExportTest extends T04TestCase
         $parsed = $this->parseCsv($csvResponse->streamedContent());
 
         $expectedHeaders = [
-            'submission_id', 'form_version_no', 'created_by', 'submitted_at', 'current_revision_no',
+            'submission_id', 'form_version_no', 'pengisi', 'kontak_pengisi', 'submitted_at', 'current_revision_no',
             'last_edited_by', 'last_edited_at',
             'Nama Lengkap', 'Nama Lengkap (2)', 'Alamat',
         ];
 
         $this->assertSame($expectedHeaders, $parsed['headers']);
-        $this->assertSame('Satu', $parsed['rows'][0][7]);
-        $this->assertSame('Dua', $parsed['rows'][0][8]);
-        $this->assertSame('Jl. Contoh', $parsed['rows'][0][9]);
+        $this->assertSame('Satu', $parsed['rows'][0][8]);
+        $this->assertSame('Dua', $parsed['rows'][0][9]);
+        $this->assertSame('Jl. Contoh', $parsed['rows'][0][10]);
 
         $xlsxResponse = $this->actingAs($cs)->get(route('submissions.export', [
             'form_id' => $form->id,

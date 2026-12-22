@@ -29,7 +29,8 @@ final class SubmissionExporter
     public const META_HEADERS = [
         'submission_id',
         'form_version_no',
-        'created_by',
+        'pengisi',
+        'kontak_pengisi',
         'submitted_at',
         'current_revision_no',
         'last_edited_by',
@@ -225,7 +226,8 @@ final class SubmissionExporter
             $row = [
                 $submission->id,
                 $submission->formVersion->revision_no ?? $submission->formVersion->version_no,
-                $submission->creator->name,
+                $submission->respondentDisplayName(),
+                $submission->respondent_contact ?? '',
                 $this->formatDateTime($submission->submitted_at),
                 $submission->current_revision_no,
                 $submission->lastEditor->name ?? '',

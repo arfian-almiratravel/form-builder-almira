@@ -22,12 +22,14 @@ const UPLOAD_ERROR_KEYS = [
     'field_id',
     'form_version_id',
     'submission_id',
+    'guest_token',
 ] as const;
 
 type FileUploadFieldProps = {
     fieldId: string;
     formVersionId?: number | null;
     submissionId?: number | null;
+    guestToken?: string | null;
     field: FormField;
     value: string[];
     files: Record<string, FileMeta>;
@@ -56,6 +58,7 @@ export function FileUploadField({
     fieldId,
     formVersionId,
     submissionId,
+    guestToken = null,
     field,
     value,
     files,
@@ -185,6 +188,10 @@ export function FileUploadField({
 
                 if (submissionId !== undefined && submissionId !== null) {
                     formData.append('submission_id', String(submissionId));
+                }
+
+                if (guestToken !== null && guestToken !== '') {
+                    formData.append('guest_token', guestToken);
                 }
 
                 const response = await apiUpload<UploadFileResponse>(

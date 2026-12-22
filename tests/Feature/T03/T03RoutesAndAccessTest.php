@@ -14,7 +14,7 @@ class T03RoutesAndAccessTest extends T03TestCase
         $expected = [
             'regions.index' => 'regions/{level}',
             'forms.index' => 'forms',
-            'forms.fill' => 'forms/{form}/fill',
+            'forms.fill' => 'forms/{form}',
             'forms.draft.save' => 'forms/{form}/draft',
             'forms.submit' => 'forms/{form}/submit',
             'files.store' => 'files',
@@ -49,10 +49,20 @@ class T03RoutesAndAccessTest extends T03TestCase
         $this->get('/regions/province')->assertRedirect(route('login'));
         $this->getJson('/regions/province')->assertUnauthorized();
         $this->get('/forms')->assertRedirect(route('login'));
-        $this->get(route('forms.fill', $form))->assertRedirect(route('login'));
+        $this->get(route('forms.fill', $form))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('forms/fill')
+                ->where('draft', null)
+                ->where('files', [])
+                ->where('submitted', false)
+            );
         $this->put(route('forms.draft.save', $form), ['answers' => []])->assertRedirect(route('login'));
-        $this->post(route('forms.submit', $form), ['answers' => [], 'idempotency_key' => 'x'])->assertRedirect(route('login'));
-        $this->post('/files', [], ['Accept' => 'application/json'])->assertUnauthorized();
+        $this->post(route('forms.submit', $form), ['answers' => [], 'idempotency_key' => 'x'])
+            ->assertSessionHasErrors('idempotency_key');
+        $this->post('/files', [], ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['file', 'field_id', 'form_version_id']);
         $this->get('/files/1')->assertRedirect(route('login'));
         $this->get('/files/1/download')->assertRedirect(route('login'));
         $this->get(route('submissions.show', $submission))->assertRedirect(route('login'));

@@ -69,8 +69,8 @@ class SubmissionController extends Controller
                 'form_name' => $submission->form->name,
                 'form_version_no' => $submission->formVersion->revision_no ?? $submission->formVersion->version_no,
                 'created_by' => [
-                    'id' => $submission->creator->id,
-                    'name' => $submission->creator->name,
+                    'id' => $submission->creator?->id,
+                    'name' => $submission->respondentDisplayName(),
                 ],
                 'submitted_at' => Iso8601::utcRequired($submission->submitted_at),
                 'current_revision_no' => $submission->current_revision_no,
@@ -141,8 +141,8 @@ class SubmissionController extends Controller
             $rows[] = [
                 'id' => $submission->id,
                 'created_by' => [
-                    'id' => $submission->creator->id,
-                    'name' => $submission->creator->name,
+                    'id' => $submission->creator?->id,
+                    'name' => $submission->respondentDisplayName(),
                 ],
                 'submitted_at' => Iso8601::utcRequired($submission->submitted_at),
                 'current_revision_no' => $submission->current_revision_no,
@@ -292,10 +292,10 @@ class SubmissionController extends Controller
 
             $revisionsPayload[] = [
                 'revision_no' => $revision->revision_no,
-                'edited_by' => [
+                'edited_by' => $editor !== null ? [
                     'id' => $editor->id,
                     'name' => $editor->name,
-                ],
+                ] : null,
                 'created_at' => Iso8601::utcRequired($revision->created_at ?? $submission->submitted_at),
                 'change_reason' => $revision->change_reason,
                 'changes' => $changes,
@@ -310,9 +310,10 @@ class SubmissionController extends Controller
                 'form_id' => $submission->form_id,
                 'form_name' => $submission->form->name,
                 'created_by' => [
-                    'id' => $submission->creator->id,
-                    'name' => $submission->creator->name,
+                    'id' => $submission->creator?->id,
+                    'name' => $submission->respondentDisplayName(),
                 ],
+                'respondent_contact' => $submission->respondent_contact,
                 'submitted_at' => Iso8601::utcRequired($submission->submitted_at),
                 'current_revision_no' => $submission->current_revision_no,
                 'last_edited_by' => $submission->lastEditor !== null ? [
@@ -363,8 +364,8 @@ class SubmissionController extends Controller
                 'form_version_no' => $version->revision_no ?? $version->version_no,
                 'current_revision_no' => $submission->current_revision_no,
                 'created_by' => [
-                    'id' => $submission->creator->id,
-                    'name' => $submission->creator->name,
+                    'id' => $submission->creator?->id,
+                    'name' => $submission->respondentDisplayName(),
                 ],
                 'submitted_at' => Iso8601::utcRequired($submission->submitted_at),
             ],
