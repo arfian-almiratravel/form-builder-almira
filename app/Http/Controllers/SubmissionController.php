@@ -88,6 +88,7 @@ class SubmissionController extends Controller
             'filters' => $filters->toArray(),
             'formOptions' => $this->formOptions(),
             'userOptions' => $this->userOptions(),
+            'chart' => $this->formChartPayload($filters),
             'submissions' => [
                 'data' => $rows,
                 'meta' => [
@@ -102,6 +103,71 @@ class SubmissionController extends Controller
                 ],
             ],
         ]);
+    }
+
+    /**
+     * Aggregate filtered submissions per form for the bar chart. Uses the same
+     * filters as the table, but when both date filters are empty defaults to
+     * the last 30 days (Asia/Jakarta). Includes all filtered rows, not just the
+     * current table page.
+     *
+     * @return array{
+     *     period: array{date_from: string|null, date_to: string|null, is_default: bool},
+     *     data: list<array{form_id: int, form_name: string, total: int}>,
+     *     total: int
+     * }
+     */
+    private function formChartPayload(SubmissionFilters $filters): array
+    {
+        $chartFilters = $filters->withDefaultPeriodIfEmpty();
+
+        /** @var Builder<Submission> $chartQuery */
+        $chartQuery = Submission::query();
+        $chartFilters->apply($chartQuery);
+
+        $rows = $chartQuery
+            ->selectRaw('submissions.form_id as form_id, COUNT(*) as total')
+            ->groupBy('submissions.form_id')
+            ->orderByDesc('total')
+            ->get();
+
+        $formIds = [];
+        $countsByForm = [];
+
+        foreach ($rows as $row) {
+            $formId = (int) $row->getAttribute('form_id');
+            $formIds[] = $formId;
+            $countsByForm[$formId] = (int) $row->getAttribute('total');
+        }
+
+        $formNames = $formIds === []
+            ? collect()
+            : Form::query()->whereIn('id', $formIds)->pluck('name', 'id');
+
+        $data = [];
+
+        foreach ($countsByForm as $formId => $count) {
+            $data[] = [
+                'form_id' => $formId,
+                'form_name' => (string) ($formNames->get($formId) ?? 'Form #'.$formId),
+                'total' => $count,
+            ];
+        }
+
+        usort($data, static function (array $a, array $b): int {
+            return $b['total'] <=> $a['total']
+                ?: strcmp($a['form_name'], $b['form_name']);
+        });
+
+        return [
+            'period' => [
+                'date_from' => $chartFilters->dateFrom,
+                'date_to' => $chartFilters->dateTo,
+                'is_default' => $filters->dateFrom === null && $filters->dateTo === null,
+            ],
+            'data' => $data,
+            'total' => array_sum(array_column($data, 'total')),
+        ];
     }
 
     /**

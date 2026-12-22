@@ -483,6 +483,11 @@ props = {
   }
   formOptions: Array<{ id: number; name: string }>      // semua form yang punya submission + form published
   userOptions: Array<{ id: number; name: string }>
+  chart: {
+    period: { date_from: string | null; date_to: string | null; is_default: boolean }
+    data: Array<{ form_id: number; form_name: string; total: number }>
+    total: number
+  }
   submissions: {
     data: Array<{
       id: number
@@ -503,6 +508,8 @@ props = {
   }
 }
 ```
+
+Chart: agregasi jumlah submission **per form** dari seluruh baris yang cocok dengan filter aktif (bukan hanya halaman tabel), urut `total` desc lalu `form_name` asc; hanya form dengan total > 0 yang muncul. Jika `date_from` dan `date_to` keduanya kosong, `chart.period` memakai default 30 hari terakhir (Asia/Jakarta, inklusif; `is_default=true`); jika salah satu/keduanya diisi, dipakai apa adanya (`is_default=false`). Filter `form_id`, `created_by`, dan `trashed` (Admin) tetap diikuti.
 
 ### `GET /submissions/export` — `submissions.export`
 

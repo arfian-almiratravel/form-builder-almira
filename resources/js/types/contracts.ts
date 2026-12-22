@@ -187,10 +187,29 @@ export type SelectOption = {
     name: string;
 };
 
+export type SubmissionFormChartPoint = {
+    form_id: number;
+    form_name: string;
+    total: number;
+};
+
+export type SubmissionFormChartPeriod = {
+    date_from: string | null;
+    date_to: string | null;
+    is_default: boolean;
+};
+
+export type SubmissionFormChartData = {
+    period: SubmissionFormChartPeriod;
+    data: SubmissionFormChartPoint[];
+    total: number;
+};
+
 export type SubmissionsIndexProps = {
     filters: SubmissionFilters;
     formOptions: SelectOption[];
     userOptions: SelectOption[];
+    chart?: SubmissionFormChartData;
     submissions: SubmissionListPayload;
 };
 

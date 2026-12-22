@@ -75,6 +75,30 @@ final class SubmissionFilters
     }
 
     /**
+     * Effective filters for summary/chart queries: when both date filters are
+     * empty, default to the last N calendar days in Asia/Jakarta (inclusive).
+     */
+    public function withDefaultPeriodIfEmpty(int $days = 30, ?Carbon $now = null): self
+    {
+        if ($this->dateFrom !== null || $this->dateTo !== null) {
+            return $this;
+        }
+
+        $today = ($now ?? Carbon::now('Asia/Jakarta'))
+            ->copy()
+            ->timezone('Asia/Jakarta')
+            ->startOfDay();
+
+        return new self(
+            $this->formId,
+            $this->createdBy,
+            $today->copy()->subDays(max(1, $days) - 1)->toDateString(),
+            $today->toDateString(),
+            $this->trashed,
+        );
+    }
+
+    /**
      * @return array{form_id: int|null, created_by: int|null, date_from: string|null, date_to: string|null, trashed: string|null}
      */
     public function toArray(): array

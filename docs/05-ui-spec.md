@@ -94,6 +94,7 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
 ### 3.4 `/submissions` — Daftar submission
 
 - Filter bar: Form (Select, wajib untuk export), CS (Select), Dari/Tanggal (date input), Sampai (date input), Status (khusus Admin: Aktif / Terhapus / Semua), tombol Terapkan/Reset. Filter disimpan di query string.
+- **Bar chart "Submission per Form"** (single series/bar chart biasa): batang vertikal jumlah submission per form, mengikuti filter aktif dan dihitung dari seluruh data terfilter (bukan hanya halaman tabel). Jika filter tanggal kosong, periode default 30 hari terakhir (Asia/Jakarta) dengan badge "Default 30 hari"; jika filter tanggal diisi, periode mengikuti filter. Menampilkan total submission pada periode dan empty state "Belum ada submission pada periode ini."
 - Tombol **Export Excel** dan **Export CSV** (semua user). Keduanya disabled dengan tooltip "Pilih form terlebih dahulu" sampai filter Form dipilih. Klik membuka `GET /submissions/export` dengan query filter aktif + format di tab/jendela baru (`window.location`).
 - Tabel: ID, Form (nama + versi), Pengisi, Waktu Submit, Revisi (mis. `Rev 2`), Terakhir Diedit (nama + waktu atau "—"), Aksi:
     - "Lihat" → detail.

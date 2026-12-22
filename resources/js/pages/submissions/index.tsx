@@ -6,6 +6,7 @@ import { FilterBar } from '@/components/app/filter-bar';
 import { PageHeader } from '@/components/app/page-header';
 import { ExportButtons } from '@/components/submissions/export-buttons';
 import type { ExportFilterValues } from '@/components/submissions/export-buttons';
+import { SubmissionFormChart } from '@/components/submissions/submission-form-chart';
 import { SubmissionTable } from '@/components/submissions/submission-table';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,7 @@ import {
 } from '@/lib/inertia-errors';
 import type {
     SubmissionFilters,
+    SubmissionFormChartData,
     SubmissionListPayload,
     SubmissionsIndexProps,
 } from '@/types';
@@ -33,6 +35,12 @@ const DEFAULT_SUBMISSIONS: SubmissionListPayload = {
     data: [],
     meta: { current_page: 1, last_page: 1, per_page: 20, total: 0 },
     links: { prev: null, next: null },
+};
+
+const DEFAULT_CHART: SubmissionFormChartData = {
+    period: { date_from: null, date_to: null, is_default: true },
+    data: [],
+    total: 0,
 };
 
 const KNOWN_FILTER_ERROR_KEYS = new Set([
@@ -84,12 +92,14 @@ export default function SubmissionsIndex({
     filters: filtersProp,
     formOptions: formOptionsProp,
     userOptions: userOptionsProp,
+    chart: chartProp,
     submissions: submissionsProp,
 }: SubmissionsIndexProps) {
     // Fallback defensif bila props belum lengkap (mis. backend lama saat paralel).
     const filters = filtersProp ?? DEFAULT_FILTERS;
     const formOptions = formOptionsProp ?? [];
     const userOptions = userOptionsProp ?? [];
+    const chart = chartProp ?? DEFAULT_CHART;
     const submissions = submissionsProp ?? DEFAULT_SUBMISSIONS;
 
     const page = usePage();
@@ -253,7 +263,13 @@ export default function SubmissionsIndex({
         setLoadError(null);
         setLoading(true);
         router.reload({
-            only: ['filters', 'formOptions', 'userOptions', 'submissions'],
+            only: [
+                'filters',
+                'formOptions',
+                'userOptions',
+                'chart',
+                'submissions',
+            ],
             onFinish: () => {
                 setLoading(false);
             },
@@ -536,6 +552,8 @@ export default function SubmissionsIndex({
                         </AlertDescription>
                     </Alert>
                 )}
+
+                <SubmissionFormChart chart={chart} loading={loading} />
 
                 <SubmissionTable
                     rows={rows}
