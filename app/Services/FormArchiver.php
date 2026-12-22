@@ -9,11 +9,14 @@ use Illuminate\Support\Facades\DB;
 
 final class FormArchiver
 {
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly GoogleSheetSyncDispatcher $sheetSyncDispatcher,
+    ) {}
 
     public function archive(Form $form, User $actor, ?string $ipAddress = null): Form
     {
-        return DB::transaction(function () use ($form, $actor, $ipAddress): Form {
+        $archived = DB::transaction(function () use ($form, $actor, $ipAddress): Form {
             /** @var Form $lockedForm */
             $lockedForm = Form::query()->whereKey($form->id)->lockForUpdate()->firstOrFail();
 
@@ -34,5 +37,9 @@ final class FormArchiver
 
             return $lockedForm;
         });
+
+        $this->sheetSyncDispatcher->dispatchHeader($archived->id);
+
+        return $archived;
     }
 }

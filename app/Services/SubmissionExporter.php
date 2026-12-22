@@ -44,6 +44,76 @@ final class SubmissionExporter
     ) {}
 
     /**
+     * Field columns (key + final unique label) for a form, union of all
+     * published/archived versions, newest version first. Labels are sanitized
+     * like export headings.
+     *
+     * @return array{headings: list<string>, fields: list<array{key: string, label: string}>}
+     */
+    public function columnsForForm(int $formId): array
+    {
+        $versions = FormVersion::query()
+            ->where('form_id', $formId)
+            ->whereIn('status', [
+                FormVersionStatus::Published->value,
+                FormVersionStatus::Archived->value,
+            ])
+            ->orderByDesc('version_no')
+            ->orderByDesc('id')
+            ->get();
+
+        /** @var array<string, array{key: string, label: string}> $columns */
+        $columns = [];
+
+        foreach ($versions as $version) {
+            foreach ($this->reader->answerableFields($version->schema) as $fieldId => $field) {
+                $keyValue = $field['key'] ?? null;
+                $key = is_string($keyValue) && $keyValue !== '' ? $keyValue : $fieldId;
+
+                if (isset($columns[$key])) {
+                    continue;
+                }
+
+                $labelValue = $field['label'] ?? null;
+                $label = is_string($labelValue) && $labelValue !== '' ? $labelValue : $key;
+
+                $columns[$key] = ['key' => $key, 'label' => $label];
+            }
+        }
+
+        $headings = self::META_HEADERS;
+        /** @var array<string, true> $usedHeadings */
+        $usedHeadings = array_fill_keys(self::META_HEADERS, true);
+        /** @var list<array{key: string, label: string}> $fields */
+        $fields = [];
+
+        foreach ($columns as $column) {
+            $label = trim($column['label']);
+            $base = $label !== '' ? $label : $column['key'];
+            $heading = $base;
+            $counter = 2;
+
+            while (isset($usedHeadings[$heading])) {
+                $heading = $base.' ('.$counter.')';
+                $counter++;
+            }
+
+            $usedHeadings[$heading] = true;
+            $heading = $this->sanitizeString($heading);
+            $fields[] = ['key' => $column['key'], 'label' => $heading];
+            $headings[] = $heading;
+        }
+
+        return ['headings' => $headings, 'fields' => $fields];
+    }
+
+    /**
+     * Build headings/rows for specific submissions (used by export and Google
+     * Sheets sync). If $fieldColumns is given, its order/labels are used;
+     * otherwise the default export column model is used.
+     *
+     * @param  iterable<Submission>  $submissions
+     * @param  list<array{key: string, label: string}>|null  $fieldColumns
      * @return array{
      *     headings: list<string>,
      *     rows: list<list<int|string>>,
@@ -51,24 +121,21 @@ final class SubmissionExporter
      *     rows_count: int
      * }
      */
-    public function build(SubmissionFilters $filters): array
+    public function buildForSubmissions(int $formId, iterable $submissions, ?array $fieldColumns = null): array
     {
-        if ($filters->formId === null) {
-            return [
-                'headings' => self::META_HEADERS,
-                'rows' => [],
-                'currency_cells' => [],
-                'rows_count' => 0,
-            ];
+        $columns = $fieldColumns ?? $this->columnsForForm($formId)['fields'];
+        $headings = self::META_HEADERS;
+
+        foreach ($columns as $column) {
+            $headings[] = $column['label'];
         }
 
-        $formId = $filters->formId;
+        $submissionList = [];
 
-        /** @var Builder<Submission> $query */
-        $query = Submission::query()->with(['formVersion', 'creator', 'lastEditor']);
-        $filters->apply($query);
-
-        $submissions = $query->orderByDesc('submitted_at')->orderByDesc('id')->get();
+        foreach ($submissions as $submission) {
+            $submission->loadMissing(['formVersion', 'creator', 'lastEditor']);
+            $submissionList[] = $submission;
+        }
 
         $versions = FormVersion::query()
             ->where('form_id', $formId)
@@ -80,11 +147,6 @@ final class SubmissionExporter
             ->orderByDesc('id')
             ->get();
 
-        // Union of answerable field columns keyed by `key`. Newest published
-        // version fields first, appended with keys only present in older
-        // versions; the header label comes from the newest version with key.
-        /** @var array<string, array{key: string, label: string}> $columns */
-        $columns = [];
         /** @var array<int, array<string, array{field: array<string, mixed>, field_id: string}>> $fieldsByVersion */
         $fieldsByVersion = [];
 
@@ -94,15 +156,7 @@ final class SubmissionExporter
             foreach ($this->reader->answerableFields($version->schema) as $fieldId => $field) {
                 $keyValue = $field['key'] ?? null;
                 $key = is_string($keyValue) && $keyValue !== '' ? $keyValue : $fieldId;
-
                 $keyMap[$key] = ['field' => $field, 'field_id' => $fieldId];
-
-                if (! isset($columns[$key])) {
-                    $labelValue = $field['label'] ?? null;
-                    $label = is_string($labelValue) && $labelValue !== '' ? $labelValue : $key;
-
-                    $columns[$key] = ['key' => $key, 'label' => $label];
-                }
             }
 
             $fieldsByVersion[$version->id] = $keyMap;
@@ -110,7 +164,7 @@ final class SubmissionExporter
 
         $submissionIds = [];
 
-        foreach ($submissions as $submission) {
+        foreach ($submissionList as $submission) {
             $submissionIds[] = $submission->id;
         }
 
@@ -134,7 +188,7 @@ final class SubmissionExporter
         /** @var array<string, list<string>> $regionCodesByLevel */
         $regionCodesByLevel = [];
 
-        foreach ($submissions as $submission) {
+        foreach ($submissionList as $submission) {
             $revision = $revisionsBySubmission[$submission->id][$submission->current_revision_no] ?? null;
             /** @var array<string, mixed> $answers */
             $answers = $revision !== null ? $revision->answers : [];
@@ -191,25 +245,6 @@ final class SubmissionExporter
             }
         }
 
-        $headings = self::META_HEADERS;
-        /** @var array<string, true> $usedHeadings */
-        $usedHeadings = array_fill_keys(self::META_HEADERS, true);
-
-        foreach ($columns as $column) {
-            $label = trim($column['label']);
-            $base = $label !== '' ? $label : $column['key'];
-            $heading = $base;
-            $counter = 2;
-
-            while (isset($usedHeadings[$heading])) {
-                $heading = $base.' ('.$counter.')';
-                $counter++;
-            }
-
-            $usedHeadings[$heading] = true;
-            $headings[] = $heading;
-        }
-
         /** @var list<list<int|string>> $rows */
         $rows = [];
         /** @var array<int, list<int>> $currencyCells */
@@ -217,7 +252,7 @@ final class SubmissionExporter
         $dataRowNumber = 2;
         $metaColumnCount = count(self::META_HEADERS);
 
-        foreach ($submissions as $submission) {
+        foreach ($submissionList as $submission) {
             $answers = $currentAnswersBySubmission[$submission->id] ?? [];
             $keyMap = $fieldsByVersion[$submission->form_version_id] ?? [];
 
@@ -277,18 +312,42 @@ final class SubmissionExporter
             $dataRowNumber++;
         }
 
-        $sanitizedHeadings = [];
-
-        foreach ($headings as $heading) {
-            $sanitizedHeadings[] = $this->sanitizeString($heading);
-        }
-
         return [
-            'headings' => $sanitizedHeadings,
+            'headings' => $headings,
             'rows' => $rows,
             'currency_cells' => $currencyCells,
             'rows_count' => count($rows),
         ];
+    }
+
+    /**
+     * @return array{
+     *     headings: list<string>,
+     *     rows: list<list<int|string>>,
+     *     currency_cells: array<int, list<int>>,
+     *     rows_count: int
+     * }
+     */
+    public function build(SubmissionFilters $filters): array
+    {
+        if ($filters->formId === null) {
+            return [
+                'headings' => self::META_HEADERS,
+                'rows' => [],
+                'currency_cells' => [],
+                'rows_count' => 0,
+            ];
+        }
+
+        $formId = $filters->formId;
+
+        /** @var Builder<Submission> $query */
+        $query = Submission::query()->with(['formVersion', 'creator', 'lastEditor']);
+        $filters->apply($query);
+
+        $submissions = $query->orderByDesc('submitted_at')->orderByDesc('id')->get();
+
+        return $this->buildForSubmissions($formId, $submissions);
     }
 
     /**

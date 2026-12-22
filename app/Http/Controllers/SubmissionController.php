@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\FileStorageService;
 use App\Services\FormSchemaReader;
+use App\Services\GoogleSheetSyncDispatcher;
 use App\Services\SubmissionDiffService;
 use App\Services\SubmissionExporter;
 use App\Services\SubmissionResponseTable;
@@ -43,6 +44,7 @@ class SubmissionController extends Controller
         private readonly SubmissionExporter $exporter,
         private readonly SubmissionResponseTable $responseTable,
         private readonly ActivityLogger $activityLogger,
+        private readonly GoogleSheetSyncDispatcher $sheetSyncDispatcher,
     ) {}
 
     public function index(SubmissionIndexRequest $request): Response
@@ -505,6 +507,8 @@ class SubmissionController extends Controller
             return redirect()->back()->with('info', 'Submission sudah berada di sampah.');
         }
 
+        $this->sheetSyncDispatcher->dispatchSubmission($submission->form_id, $submission->id);
+
         return redirect()
             ->route('submissions.index')
             ->with('success', 'Submission dipindahkan ke sampah.');
@@ -550,6 +554,8 @@ class SubmissionController extends Controller
         if (! $restored) {
             return redirect()->back()->with('info', 'Submission tidak berada di sampah.');
         }
+
+        $this->sheetSyncDispatcher->dispatchSubmission($submission->form_id, $submission->id);
 
         return redirect()->back()->with('success', 'Submission dipulihkan.');
     }

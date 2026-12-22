@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    'google_sheets' => [
+        // Path absolut ke file JSON Service Account, disimpan di luar webroot.
+        'service_account_path' => env('GOOGLE_SHEETS_SERVICE_ACCOUNT_PATH'),
+    ],
+
 ];

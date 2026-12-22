@@ -20,6 +20,7 @@ final class FormPublisher
         private readonly FormSchemaValidator $schemaValidator,
         private readonly FormVersionService $versionService,
         private readonly ActivityLogger $activityLogger,
+        private readonly GoogleSheetSyncDispatcher $sheetSyncDispatcher,
     ) {}
 
     /**
@@ -31,7 +32,7 @@ final class FormPublisher
      */
     public function publish(Form $form, int $versionId, User $actor, ?string $ipAddress = null): array
     {
-        return DB::transaction(function () use ($form, $versionId, $actor, $ipAddress): array {
+        $result = DB::transaction(function () use ($form, $versionId, $actor, $ipAddress): array {
             /** @var Form $lockedForm */
             $lockedForm = Form::query()->whereKey($form->id)->lockForUpdate()->firstOrFail();
 
@@ -127,6 +128,10 @@ final class FormPublisher
                 ],
             ];
         });
+
+        $this->sheetSyncDispatcher->dispatchHeader((int) $result['form']['id']);
+
+        return $result;
     }
 
     /**

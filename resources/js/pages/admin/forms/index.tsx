@@ -2,6 +2,7 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     BookOpen,
     FilePlus2,
+    FileSpreadsheet,
     FileText,
     Loader2,
     Settings2,
@@ -263,6 +264,14 @@ export default function AdminFormsIndex({
                     >
                         <BookOpen aria-hidden="true" />
                         Jadikan Template
+                    </Button>
+                    <Button asChild variant="outline" size="sm">
+                        <Link
+                            href={`/admin/forms/${row.slug}/integrations/google-sheets`}
+                        >
+                            <FileSpreadsheet aria-hidden="true" />
+                            Spreadsheet
+                        </Link>
                     </Button>
                     {row.status !== 'archived' && (
                         <Button

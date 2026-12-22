@@ -628,6 +628,24 @@ Template menyimpan salinan **draft kerja terbaru** sebuah form (sections, fields
 
 Catatan: template tidak terikat ke form asal; mengubah form sumber atau menghapus template tidak mengubah schema form lain. `POST /admin/forms` dengan `template_id` memakai logika pembuatan form dari template yang sama.
 
+## 6C. Admin — integrasi Google Sheets
+
+Sinkronisasi satu arah (Almira → Google Sheets) per form, hanya Admin. Spreadsheet milik Admin dan dibagikan ke email Google Service Account sebagai Editor. Kredensial disimpan di file JSON privat di luar webroot; path diatur lewat env `GOOGLE_SHEETS_SERVICE_ACCOUNT_PATH` (`config/services.php` → `google_sheets.service_account_path`), tidak di database/repo/log. Scope minimal Google Sheets API; dependency resmi `google/apiclient`. CS/guest ditolak dari route admin.
+
+| Method | Path                                                  | Name                              | Body / Props                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------ | ----------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/admin/forms/{form}/integrations/google-sheets`      | `admin.forms.google-sheet.edit`   | Halaman `admin/forms/google-sheet`; props `form: {id, slug, name, status}`, `integration: {id, spreadsheet_id, spreadsheet_url, sheet_name, is_active, app_columns_count, last_synced_at, sync_status, sync_total, sync_processed, sync_started_at, sync_finished_at, last_error, last_error_at, updated_at} \| null`, `credentialsConfigured: boolean`                                                                                                          |
+| PUT    | `/admin/forms/{form}/integrations/google-sheets`      | `admin.forms.google-sheet.update` | Inertia `{spreadsheet_id (link/ID, dinormalisasi), sheet_name (wajib, maks 100, tanpa [ ] : * ? / \\), is_active (bool)}`. Jika `is_active=true`, server menguji koneksi/tab/header dan izin tulis terlebih dahulu; gagal → error `spreadsheet_id`, integrasi tidak diaktifkan. Jika link/tab berubah, state sync direset dan spreadsheet lama tidak dihapus. Sukses redirect back `flash.success = "Pengaturan integrasi Google Sheets disimpan."`              |
+| POST   | `/admin/forms/{form}/integrations/google-sheets/test` | `admin.forms.google-sheet.test`   | JSON `{spreadsheet_id, sheet_name}`. Memastikan spreadsheet/tab dapat diakses (membuat tab jika belum ada), menulis header kolom aplikasi jika kosong atau menguji izin tulis header metadata jika sudah ada. Sukses 200 `{data: {ok: true, spreadsheet_id, sheet_name, sheet_id, message}}`; gagal 422 `errors.spreadsheet_id` dengan pesan aman.                                                                                                               |
+| POST   | `/admin/forms/{form}/integrations/google-sheets/sync` | `admin.forms.google-sheet.sync`   | Inertia, tanpa body. Hanya untuk integrasi aktif; menolak jika sync sedang berjalan. Mengatur `sync_status=queued`, `sync_total`, `sync_processed=0`, lalu mengirim `SyncFormSheetChunkJob` pertama. Job memproses per-chunk 50 submission, memperbarui progres, merekonsiliasi baris stale (submission_id tidak aktif dihapus), dan selesai dengan `sync_status=completed`. Sukses redirect back `flash.success = "Sinkronisasi semua submission dijadwalkan."` |
+
+Perilaku sinkronisasi:
+
+- Event yang dikirim lewat queue: submit final baru, edit revisi, soft delete, restore (`SyncFormSheetSubmissionJob`), serta publish/archive untuk sinkronisasi header (`SyncFormSheetHeaderJob`). Draft/email/tidak membuat baris. Kegagalan Google tidak pernah menggagalkan submit/edit/hapus/restore; error dicatat di `last_error`/`last_error_at` dan activity log aman (tanpa jawaban/PII). Form archived tetap disinkronkan selama integrasi aktif.
+- Baris memakai revisi terbaru, kunci `submission_id` di kolom A; submission tamu memakai pengisi `Publik`. Soft delete menghapus baris; restore menambahkan kembali. Default hanya submission aktif.
+- Kolom metadata sama dengan export (`submission_id`, `form_version_no`, `pengisi`, `submitted_at`, `current_revision_no`, `last_edited_by`, `last_edited_at`) + kolom field union published/archived dengan formatter yang sama dengan export; field draft tidak ikut. Kolom baru disisipkan di batas kolom aplikasi sebelum kolom manual; label header diperbarui untuk key yang sama. Nilai ditulis dengan `valueInputOption=RAW`.
+- Job submission/header retry otomatis (3 percobaan); job chunk mencatat kegagalan dan menghentikan sync dengan status `failed`. Lock per form mencegah job submission/header/sync semua saling menimpa.
+
 ## 7. Admin - pengguna
 
 ### `GET /admin/users` — `admin.users.index`
@@ -708,6 +726,11 @@ admin.templates.index
 admin.templates.use
 admin.templates.update
 admin.templates.destroy
+
+admin.forms.google-sheet.edit
+admin.forms.google-sheet.update
+admin.forms.google-sheet.test
+admin.forms.google-sheet.sync
 
 admin.users.index
 admin.users.store

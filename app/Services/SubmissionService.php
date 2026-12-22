@@ -31,6 +31,7 @@ final class SubmissionService
         private readonly AnswerValidator $answerValidator,
         private readonly FormSchemaReader $reader,
         private readonly ActivityLogger $activityLogger,
+        private readonly GoogleSheetSyncDispatcher $sheetSyncDispatcher,
     ) {}
 
     /**
@@ -172,7 +173,10 @@ final class SubmissionService
             $this->queueSubmittedMail($submission, $formName, $user);
         }
 
-        return ['status' => 'created', 'submission' => $submission->refresh()];
+        $freshSubmission = $submission->refresh();
+        $this->sheetSyncDispatcher->dispatchSubmission($freshSubmission->form_id, $freshSubmission->id);
+
+        return ['status' => 'created', 'submission' => $freshSubmission];
     }
 
     /**

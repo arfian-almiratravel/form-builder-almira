@@ -1,0 +1,66 @@
+<?php
+
+namespace App\Http\Requests\Admin;
+
+use App\Services\GoogleSheetSyncService;
+use Closure;
+use Illuminate\Foundation\Http\FormRequest;
+
+abstract class FormSheetConfigRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()?->isAdmin() === true;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $spreadsheetId = $this->input('spreadsheet_id');
+
+        if (is_string($spreadsheetId)) {
+            $normalized = GoogleSheetSyncService::normalizeSpreadsheetId($spreadsheetId);
+            $this->merge(['spreadsheet_id' => $normalized ?? trim($spreadsheetId)]);
+        }
+
+        $sheetName = $this->input('sheet_name');
+
+        if (is_string($sheetName)) {
+            $this->merge(['sheet_name' => trim($sheetName)]);
+        }
+    }
+
+    /**
+     * @return array<string, list<mixed>>
+     */
+    protected function connectionRules(): array
+    {
+        return [
+            'spreadsheet_id' => ['required', 'string', 'max:255', 'regex:/^[a-zA-Z0-9_-]{20,}$/'],
+            'sheet_name' => [
+                'required',
+                'string',
+                'max:100',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if (is_string($value) && preg_match('/[\[\]:*?\/\\\\]/', $value) === 1) {
+                        $fail('Nama tab tidak boleh mengandung karakter [ ] : * ? / \\');
+                    }
+                },
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'spreadsheet_id.required' => 'Link atau ID spreadsheet wajib diisi.',
+            'spreadsheet_id.regex' => 'Link atau ID spreadsheet tidak valid.',
+            'spreadsheet_id.max' => 'Link atau ID spreadsheet terlalu panjang.',
+            'sheet_name.required' => 'Nama tab wajib diisi.',
+            'sheet_name.max' => 'Nama tab maksimal 100 karakter.',
+            'is_active.boolean' => 'Status aktif tidak valid.',
+        ];
+    }
+}

@@ -140,6 +140,35 @@ export type AdminTemplatesIndexProps = {
     categories?: FormCategoryOption[];
 };
 
+export type AdminFormGoogleSheetIntegration = {
+    id: number;
+    spreadsheet_id: string;
+    spreadsheet_url: string;
+    sheet_name: string;
+    is_active: boolean;
+    app_columns_count: number;
+    last_synced_at: string | null;
+    sync_status: 'idle' | 'queued' | 'running' | 'completed' | 'failed';
+    sync_total: number;
+    sync_processed: number;
+    sync_started_at: string | null;
+    sync_finished_at: string | null;
+    last_error: string | null;
+    last_error_at: string | null;
+    updated_at: string;
+};
+
+export type AdminFormGoogleSheetProps = {
+    form: {
+        id: number;
+        slug: string;
+        name: string;
+        status: 'draft' | 'published' | 'archived';
+    };
+    integration: AdminFormGoogleSheetIntegration | null;
+    credentialsConfigured: boolean;
+};
+
 /** Props `GET /submissions` — docs/04-contracts.md §6 */
 export type SubmissionFilters = {
     form_id: number | null;

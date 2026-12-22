@@ -128,7 +128,7 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
 ### 3.7 `/admin/forms` — Kelola form (Admin)
 
 - Header + tombol "Buat Form". Dialog berisi pilihan **Template** ("Form Kosong" atau template tersimpan), **Kategori** (kategori aktif), dan **Nama form**; jika template dipilih tampilkan keterangan bahwa bagian/field/pengaturan/aset disalin dan judul header diganti nama form baru.
-- Tabel/kartu: nama, kategori, status badge (`Draft`/`Published`/`Archived`), versi published, jumlah submission, terakhir diperbarui, aksi: "Respons", "Buka Builder" (atau "Lihat" jika archived), "Jadikan Template", "Arsipkan" (konfirmasi; untuk form published/draft) — aksi arsip tidak wajib untuk archived.
+- Tabel/kartu: nama, kategori, status badge (`Draft`/`Published`/`Archived`), versi published, jumlah submission, terakhir diperbarui, aksi: "Respons", "Buka Builder" (atau "Lihat" jika archived), "Jadikan Template", "Spreadsheet" (membuka pengaturan integrasi Google Sheets), "Arsipkan" (konfirmasi; untuk form published/draft) — aksi arsip tidak wajib untuk archived.
 - Aksi "Jadikan Template" membuka dialog nama template (prefill nama form, wajib, unik, maks 150) + deskripsi opsional (maks 500); menyimpan draft kerja terbaru form sebagai snapshot template lalu redirect ke `/admin/templates`.
 - Form baru → redirect builder.
 
@@ -188,6 +188,14 @@ Layout 3 panel (desktop):
 - Tombol "Tambah Pengguna" → Dialog/Sheet: nama, email, role, aktif, password + konfirmasi (required saat buat; opsional saat edit).
 - Error validasi server tampil di field; proteksi self/last-admin tampil jelas.
 - Tidak ada tombol hapus.
+
+### 3.12 `/admin/forms/{form}/integrations/google-sheets` — Integrasi Google Sheets (Admin)
+
+- Diakses dari aksi **Spreadsheet** di baris Kelola Form (khusus Admin; CS/guest ditolak).
+- Header + tombol kembali; Alert peringatan bila kredensial Service Account belum dikonfigurasi di server; Alert aturan sinkronisasi (kolom aplikasi vs kolom manual, jangan edit kolom aplikasi, event yang disinkronkan, kolom baru disisipkan sebelum kolom manual, `RAW`).
+- Form pengaturan: **Link atau ID spreadsheet** (dinormalisasi), **Nama tab** (default `Submission`), checkbox **Aktifkan integrasi**, tombol **Simpan Pengaturan**, **Test Koneksi** (menampilkan Alert sukses/gagal), dan **Buka Google Sheet** bila integrasi sudah ada.
+- Panel Status Sinkronisasi: badge Aktif/Nonaktif, status sync (`queued`/`running`/`completed`/`failed`), terakhir sinkron, jumlah kolom aplikasi, progres `sync_processed / sync_total` dengan Progress bar, pesan error terakhir bila ada, dan tombol **Sync semua submission** (nonaktif bila integrasi nonaktif atau sync sedang berjalan). Selama status queued/running halaman melakukan polling ringan props `integration` setiap 2 detik.
+- Aktivasi hanya berhasil jika koneksi, tab, header, dan izin tulis Google valid; kegagalan menampilkan error di field dan tidak mengaktifkan integrasi.
 
 ## 4. Komponen renderer per field
 

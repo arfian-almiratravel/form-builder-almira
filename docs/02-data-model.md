@@ -145,6 +145,32 @@ Aturan:
 - `settings.header.title` form baru diganti dengan nama form baru; pengaturan lain disalin dari template.
 - Template dapat dihapus permanen; form yang pernah dibuat darinya tidak terpengaruh.
 
+### 2.4b `form_sheet_integrations`
+
+| Kolom                      | Tipe                          | Aturan                                                                |
+| -------------------------- | ----------------------------- | --------------------------------------------------------------------- |
+| `id`                       | bigint unsigned PK            |                                                                       |
+| `form_id`                  | FK `forms.id` cascade, unique | satu form satu konfigurasi integrasi Google Sheets                    |
+| `spreadsheet_id`           | varchar(255)                  | ID spreadsheet Google (dinormalisasi dari link/ID)                    |
+| `sheet_name`               | varchar(100)                  | nama tab; karakter `[ ] : * ? / \` tidak diizinkan                    |
+| `is_active`                | boolean default false         | jika aktif, event submission disinkronkan otomatis lewat queue        |
+| `sheet_id`                 | unsigned bigint nullable      | numeric sheetId Google untuk insert kolom/hapus baris                 |
+| `field_columns`            | JSON nullable                 | urutan kolom field aplikasi yang sudah ada di sheet (`[{key,label}]`) |
+| `app_columns_count`        | unsigned int default 0        | jumlah kolom aplikasi (7 metadata + field_columns)                    |
+| `last_synced_at`           | timestamp nullable            | terakhir sinkronisasi sukses                                          |
+| `sync_status`              | varchar(20) default `idle`    | `idle`/`queued`/`running`/`completed`/`failed`                        |
+| `sync_total`               | unsigned int default 0        | total submission aktif saat Sync semua dimulai                        |
+| `sync_processed`           | unsigned int default 0        | jumlah submission yang sudah diproses pada Sync semua                 |
+| `sync_started_at`          | timestamp nullable            |                                                                       |
+| `sync_finished_at`         | timestamp nullable            |                                                                       |
+| `last_error`               | text nullable                 | pesan error aman terakhir (tanpa PII)                                 |
+| `last_error_at`            | timestamp nullable            |                                                                       |
+| `created_by`               | FK `users.id` restrict        | Admin pembuat                                                         |
+| `updated_by`               | FK `users.id` nullable        | Admin terakhir yang mengubah                                          |
+| `created_at`, `updated_at` | timestamp                     |                                                                       |
+
+Aturan: satu form satu integrasi; kolom aplikasi berada di kiri dan kolom manual Admin di kanan dipertahankan. Kolom field baru disisipkan di batas kolom aplikasi (sebelum kolom manual). Soft delete menghapus baris dari sheet; restore menambahkan kembali. Sync semua melakukan rekonsiliasi baris stale dan berjalan per-chunk lewat queue. Kredensial Service Account tidak disimpan di database.
+
 ### 2.5 Master wilayah
 
 Empat tabel dengan kode wilayah sebagai primary key string:

@@ -4,6 +4,7 @@ use App\Enums\RegionLevel;
 use App\Http\Controllers\Admin\FormAssetController;
 use App\Http\Controllers\Admin\FormCategoryController;
 use App\Http\Controllers\Admin\FormController;
+use App\Http\Controllers\Admin\FormGoogleSheetController;
 use App\Http\Controllers\Admin\FormTemplateController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\FileController;
@@ -94,6 +95,15 @@ Route::middleware(['auth', 'can:access-admin'])->prefix('admin')->group(function
     Route::post('/forms/{form}/archive', [FormController::class, 'archive'])->name('admin.forms.archive');
     Route::get('/forms/{form}/preview', [FormController::class, 'preview'])->name('admin.forms.preview');
     Route::post('/forms/{form}/assets', [FormAssetController::class, 'store'])->name('admin.forms.assets.store');
+
+    Route::get('/forms/{form}/integrations/google-sheets', [FormGoogleSheetController::class, 'edit'])
+        ->name('admin.forms.google-sheet.edit');
+    Route::put('/forms/{form}/integrations/google-sheets', [FormGoogleSheetController::class, 'update'])
+        ->name('admin.forms.google-sheet.update');
+    Route::post('/forms/{form}/integrations/google-sheets/test', [FormGoogleSheetController::class, 'test'])
+        ->name('admin.forms.google-sheet.test');
+    Route::post('/forms/{form}/integrations/google-sheets/sync', [FormGoogleSheetController::class, 'sync'])
+        ->name('admin.forms.google-sheet.sync');
 
     Route::get('/categories', [FormCategoryController::class, 'index'])->name('admin.categories.index');
     Route::post('/categories', [FormCategoryController::class, 'store'])->name('admin.categories.store');

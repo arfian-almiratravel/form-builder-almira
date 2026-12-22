@@ -26,6 +26,7 @@ final class SubmissionRevisionService
         private readonly AnswerValidator $answerValidator,
         private readonly FormSchemaReader $reader,
         private readonly ActivityLogger $activityLogger,
+        private readonly GoogleSheetSyncDispatcher $sheetSyncDispatcher,
     ) {}
 
     /**
@@ -41,7 +42,7 @@ final class SubmissionRevisionService
         ?string $changeReason = null,
         ?string $ipAddress = null,
     ): Submission {
-        return DB::transaction(function () use (
+        $updated = DB::transaction(function () use (
             $submission,
             $user,
             $rawAnswers,
@@ -130,6 +131,10 @@ final class SubmissionRevisionService
 
             return $locked;
         });
+
+        $this->sheetSyncDispatcher->dispatchSubmission($updated->form_id, $updated->id);
+
+        return $updated;
     }
 
     private function normalizeChangeReason(?string $changeReason): ?string

@@ -5,6 +5,8 @@ namespace App\Providers;
 use App\Models\Submission;
 use App\Models\User;
 use App\Policies\UserPolicy;
+use App\Services\GoogleSheets\GoogleApiSheetsGateway;
+use App\Services\GoogleSheets\GoogleSheetsGateway;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -16,7 +18,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(GoogleSheetsGateway::class, GoogleApiSheetsGateway::class);
     }
 
     /**
