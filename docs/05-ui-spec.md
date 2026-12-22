@@ -39,7 +39,7 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
 - Label field di atas kontrol, 14px medium; help text 12–13px muted; error 13px destructive di bawah kontrol.
 - Kontrol mengikuti shadcn/ui yang di-style ulang (tinggi ~40px, border, radius 6–8px).
 - Tombol submit: lebar penuh kolom form, warna `primaryColor`, teks `buttonTextColor`, tinggi 44–48px, label dari `submitLabel`.
-- Footer: bar penuh selebar viewport (atau lebar halaman) dengan `footer.backgroundColor` dan teks `footer.text` rata tengah; tidak tampil jika teks kosong.
+- Footer: bar penuh selebar viewport (atau lebar halaman) dengan `footer.backgroundColor` dan teks `footer.text` rata tengah; tidak tampil jika teks kosong. Footer selalu menempel di bagian paling bawah layar saat konten form pendek (sticky footer), dan mengikuti akhir konten saat konten panjang.
 - Tidak memakai tema gelap otomatis.
 
 ## 2. Shell aplikasi

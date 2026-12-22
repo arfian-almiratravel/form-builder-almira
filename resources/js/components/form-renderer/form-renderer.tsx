@@ -245,11 +245,11 @@ export function FormRenderer({
 
     return (
         <div
-            className="form-renderer min-h-full flex-1"
+            className="form-renderer flex min-h-full flex-1 flex-col"
             style={themeStyle}
             data-mode={mode}
         >
-            <div className="mx-auto flex w-full max-w-[720px] flex-col gap-5 px-4 py-6 sm:px-6 sm:py-8">
+            <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col gap-5 px-4 py-6 sm:px-6 sm:py-8">
                 <header className="space-y-2 text-center">
                     {headerAssetUrl && (
                         <img
@@ -333,7 +333,7 @@ export function FormRenderer({
 
             {footerText !== '' && (
                 <footer
-                    className="w-full px-4 py-4 text-center text-sm"
+                    className="mt-auto w-full px-4 py-4 text-center text-sm"
                     style={{
                         backgroundColor: 'var(--form-footer-bg)',
                         color: contrastTextColor(
