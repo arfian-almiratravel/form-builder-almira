@@ -33,6 +33,11 @@ class StoreFormRequest extends FormRequest
                 'integer',
                 Rule::exists('form_categories', 'id')->where('is_active', true),
             ],
+            'template_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('form_templates', 'id'),
+            ],
         ];
     }
 
@@ -44,6 +49,8 @@ class StoreFormRequest extends FormRequest
         return [
             'category_id.integer' => 'Kategori tidak valid.',
             'category_id.exists' => 'Kategori tidak tersedia.',
+            'template_id.integer' => 'Template tidak valid.',
+            'template_id.exists' => 'Template tidak ditemukan.',
         ];
     }
 }

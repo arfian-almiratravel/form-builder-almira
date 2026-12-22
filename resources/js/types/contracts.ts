@@ -118,6 +118,26 @@ export type AdminFormListItem = {
 export type AdminFormsIndexProps = {
     forms?: AdminFormListItem[];
     categories?: FormCategoryOption[];
+    templates?: FormTemplateOption[];
+};
+
+export type FormTemplateOption = {
+    id: number;
+    name: string;
+};
+
+export type FormTemplateListItem = {
+    id: number;
+    name: string;
+    description: string | null;
+    sections_count: number;
+    fields_count: number;
+    updated_at: string;
+};
+
+export type AdminTemplatesIndexProps = {
+    templates?: FormTemplateListItem[];
+    categories?: FormCategoryOption[];
 };
 
 /** Props `GET /submissions` — docs/04-contracts.md §6 */

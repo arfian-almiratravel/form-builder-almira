@@ -65,6 +65,39 @@ final class FormAssetService
     }
 
     /**
+     * Salin file aset ke form lain (dipakai saat membuat form dari template).
+     */
+    public function copyToForm(FormAsset $source, Form $targetForm, User $uploader): ?FormAsset
+    {
+        $disk = Storage::disk($source->disk);
+
+        if (! $disk->exists($source->path)) {
+            return null;
+        }
+
+        $extension = pathinfo($source->path, PATHINFO_EXTENSION);
+        $extension = $extension !== ''
+            ? $extension
+            : (self::ALLOWED_MIME_EXTENSIONS[$source->mime_type] ?? 'img');
+
+        $newPath = 'forms/'.$targetForm->id.'/'.Str::uuid()->toString().'.'.$extension;
+
+        if (! $disk->copy($source->path, $newPath)) {
+            return null;
+        }
+
+        return FormAsset::query()->create([
+            'form_id' => $targetForm->id,
+            'uploaded_by' => $uploader->id,
+            'original_name' => $source->original_name,
+            'disk' => $source->disk,
+            'path' => $newPath,
+            'mime_type' => $source->mime_type,
+            'size_bytes' => $source->size_bytes,
+        ]);
+    }
+
+    /**
      * @return array{id: int, url: string, name: string, mime_type: string, size_bytes: int}
      */
     public function payload(FormAsset $asset): array

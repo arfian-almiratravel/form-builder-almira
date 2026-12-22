@@ -6,6 +6,7 @@ Database: MySQL 8.x, InnoDB, utf8mb4. Semua waktu disimpan dalam UTC dan ditampi
 
 ```text
 users 1──* forms (created_by)
+users 1──* form_templates (created_by)
 forms 1──* form_versions
 forms 1──* form_assets
 forms 1──* submissions
@@ -124,6 +125,25 @@ Siklus versi:
 | `created_at`, `updated_at` | timestamp             |                   |
 
 Aset yang direferensikan schema draft/published tidak dihapus otomatis. Jika aset dihapus dari schema, file fisik boleh dibiarkan (MVP).
+
+### 2.4a `form_templates`
+
+| Kolom                      | Tipe                   | Aturan                                                                                                                  |
+| -------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `id`                       | bigint unsigned PK     |                                                                                                                         |
+| `name`                     | varchar(150), unique   | wajib; nama template unik                                                                                               |
+| `description`              | varchar(500) nullable  | deskripsi opsional                                                                                                      |
+| `schema`                   | JSON                   | salinan draft kerja terbaru form saat dijadikan template (sections, fields, options, validation, visibleWhen, settings) |
+| `created_by`               | FK `users.id` restrict | Admin pembuat template                                                                                                  |
+| `created_at`, `updated_at` | timestamp              |                                                                                                                         |
+
+Aturan:
+
+- Template hanya dapat dibuat, dipakai, diubah, dan dihapus oleh Admin; CS dan guest ditolak.
+- Schema template adalah snapshot mandiri: perubahan pada form sumber setelahnya tidak mengubah template.
+- `assetId` di schema template menunjuk aset milik form sumber. Saat template dipakai membuat form baru, setiap aset yang direferensikan disalin ke `form_assets` milik form baru (file disalin ke `forms/{newFormId}/...`) dan semua `assetId` di schema di-remap ke ID aset baru. Jika aset sumber tidak ditemukan, `assetId` menjadi `null`.
+- `settings.header.title` form baru diganti dengan nama form baru; pengaturan lain disalin dari template.
+- Template dapat dihapus permanen; form yang pernah dibuat darinya tidak terpengaruh.
 
 ### 2.5 Master wilayah
 
@@ -266,6 +286,7 @@ Metadata aman contoh: `form_id`, `submission_id`, `revision_no`, `format`, `filt
 
 - User tidak dihapus di MVP; hanya dinonaktifkan. FK user memakai restrict/nullOnDelete sesuai konteks.
 - Form tidak dihapus; hanya diarsipkan. `form_versions` cascade saat form dihapus secara teknis (tidak ada UI hapus).
+- Template tidak memiliki FK ke form; `created_by` restrict. Menghapus template tidak mengubah form yang pernah dibuat darinya.
 - Submission soft delete; `submission_revisions` dan `files` tidak ikut terhapus.
 - Draft cascade saat user/form dihapus secara teknis (tidak ada UI hapus untuk form).
 - Master wilayah tidak diubah lewat UI.
@@ -282,3 +303,4 @@ Metadata aman contoh: `form_id`, `submission_id`, `revision_no`, `format`, `filt
 8. File yang direferensikan jawaban final selalu milik submission yang sama (atau baru diikat saat submit) dan berada di disk privat.
 9. Region child yang tersimpan harus punya rantai induk yang valid sampai provinsi.
 10. Published schema tidak boleh diubah; perubahan hanya lewat publish versi draft baru.
+11. Template adalah snapshot mandiri; form yang dibuat dari template memiliki aset gambar sendiri (bukan berbagi `assetId` dengan form sumber).

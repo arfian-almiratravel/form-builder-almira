@@ -1,5 +1,12 @@
 import { Link, usePage } from '@inertiajs/react';
-import { FileText, LayoutGrid, Settings2, Tags, Users } from 'lucide-react';
+import {
+    BookOpen,
+    FileText,
+    LayoutGrid,
+    Settings2,
+    Tags,
+    Users,
+} from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavMain } from '@/components/nav-main';
 import {
@@ -40,6 +47,11 @@ export function AppSidebar() {
             title: 'Kategori',
             href: '/admin/categories',
             icon: Tags,
+        });
+        adminNavItems.push({
+            title: 'Template',
+            href: '/admin/templates',
+            icon: BookOpen,
         });
     }
 

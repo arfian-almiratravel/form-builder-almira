@@ -107,6 +107,7 @@ props = {
         updated_at: string;
     }>,
     categories: Array<{ id: number; name: string; is_active: boolean }>; // semua kategori untuk dialog/filter
+    templates: Array<{ id: number; name: string }>; // opsi template untuk dialog Buat Form Baru, urut name, id
 };
 ```
 
@@ -114,9 +115,11 @@ Urut `updated_at` desc. Tidak ada pagination (jumlah form internal kecil).
 
 ### `POST /admin/forms` — `admin.forms.store`
 
-Inertia. Body: `{ name: string, category_id?: number }` (`name` wajib 1–255; `category_id` opsional, default kategori aktif bernama `Umum`; jika dikirim harus kategori aktif). Hanya Admin.
-Membuat form `status=draft` dengan slug unik dari `name` (`Str::slug`, fallback `form`, akhiran `-2`, `-3`, dst bila duplikat), versi draft v1 dengan schema default: satu section kosong berjudul `"Bagian 1"`, `header.title = name`, settings default lain sesuai `docs/03-form-schema.md`.
-Sukses: redirect ke `admin.forms.builder` (memakai slug). Error: `errors.name`, `errors.category_id`.
+Inertia. Body: `{ name: string, category_id?: number, template_id?: number|null }` (`name` wajib 1–255; `category_id` opsional, default kategori aktif bernama `Umum`; jika dikirim harus kategori aktif; `template_id` opsional, jika dikirim harus ada di `form_templates`). Hanya Admin.
+
+- Tanpa `template_id`: membuat form `status=draft` dengan slug unik dari `name` (`Str::slug`, fallback `form`, akhiran `-2`, `-3`, dst bila duplikat), versi draft v1 dengan schema default: satu section kosong berjudul `"Bagian 1"`, `header.title = name`, settings default lain sesuai `docs/03-form-schema.md`.
+- Dengan `template_id`: membuat form `status=draft` dengan slug unik dari `name` dan versi draft v1 yang schema-nya disalin dari template (lihat `POST /admin/templates/{template}/use`).
+  Sukses: redirect ke `admin.forms.builder` (memakai slug). Error: `errors.name`, `errors.category_id`, `errors.template_id`.
 
 ### `GET /admin/forms/{form}/builder` — `admin.forms.builder`
 
@@ -604,6 +607,20 @@ Kategori hanya untuk pengelompokan/filter; tidak membatasi akses CS. Satu form s
 
 Seeder awal (`FormCategorySeeder`, idempotent): `Umum`, `Haji`, `Umroh`. CS/guest ditolak dari route admin.
 
+## 6B. Admin — template form
+
+Template menyimpan salinan **draft kerja terbaru** sebuah form (sections, fields, options, validation, visibleWhen, settings) sebagai snapshot mandiri. Hanya Admin yang dapat membuat, melihat, memakai, mengubah, dan menghapus template; CS/guest ditolak (403/redirect login). Tidak ada kategori template dan tidak ada overwrite template; untuk mengubah isi template, Admin membuat form dari template, mengedit di builder, lalu menyimpannya sebagai template baru.
+
+| Method | Path                              | Name                         | Body / Props                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------ | --------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/admin/templates`                | `admin.templates.index`      | Halaman `admin/templates/index`; props `templates: [{id, name, description, sections_count, fields_count, updated_at}]` urut `updated_at` desc, `id` desc; `categories: [{id, name, is_active}]` untuk dialog Gunakan Template                                                                                                                                                                                                                                                                                                                  |
+| POST   | `/admin/forms/{form}/template`    | `admin.forms.template.store` | Inertia `{name (wajib, unik, maks 150), description? (maks 500)}`. Menyimpan draft kerja terbaru form (`{form}` = slug) sebagai template; `created_by` = Admin. Sukses redirect ke `admin.templates.index` dengan `flash.success = "Template dibuat."`; error `name`/`description`.                                                                                                                                                                                                                                                             |
+| POST   | `/admin/templates/{template}/use` | `admin.templates.use`        | Inertia `{name (wajib, maks 255), category_id? (kategori aktif; default Umum)}`. Membuat form `status=draft` dengan slug unik dari `name` dan draft v1 berisi schema template; seluruh aset yang direferensikan schema disalin ke `form_assets` milik form baru (file di `forms/{newFormId}/...`) dan semua `assetId` di-remap; `settings.header.title` diganti `name`; settings lain disalin. Aset sumber yang tidak ditemukan di-remap menjadi `null`. Sukses redirect ke `admin.forms.builder` (slug form baru); error `name`/`category_id`. |
+| PUT    | `/admin/templates/{template}`     | `admin.templates.update`     | Inertia `{name (wajib, unik mengabaikan diri sendiri, maks 150), description? (maks 500)}`. Hanya mengubah nama/deskripsi; schema tidak berubah. Sukses redirect back dengan `flash.success = "Template diperbarui."`; error `name`/`description`.                                                                                                                                                                                                                                                                                              |
+| DELETE | `/admin/templates/{template}`     | `admin.templates.destroy`    | Hapus permanen template. Form yang pernah dibuat dari template tidak terpengaruh. Sukses redirect back dengan `flash.success = "Template dihapus."`.                                                                                                                                                                                                                                                                                                                                                                                            |
+
+Catatan: template tidak terikat ke form asal; mengubah form sumber atau menghapus template tidak mengubah schema form lain. `POST /admin/forms` dengan `template_id` memakai logika pembuatan form dari template yang sama.
+
 ## 7. Admin - pengguna
 
 ### `GET /admin/users` — `admin.users.index`
@@ -678,6 +695,12 @@ admin.categories.index
 admin.categories.store
 admin.categories.update
 admin.forms.category.update
+
+admin.forms.template.store
+admin.templates.index
+admin.templates.use
+admin.templates.update
+admin.templates.destroy
 
 admin.users.index
 admin.users.store

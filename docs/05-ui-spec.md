@@ -50,6 +50,8 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
         - **Form** → `/forms` (semua user)
         - **Submission** → `/submissions` (semua user)
         - **Kelola Form** → `/admin/forms` (hanya jika `auth.can.manageForms`)
+        - **Kategori** → `/admin/categories` (hanya jika `auth.can.manageForms`)
+        - **Template** → `/admin/templates` (hanya jika `auth.can.manageForms`)
         - **Pengguna** → `/admin/users` (hanya jika `auth.can.manageUsers`)
     - Item aktif ditandai jelas (background/aksen).
 - Topbar: breadcrumb/judul halaman, menu pengguna (nama, email, role; tautan Settings profil/password; Logout).
@@ -124,8 +126,9 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
 
 ### 3.7 `/admin/forms` — Kelola form (Admin)
 
-- Header + tombol "Buat Form" (Dialog/Sheet form nama).
-- Tabel/kartu: nama, status badge (`Draft`/`Published`/`Archived`), versi published, jumlah submission, terakhir diperbarui, aksi: "Buka Builder" (atau "Lihat" jika archived), "Arsipkan" (konfirmasi; untuk form published/draft) — aksi arsip tidak wajib untuk archived.
+- Header + tombol "Buat Form". Dialog berisi pilihan **Template** ("Form Kosong" atau template tersimpan), **Kategori** (kategori aktif), dan **Nama form**; jika template dipilih tampilkan keterangan bahwa bagian/field/pengaturan/aset disalin dan judul header diganti nama form baru.
+- Tabel/kartu: nama, kategori, status badge (`Draft`/`Published`/`Archived`), versi published, jumlah submission, terakhir diperbarui, aksi: "Respons", "Buka Builder" (atau "Lihat" jika archived), "Jadikan Template", "Arsipkan" (konfirmasi; untuk form published/draft) — aksi arsip tidak wajib untuk archived.
+- Aksi "Jadikan Template" membuka dialog nama template (prefill nama form, wajib, unik, maks 150) + deskripsi opsional (maks 500); menyimpan draft kerja terbaru form sebagai snapshot template lalu redirect ke `/admin/templates`.
 - Form baru → redirect builder.
 
 ### 3.8 `/admin/forms/{form}/builder` — Builder
@@ -168,7 +171,16 @@ Layout 3 panel (desktop):
 - Tombol submit tidak mengirim apa pun (nonaktif atau menampilkan toast "Preview tidak mengirim data").
 - Kembali ke builder.
 
-### 3.10 `/admin/users` — Pengguna (Admin)
+### 3.10 `/admin/templates` — Template form (Admin)
+
+- Header "Template Form" + deskripsi + tombol "Kelola Form"; Alert cara kerja template (snapshot draft kerja terbaru, salin aset, ganti judul header, ubah isi lewat buat form dari template → edit → jadikan template baru).
+- Tabel: Nama Template, Deskripsi, Struktur (`N bagian · M field`), Terakhir Diperbarui, Aksi: "Gunakan Template", "Edit", "Hapus". Empty state mengarahkan ke Kelola Form.
+- Dialog **Gunakan Template**: Nama form (wajib, prefill nama template) + Kategori (kategori aktif, default Umum); keterangan bahwa judul header memakai nama form baru dan pengaturan lain mengikuti template. Submit membuat draft v1 dan redirect ke builder. Jika tidak ada kategori aktif, tampilkan Alert dan tombol submit nonaktif.
+- Dialog **Edit**: Nama template (wajib, unik) + Deskripsi opsional; hanya nama/deskripsi yang berubah.
+- Dialog konfirmasi **Hapus** (destructive): menjelaskan template dihapus permanen dan form yang pernah dibuat tidak terpengaruh.
+- Error validasi server tampil di field; flash sukses tampil sebagai toast. Hanya Admin.
+
+### 3.11 `/admin/users` — Pengguna (Admin)
 
 - Tabel: Nama, Email, Role (badge), Status (Aktif/Nonaktif), Dibuat, Aksi Edit.
 - Tombol "Tambah Pengguna" → Dialog/Sheet: nama, email, role, aktif, password + konfirmasi (required saat buat; opsional saat edit).

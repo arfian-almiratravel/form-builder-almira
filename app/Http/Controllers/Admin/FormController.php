@@ -9,11 +9,13 @@ use App\Http\Requests\Admin\StoreFormRequest;
 use App\Http\Requests\Admin\UpdateFormCategoryAssignmentRequest;
 use App\Models\Form;
 use App\Models\FormCategory;
+use App\Models\FormTemplate;
 use App\Models\FormVersion;
 use App\Models\User;
 use App\Services\FormArchiver;
 use App\Services\FormAssetService;
 use App\Services\FormPublisher;
+use App\Services\FormTemplateService;
 use App\Services\FormVersionService;
 use App\Support\Iso8601;
 use Illuminate\Http\JsonResponse;
@@ -25,7 +27,10 @@ use Inertia\Response;
 
 class FormController extends Controller
 {
-    public function __construct(private readonly FormAssetService $assetService) {}
+    public function __construct(
+        private readonly FormAssetService $assetService,
+        private readonly FormTemplateService $templateService,
+    ) {}
 
     public function index(): Response
     {
@@ -54,6 +59,7 @@ class FormController extends Controller
         return Inertia::render('admin/forms/index', [
             'forms' => $payload,
             'categories' => $this->categoryOptions(),
+            'templates' => $this->templateOptions(),
         ]);
     }
 
@@ -64,8 +70,17 @@ class FormController extends Controller
         /** @var string $name */
         $name = $validated['name'];
         $categoryId = isset($validated['category_id']) ? (int) $validated['category_id'] : null;
+        $templateId = isset($validated['template_id']) && $validated['template_id'] !== ''
+            ? (int) $validated['template_id']
+            : null;
+        $actor = $this->actor($request);
 
-        $form = $versionService->createFormWithDefaultDraft($this->actor($request), $name, $categoryId);
+        if ($templateId !== null) {
+            $template = FormTemplate::query()->findOrFail($templateId);
+            $form = $this->templateService->createFormFromTemplate($template, $actor, $name, $categoryId);
+        } else {
+            $form = $versionService->createFormWithDefaultDraft($actor, $name, $categoryId);
+        }
 
         return redirect()->route('admin.forms.builder', $form);
     }
@@ -201,6 +216,28 @@ class FormController extends Controller
             'schema' => $version->schema,
             'updated_at' => Iso8601::utcRequired($version->updated_at ?? Carbon::now('UTC')),
         ];
+    }
+
+    /**
+     * @return list<array{id: int, name: string}>
+     */
+    private function templateOptions(): array
+    {
+        $options = [];
+
+        foreach (
+            FormTemplate::query()
+                ->orderBy('name')
+                ->orderBy('id')
+                ->get(['id', 'name']) as $template
+        ) {
+            $options[] = [
+                'id' => $template->id,
+                'name' => $template->name,
+            ];
+        }
+
+        return $options;
     }
 
     /**

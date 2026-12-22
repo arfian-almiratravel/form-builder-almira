@@ -1,5 +1,11 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { FilePlus2, FileText, Loader2, Settings2 } from 'lucide-react';
+import {
+    BookOpen,
+    FilePlus2,
+    FileText,
+    Loader2,
+    Settings2,
+} from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/app/confirm-dialog';
@@ -21,6 +27,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import {
     Tooltip,
     TooltipContent,
@@ -54,8 +61,11 @@ function defaultActiveCategoryId(categories: FormCategoryOption[]): string {
 export default function AdminFormsIndex({
     forms = [],
     categories = [],
+    templates = [],
 }: AdminFormsIndexProps) {
     const [createOpen, setCreateOpen] = useState(false);
+    const [templateTarget, setTemplateTarget] =
+        useState<AdminFormListItem | null>(null);
     const [archiveTarget, setArchiveTarget] =
         useState<AdminFormListItem | null>(null);
     const [archiving, setArchiving] = useState(false);
@@ -68,9 +78,19 @@ export default function AdminFormsIndex({
     );
     const fallbackCategoryId = defaultActiveCategoryId(categories);
 
-    const createForm = useForm<{ name: string; category_id: string }>({
+    const createForm = useForm<{
+        name: string;
+        category_id: string;
+        template_id: string;
+    }>({
         name: '',
         category_id: fallbackCategoryId,
+        template_id: '',
+    });
+
+    const templateForm = useForm<{ name: string; description: string }>({
+        name: '',
+        description: '',
     });
 
     const openCreate = (): void => {
@@ -78,8 +98,34 @@ export default function AdminFormsIndex({
         createForm.setData({
             name: '',
             category_id: defaultActiveCategoryId(categories),
+            template_id: '',
         });
         setCreateOpen(true);
+    };
+
+    const openTemplate = (form: AdminFormListItem): void => {
+        templateForm.clearErrors();
+        templateForm.setData({
+            name: form.name,
+            description: '',
+        });
+        setTemplateTarget(form);
+    };
+
+    const submitTemplate = (event: React.FormEvent<HTMLFormElement>): void => {
+        event.preventDefault();
+
+        if (!templateTarget) {
+            return;
+        }
+
+        templateForm.post(`/admin/forms/${templateTarget.slug}/template`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setTemplateTarget(null);
+                templateForm.reset();
+            },
+        });
     };
 
     const submitCreate = (event: React.FormEvent<HTMLFormElement>): void => {
@@ -207,6 +253,16 @@ export default function AdminFormsIndex({
                                 ? 'Lihat'
                                 : 'Buka Builder'}
                         </Link>
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={refreshing || archiving}
+                        onClick={() => openTemplate(row)}
+                    >
+                        <BookOpen aria-hidden="true" />
+                        Jadikan Template
                     </Button>
                     {row.status !== 'archived' && (
                         <Button
@@ -377,6 +433,61 @@ export default function AdminFormsIndex({
                         )}
 
                         <div className="space-y-1.5">
+                            <Label htmlFor="create-form-template">
+                                Template
+                            </Label>
+                            <select
+                                id="create-form-template"
+                                value={createForm.data.template_id}
+                                onChange={(event) =>
+                                    createForm.setData(
+                                        'template_id',
+                                        event.target.value,
+                                    )
+                                }
+                                disabled={createForm.processing}
+                                className={FILTER_SELECT_CLASS}
+                                aria-invalid={
+                                    createForm.errors.template_id
+                                        ? true
+                                        : undefined
+                                }
+                                aria-describedby={
+                                    createForm.errors.template_id
+                                        ? 'create-form-template-error'
+                                        : 'create-form-template-hint'
+                                }
+                            >
+                                <option value="">Form Kosong</option>
+                                {templates.map((template) => (
+                                    <option
+                                        key={template.id}
+                                        value={String(template.id)}
+                                    >
+                                        {template.name}
+                                    </option>
+                                ))}
+                            </select>
+                            <p
+                                id="create-form-template-hint"
+                                className="text-xs text-muted-foreground"
+                            >
+                                {createForm.data.template_id !== ''
+                                    ? 'Bagian, field, pengaturan, dan aset dari template akan disalin; judul header diganti dengan nama form baru.'
+                                    : 'Mulai dari form kosong atau gunakan template yang sudah tersimpan.'}
+                            </p>
+                            {createForm.errors.template_id && (
+                                <p
+                                    id="create-form-template-error"
+                                    role="alert"
+                                    className="text-sm text-destructive"
+                                >
+                                    {createForm.errors.template_id}
+                                </p>
+                            )}
+                        </div>
+
+                        <div className="space-y-1.5">
                             <Label htmlFor="create-form-category">
                                 Kategori
                                 <span
@@ -503,6 +614,165 @@ export default function AdminFormsIndex({
                                 />
                             )}
                             {createForm.processing ? 'Membuat…' : 'Buat Form'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog
+                open={templateTarget !== null}
+                onOpenChange={(open) => {
+                    if (!templateForm.processing && !open) {
+                        setTemplateTarget(null);
+                        templateForm.clearErrors();
+                    }
+                }}
+            >
+                <DialogContent
+                    showCloseButton={!templateForm.processing}
+                    onEscapeKeyDown={(event) => {
+                        if (templateForm.processing) {
+                            event.preventDefault();
+                        }
+                    }}
+                    onPointerDownOutside={(event) => {
+                        if (templateForm.processing) {
+                            event.preventDefault();
+                        }
+                    }}
+                >
+                    <DialogHeader>
+                        <DialogTitle>Jadikan Template</DialogTitle>
+                        <DialogDescription>
+                            {templateTarget
+                                ? `Draft kerja terbaru form "${templateTarget.name}" akan disimpan sebagai template yang dapat digunakan ulang saat membuat form baru.`
+                                : undefined}
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form
+                        id="template-form"
+                        onSubmit={submitTemplate}
+                        className="space-y-4"
+                        noValidate
+                    >
+                        <div className="space-y-1.5">
+                            <Label htmlFor="template-name">
+                                Nama template
+                                <span
+                                    className="ml-0.5 text-destructive"
+                                    aria-hidden="true"
+                                >
+                                    *
+                                </span>
+                            </Label>
+                            <Input
+                                id="template-name"
+                                value={templateForm.data.name}
+                                onChange={(event) =>
+                                    templateForm.setData(
+                                        'name',
+                                        event.target.value,
+                                    )
+                                }
+                                placeholder="Mis. Template Closingan Haji Plus"
+                                maxLength={150}
+                                autoFocus
+                                required
+                                disabled={templateForm.processing}
+                                aria-invalid={
+                                    templateForm.errors.name ? true : undefined
+                                }
+                                aria-describedby={
+                                    templateForm.errors.name
+                                        ? 'template-name-error'
+                                        : undefined
+                                }
+                            />
+                            {templateForm.errors.name && (
+                                <p
+                                    id="template-name-error"
+                                    role="alert"
+                                    className="text-sm text-destructive"
+                                >
+                                    {templateForm.errors.name}
+                                </p>
+                            )}
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="template-description">
+                                Deskripsi{' '}
+                                <span className="text-xs font-normal text-muted-foreground">
+                                    (opsional)
+                                </span>
+                            </Label>
+                            <Textarea
+                                id="template-description"
+                                value={templateForm.data.description}
+                                onChange={(event) =>
+                                    templateForm.setData(
+                                        'description',
+                                        event.target.value,
+                                    )
+                                }
+                                placeholder="Ringkasan isi atau kegunaan template."
+                                maxLength={500}
+                                disabled={templateForm.processing}
+                                aria-invalid={
+                                    templateForm.errors.description
+                                        ? true
+                                        : undefined
+                                }
+                                aria-describedby={
+                                    templateForm.errors.description
+                                        ? 'template-description-error'
+                                        : undefined
+                                }
+                            />
+                            {templateForm.errors.description && (
+                                <p
+                                    id="template-description-error"
+                                    role="alert"
+                                    className="text-sm text-destructive"
+                                >
+                                    {templateForm.errors.description}
+                                </p>
+                            )}
+                        </div>
+
+                        <p className="text-xs text-muted-foreground">
+                            Template menyimpan bagian, field, opsi, validasi,
+                            logika, dan pengaturan tampilan. Perubahan pada form
+                            ini setelahnya tidak mengubah template yang sudah
+                            dibuat.
+                        </p>
+                    </form>
+
+                    <DialogFooter>
+                        <DialogClose asChild>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={templateForm.processing}
+                            >
+                                Batal
+                            </Button>
+                        </DialogClose>
+                        <Button
+                            type="submit"
+                            form="template-form"
+                            disabled={templateForm.processing}
+                        >
+                            {templateForm.processing && (
+                                <Loader2
+                                    className="animate-spin"
+                                    aria-hidden="true"
+                                />
+                            )}
+                            {templateForm.processing
+                                ? 'Menyimpan…'
+                                : 'Simpan Template'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

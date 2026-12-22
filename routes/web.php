@@ -4,6 +4,7 @@ use App\Enums\RegionLevel;
 use App\Http\Controllers\Admin\FormAssetController;
 use App\Http\Controllers\Admin\FormCategoryController;
 use App\Http\Controllers\Admin\FormController;
+use App\Http\Controllers\Admin\FormTemplateController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\FormAssetShowController;
@@ -97,6 +98,20 @@ Route::middleware(['auth', 'can:access-admin'])->prefix('admin')->group(function
     Route::put('/categories/{category}', [FormCategoryController::class, 'update'])
         ->whereNumber('category')
         ->name('admin.categories.update');
+
+    Route::post('/forms/{form}/template', [FormTemplateController::class, 'storeFromForm'])
+        ->name('admin.forms.template.store');
+
+    Route::get('/templates', [FormTemplateController::class, 'index'])->name('admin.templates.index');
+    Route::post('/templates/{template}/use', [FormTemplateController::class, 'useForm'])
+        ->whereNumber('template')
+        ->name('admin.templates.use');
+    Route::put('/templates/{template}', [FormTemplateController::class, 'update'])
+        ->whereNumber('template')
+        ->name('admin.templates.update');
+    Route::delete('/templates/{template}', [FormTemplateController::class, 'destroy'])
+        ->whereNumber('template')
+        ->name('admin.templates.destroy');
 
     Route::get('/users', [UserController::class, 'index'])->name('admin.users.index');
     Route::post('/users', [UserController::class, 'store'])->name('admin.users.store');
