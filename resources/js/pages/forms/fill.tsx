@@ -6,7 +6,6 @@ import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/app/confirm-dialog';
 import { FormRenderer } from '@/components/form-renderer/form-renderer';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Input } from '@/components/ui/input';
 import { computeVisibility } from '@/lib/conditional-logic';
 import {
     answerableFieldList,
@@ -26,7 +25,6 @@ import type { AnswerValue, Answers, FileMeta, FormFillProps } from '@/types';
 type ScrollRequest = {
     id: number;
     fieldIds: string[];
-    hasMetadata: boolean;
     hasGeneral: boolean;
 };
 
@@ -95,8 +93,6 @@ type LocalDraftBackup = {
     answers: Record<string, unknown>;
     savedAt: number;
     files: Record<string, FileMeta>;
-    respondentName: string;
-    respondentContact: string;
 };
 
 type SaveErrorState = {
@@ -214,20 +210,7 @@ function readDraftBackup(key: string): LocalDraftBackup | null {
             }
         }
 
-        return {
-            versionId,
-            answers,
-            savedAt,
-            files,
-            respondentName:
-                typeof parsed.respondentName === 'string'
-                    ? parsed.respondentName
-                    : '',
-            respondentContact:
-                typeof parsed.respondentContact === 'string'
-                    ? parsed.respondentContact
-                    : '',
-        };
+        return { versionId, answers, savedAt, files };
     } catch {
         return null;
     }
@@ -353,29 +336,6 @@ export default function FormFill({
         initialBackupRef.current = readDraftBackup(draftStorageKey);
     }
 
-    const [respondentName, setRespondentName] = useState<string>(() => {
-        const backup = initialBackupRef.current;
-
-        if (
-            backup !== null &&
-            backup !== undefined &&
-            backup.versionId === version.id &&
-            backup.respondentName.trim() !== ''
-        ) {
-            return backup.respondentName;
-        }
-
-        return authUser?.name ?? '';
-    });
-    const [respondentContact, setRespondentContact] = useState<string>(() => {
-        const backup = initialBackupRef.current;
-
-        return backup !== null &&
-            backup !== undefined &&
-            backup.versionId === version.id
-            ? backup.respondentContact
-            : '';
-    });
     const [honeypot, setHoneypot] = useState('');
 
     const [answers, setAnswers] = useState<Answers>(() => {
@@ -423,12 +383,9 @@ export default function FormFill({
 
     const answersRef = useRef(answers);
     const fileMetaRef = useRef(fileMeta);
-    const respondentNameRef = useRef(respondentName);
-    const respondentContactRef = useRef(respondentContact);
     const savedSnapshotRef = useRef(savedSnapshot);
     const dirtyRef = useRef(false);
     const alertRef = useRef<HTMLDivElement | null>(null);
-    const metadataRef = useRef<HTMLElement | null>(null);
     const savingDraftRef = useRef(false);
     const savePromiseRef = useRef<Promise<boolean> | null>(null);
     const submittingRef = useRef(false);
@@ -444,18 +401,9 @@ export default function FormFill({
     useEffect(() => {
         answersRef.current = answers;
         fileMetaRef.current = fileMeta;
-        respondentNameRef.current = respondentName;
-        respondentContactRef.current = respondentContact;
         savedSnapshotRef.current = savedSnapshot;
         dirtyRef.current = dirty;
-    }, [
-        answers,
-        fileMeta,
-        respondentName,
-        respondentContact,
-        savedSnapshot,
-        dirty,
-    ]);
+    }, [answers, fileMeta, savedSnapshot, dirty]);
 
     const fieldIdsInSchema = useMemo(
         () => new Set(answerableFieldList(schema).map((field) => field.id)),
@@ -466,10 +414,6 @@ export default function FormFill({
         const messages: string[] = [];
 
         for (const [key, list] of Object.entries(errors)) {
-            if (key === 'respondent_name' || key === 'respondent_contact') {
-                continue;
-            }
-
             if (key.startsWith('answers.')) {
                 const fieldId = key.slice('answers.'.length);
 
@@ -550,14 +494,9 @@ export default function FormFill({
             const allIds = new Set(
                 answerableFieldList(schema).map((field) => field.id),
             );
-            const hasMetadata =
-                (map.respondent_name?.length ?? 0) > 0 ||
-                (map.respondent_contact?.length ?? 0) > 0;
             const hasGeneral = Object.entries(map).some(
                 ([key, list]) =>
                     list.length > 0 &&
-                    key !== 'respondent_name' &&
-                    key !== 'respondent_contact' &&
                     (!key.startsWith('answers.') ||
                         !allIds.has(key.slice('answers.'.length))),
             );
@@ -565,7 +504,6 @@ export default function FormFill({
             setScrollRequest({
                 id: scrollIdRef.current,
                 fieldIds,
-                hasMetadata,
                 hasGeneral,
             });
         },
@@ -588,10 +526,6 @@ export default function FormFill({
                 if (target) {
                     break;
                 }
-            }
-
-            if (!target && scrollRequest.hasMetadata) {
-                target = metadataRef.current;
             }
 
             if (!target && scrollRequest.hasGeneral) {
@@ -647,8 +581,6 @@ export default function FormFill({
                 answers: payload,
                 savedAt: Date.now(),
                 files: fileMetaRef.current,
-                respondentName: respondentNameRef.current,
-                respondentContact: respondentContactRef.current,
             });
 
             if (isGuest) {
@@ -690,8 +622,6 @@ export default function FormFill({
                             answers: payload,
                             savedAt: timestampMs(updatedAt) || Date.now(),
                             files: fileMetaRef.current,
-                            respondentName: respondentNameRef.current,
-                            respondentContact: respondentContactRef.current,
                         });
                     }
 
@@ -750,18 +680,8 @@ export default function FormFill({
             answers: draftPayloadFromAnswers(schema, answers),
             savedAt: Date.now(),
             files: fileMeta,
-            respondentName,
-            respondentContact,
         });
-    }, [
-        answers,
-        draftStorageKey,
-        fileMeta,
-        respondentContact,
-        respondentName,
-        schema,
-        version.id,
-    ]);
+    }, [answers, draftStorageKey, fileMeta, schema, version.id]);
 
     // Autosave draft berdebounce; retry hanya untuk error yang bisa pulih.
     useEffect(() => {
@@ -812,8 +732,6 @@ export default function FormFill({
             answers: payload,
             savedAt: Date.now(),
             files: fileMetaRef.current,
-            respondentName: respondentNameRef.current,
-            respondentContact: respondentContactRef.current,
         });
 
         if (isGuest) {
@@ -915,31 +833,6 @@ export default function FormFill({
         [],
     );
 
-    const clearErrorKey = (key: string): void => {
-        setErrors((previous) => {
-            if (!(key in previous)) {
-                return previous;
-            }
-
-            const next = { ...previous };
-            delete next[key];
-
-            return next;
-        });
-    };
-
-    const handleRespondentNameChange = (value: string): void => {
-        setRespondentName(value);
-        setSaveError(null);
-        clearErrorKey('respondent_name');
-    };
-
-    const handleRespondentContactChange = (value: string): void => {
-        setRespondentContact(value);
-        setSaveError(null);
-        clearErrorKey('respondent_contact');
-    };
-
     const handleFileUploaded = useCallback((meta: FileMeta): void => {
         setFileMeta((previous) => ({
             ...previous,
@@ -957,21 +850,15 @@ export default function FormFill({
     };
 
     const validateBeforeSubmit = (): boolean => {
-        const map: Record<string, string[]> = {};
-
-        if (respondentNameRef.current.trim() === '') {
-            map.respondent_name = ['Nama pengisi wajib diisi.'];
-        }
-
         const result = validateAnswers(schema, answersRef.current);
-        Object.assign(map, fieldErrorsToErrorMap(result.fieldErrors));
 
-        if (Object.keys(map).length === 0) {
+        if (Object.keys(result.fieldErrors).length === 0) {
             setErrors({});
 
             return true;
         }
 
+        const map = fieldErrorsToErrorMap(result.fieldErrors);
         setErrors(map);
         requestScroll(map, answersRef.current);
 
@@ -1018,8 +905,6 @@ export default function FormFill({
                 {
                     answers: finalAnswers,
                     idempotency_key: idempotencyKey,
-                    respondent_name: respondentNameRef.current.trim(),
-                    respondent_contact: respondentContactRef.current.trim(),
                     ...(isGuest && guestToken !== null
                         ? { guest_token: guestToken }
                         : {}),
@@ -1140,139 +1025,23 @@ export default function FormFill({
         </div>
     );
 
-    const metadataSection = (
-        <section
-            ref={metadataRef}
-            className="rounded-[14px] border p-4 shadow-xs sm:p-6"
+    const honeypotField = (
+        <input
+            type="text"
+            name="website"
+            value={honeypot}
+            onChange={(event) => setHoneypot(event.target.value)}
+            tabIndex={-1}
+            autoComplete="off"
+            aria-hidden="true"
             style={{
-                backgroundColor: 'var(--form-surface)',
-                borderColor:
-                    'color-mix(in srgb, var(--form-text) 14%, transparent)',
+                position: 'absolute',
+                left: '-9999px',
+                width: '1px',
+                height: '1px',
+                overflow: 'hidden',
             }}
-        >
-            <div className="mb-4 space-y-1">
-                <h2 className="text-lg font-semibold sm:text-xl">
-                    Data Pengisi
-                </h2>
-                <p className="text-sm opacity-70">
-                    Lengkapi identitas pengisi sebelum mengisi formulir.
-                </p>
-            </div>
-            <div className="grid grid-cols-12 gap-x-4 gap-y-5">
-                <div
-                    className="form-field-col space-y-1.5"
-                    style={{ '--field-span': 12 } as CSSProperties}
-                >
-                    <label
-                        htmlFor="respondent-name"
-                        className="block text-sm font-medium"
-                    >
-                        Nama Pengisi{' '}
-                        <span className="text-destructive" aria-hidden="true">
-                            *
-                        </span>
-                    </label>
-                    <Input
-                        id="respondent-name"
-                        value={respondentName}
-                        onChange={(event) =>
-                            handleRespondentNameChange(event.target.value)
-                        }
-                        placeholder="Nama lengkap"
-                        maxLength={255}
-                        required
-                        disabled={submitting}
-                        aria-required="true"
-                        aria-invalid={errors.respondent_name ? true : undefined}
-                        aria-describedby={
-                            errors.respondent_name
-                                ? 'respondent-name-error'
-                                : undefined
-                        }
-                    />
-                    {errors.respondent_name &&
-                        errors.respondent_name.length > 0 && (
-                            <ul
-                                id="respondent-name-error"
-                                role="alert"
-                                className="space-y-1 text-[13px] text-destructive"
-                            >
-                                {errors.respondent_name.map(
-                                    (message, index) => (
-                                        <li key={`${index}-${message}`}>
-                                            {message}
-                                        </li>
-                                    ),
-                                )}
-                            </ul>
-                        )}
-                </div>
-                <div
-                    className="form-field-col space-y-1.5"
-                    style={{ '--field-span': 12 } as CSSProperties}
-                >
-                    <label
-                        htmlFor="respondent-contact"
-                        className="block text-sm font-medium"
-                    >
-                        Kontak / No. WhatsApp{' '}
-                        <span className="text-xs font-normal opacity-70">
-                            (opsional)
-                        </span>
-                    </label>
-                    <Input
-                        id="respondent-contact"
-                        value={respondentContact}
-                        onChange={(event) =>
-                            handleRespondentContactChange(event.target.value)
-                        }
-                        placeholder="Contoh: 0812xxxx atau email"
-                        maxLength={255}
-                        disabled={submitting}
-                        aria-invalid={
-                            errors.respondent_contact ? true : undefined
-                        }
-                        aria-describedby={
-                            errors.respondent_contact
-                                ? 'respondent-contact-error'
-                                : undefined
-                        }
-                    />
-                    {errors.respondent_contact &&
-                        errors.respondent_contact.length > 0 && (
-                            <ul
-                                id="respondent-contact-error"
-                                role="alert"
-                                className="space-y-1 text-[13px] text-destructive"
-                            >
-                                {errors.respondent_contact.map(
-                                    (message, index) => (
-                                        <li key={`${index}-${message}`}>
-                                            {message}
-                                        </li>
-                                    ),
-                                )}
-                            </ul>
-                        )}
-                </div>
-                <input
-                    type="text"
-                    name="website"
-                    value={honeypot}
-                    onChange={(event) => setHoneypot(event.target.value)}
-                    tabIndex={-1}
-                    autoComplete="off"
-                    aria-hidden="true"
-                    style={{
-                        position: 'absolute',
-                        left: '-9999px',
-                        width: '1px',
-                        height: '1px',
-                        overflow: 'hidden',
-                    }}
-                />
-            </div>
-        </section>
+        />
     );
 
     const head = (
@@ -1398,7 +1167,7 @@ export default function FormFill({
                     errors={errors}
                     formVersionId={version.id}
                     guestToken={guestToken}
-                    beforeSections={metadataSection}
+                    beforeSections={honeypotField}
                     disabled={submitting}
                     onChange={handleChange}
                     onFileUploaded={handleFileUploaded}

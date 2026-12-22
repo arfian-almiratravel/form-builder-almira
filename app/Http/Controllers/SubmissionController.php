@@ -313,7 +313,6 @@ class SubmissionController extends Controller
                     'id' => $submission->creator?->id,
                     'name' => $submission->respondentDisplayName(),
                 ],
-                'respondent_contact' => $submission->respondent_contact,
                 'submitted_at' => Iso8601::utcRequired($submission->submitted_at),
                 'current_revision_no' => $submission->current_revision_no,
                 'last_edited_by' => $submission->lastEditor !== null ? [

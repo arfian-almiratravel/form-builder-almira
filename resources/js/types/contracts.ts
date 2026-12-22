@@ -49,7 +49,6 @@ export type SubmissionDetail = {
     form_id: number;
     form_name: string;
     created_by: { id: number | null; name: string };
-    respondent_contact: string | null;
     submitted_at: string;
     current_revision_no: number;
     last_edited_by: { id: number; name: string } | null;

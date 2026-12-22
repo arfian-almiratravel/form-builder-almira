@@ -173,8 +173,6 @@ Aturan:
 | `form_id`                  | FK `forms.id`          |                                                                 |
 | `form_version_id`          | FK `form_versions.id`  | versi saat submit pertama; tidak berubah saat edit              |
 | `created_by`               | FK `users.id` nullable | CS/Admin yang submit; `null` untuk pengisi publik (tanpa login) |
-| `respondent_name`          | varchar(255) nullable  | nama pengisi (wajib untuk tamu; fallback nama user login)       |
-| `respondent_contact`       | varchar(255) nullable  | kontak / No. WhatsApp pengisi (opsional)                        |
 | `guest_token`              | char(36) nullable      | token browser tamu untuk idempotency dan kepemilikan file       |
 | `submitted_at`             | timestamp              | waktu submit final pertama                                      |
 | `current_revision_no`      | unsigned int           | default 1; menunjuk revisi aktif                                |

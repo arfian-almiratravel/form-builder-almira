@@ -186,12 +186,6 @@ class FormFillController extends Controller
         $validated = $request->validated();
         $answers = is_array($validated['answers'] ?? null) ? $validated['answers'] : [];
         $idempotencyKey = (string) $validated['idempotency_key'];
-        $respondentNameValue = $validated['respondent_name'] ?? null;
-        $respondentName = is_string($respondentNameValue) ? trim($respondentNameValue) : '';
-        $contactValue = $validated['respondent_contact'] ?? null;
-        $respondentContact = is_string($contactValue) && trim($contactValue) !== ''
-            ? trim($contactValue)
-            : null;
         $guestToken = null;
 
         if ($actor === null) {
@@ -204,12 +198,6 @@ class FormFillController extends Controller
             }
 
             $guestToken = strtolower($guestTokenValue);
-
-            if ($respondentName === '') {
-                throw ValidationException::withMessages([
-                    'respondent_name' => ['Nama pengisi wajib diisi.'],
-                ]);
-            }
         }
 
         $result = $submissions->submit(
@@ -218,8 +206,6 @@ class FormFillController extends Controller
             $answers,
             $idempotencyKey,
             $request->ip(),
-            $respondentName,
-            $respondentContact,
             $guestToken,
         );
 

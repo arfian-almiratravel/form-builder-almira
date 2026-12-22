@@ -75,8 +75,8 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
 ### 3.3 `/forms/{form}` — Isi form
 
 - Halaman publik (tanpa login) untuk jamaah maupun CS; layout publik tanpa sidebar dan tanpa link ke daftar form internal. `noindex, nofollow`.
-- Render `FormRenderer` mode `fill` dari schema published + draft (draft server hanya untuk user login).
-- Metadata pengisi di atas field: **Nama Pengisi** (wajib) dan **Kontak / No. WhatsApp** (opsional), plus honeypot anti-bot tersembunyi. Untuk tamu, jawaban + metadata + `guest_token` disimpan di `localStorage` (tanpa draft server); tombol Simpan Draft menyimpan backup lokal. User login tetap memakai draft server.
+- Render `FormRenderer` mode `fill` dari schema published + draft (draft server hanya untuk user login). Tidak ada field metadata otomatis; Admin/CS membuat field identitas seperti biasa di builder.
+- Honeypot anti-bot tersembunyi disertakan di form. Untuk tamu, jawaban + `guest_token` disimpan di `localStorage` (tanpa draft server); tombol Simpan Draft menyimpan backup lokal. User login tetap memakai draft server.
 - File upload tamu mengirim `guest_token` ke `POST /files` dan memakai signed URL untuk preview/download.
 - Banner `upgradeNotice` (Alert info) bila draft dimigrasikan ke versi baru.
 - Bagian atas: header form (logo, judul, subjudul).
@@ -104,7 +104,7 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
 ### 3.5 `/submissions/{submission}` — Detail submission
 
 - Header: judul `Submission #ID`, nama form + versi, badge status (Aktif/Terhapus), tombol Edit; Admin: Hapus atau Pulihkan.
-- Metadata: pengisi (nama pengisi publik atau fallback nama user), kontak pengisi (jika ada), waktu submit, revisi aktif, terakhir diedit oleh/waktu.
+- Metadata: pengisi (nama user pembuat atau "Publik" untuk tamu), waktu submit, revisi aktif, terakhir diedit oleh/waktu.
 - Jika terhapus (Admin): Alert bahwa submission ada di sampah dan tombol Pulihkan.
 - Jawaban: dikelompokkan per section sesuai schema versi submission, urutan field asli, label + nilai terformat. Field presentasi tidak ditampilkan sebagai jawaban. Jika schema berubah label? gunakan schema versi submission.
 - File: daftar nama file + ukuran + tombol Lihat/Unduh via URL dari props.

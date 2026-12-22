@@ -14,8 +14,6 @@ use Illuminate\Support\Carbon;
  * @property int $form_id
  * @property int $form_version_id
  * @property int|null $created_by
- * @property string|null $respondent_name
- * @property string|null $respondent_contact
  * @property string|null $guest_token
  * @property Carbon $submitted_at
  * @property int $current_revision_no
@@ -43,8 +41,6 @@ class Submission extends Model
         'form_id',
         'form_version_id',
         'created_by',
-        'respondent_name',
-        'respondent_contact',
         'guest_token',
         'submitted_at',
         'current_revision_no',
@@ -95,17 +91,11 @@ class Submission extends Model
     }
 
     /**
-     * Nama pengisi yang ditampilkan di daftar/detail/export: metadata
-     * pengisi publik, fallback ke nama user pembuat (submission lama).
+     * Nama yang ditampilkan di daftar/detail/export: nama user pembuat
+     * (submission login), atau "Publik" untuk pengisi tanpa login.
      */
     public function respondentDisplayName(): string
     {
-        $name = is_string($this->respondent_name) ? trim($this->respondent_name) : '';
-
-        if ($name !== '') {
-            return $name;
-        }
-
         $creatorName = $this->creator?->name;
 
         if (is_string($creatorName) && trim($creatorName) !== '') {

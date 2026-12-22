@@ -54,15 +54,12 @@ class PublicFormTest extends T03TestCase
         Form $form,
         array $answers,
         string $guestToken,
-        string $respondentName = 'Budi Jamaah',
         ?string $idempotencyKey = null,
         array $extra = [],
     ): TestResponse {
         return $this->post(route('forms.submit', $form), array_merge([
             'answers' => $answers,
             'idempotency_key' => $idempotencyKey ?? (string) Str::uuid(),
-            'respondent_name' => $respondentName,
-            'respondent_contact' => '081234567890',
             'guest_token' => $guestToken,
         ], $extra));
     }
@@ -122,7 +119,7 @@ class PublicFormTest extends T03TestCase
         $this->get('/admin/forms/'.$form->slug.'/builder')->assertRedirect(route('login'));
     }
 
-    public function test_guest_can_submit_with_metadata_and_guest_submission_is_visible_internal(): void
+    public function test_guest_can_submit_without_login_and_guest_submission_is_visible_internal(): void
     {
         $admin = User::factory()->admin()->create();
         $cs = User::factory()->create(['name' => 'CS Internal']);
@@ -140,8 +137,6 @@ class PublicFormTest extends T03TestCase
 
         $submission = Submission::query()->firstOrFail();
         $this->assertNull($submission->created_by);
-        $this->assertSame('Budi Jamaah', $submission->respondent_name);
-        $this->assertSame('081234567890', $submission->respondent_contact);
         $this->assertSame($guestToken, $submission->guest_token);
 
         $revision = SubmissionRevision::query()->firstOrFail();
@@ -157,14 +152,14 @@ class PublicFormTest extends T03TestCase
                 ->where('submitted', true)
             );
 
-        // Daftar Semua Submission menampilkan nama pengisi.
+        // Daftar Semua Submission menampilkan pengisi "Publik" untuk tamu.
         $this->actingAs($cs)
             ->get(route('submissions.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('submissions/index')
                 ->where('submissions.data.0.id', $submission->id)
-                ->where('submissions.data.0.created_by', ['id' => null, 'name' => 'Budi Jamaah'])
+                ->where('submissions.data.0.created_by', ['id' => null, 'name' => 'Publik'])
             );
 
         // Halaman Respons per form menampilkan nama pengisi dan jawaban.
@@ -173,22 +168,21 @@ class PublicFormTest extends T03TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('forms/submissions/index')
-                ->where('submissions.data.0.created_by', ['id' => null, 'name' => 'Budi Jamaah'])
+                ->where('submissions.data.0.created_by', ['id' => null, 'name' => 'Publik'])
                 ->where('submissions.data.0.values.nama_lengkap', 'Jamaah Satu')
             );
 
-        // Detail submission menampilkan kontak pengisi dan revisi awal tanpa editor user.
+        // Detail submission menampilkan pengisi Publik dan revisi awal tanpa editor user.
         $this->actingAs($cs)
             ->get(route('submissions.show', $submission))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('submissions/show')
-                ->where('submission.created_by', ['id' => null, 'name' => 'Budi Jamaah'])
-                ->where('submission.respondent_contact', '081234567890')
+                ->where('submission.created_by', ['id' => null, 'name' => 'Publik'])
                 ->where('revisions.0.edited_by', null)
             );
 
-        // Export memuat kolom pengisi/kontak_pengisi dan nilai jawaban.
+        // Export memuat kolom pengisi dan nilai jawaban field manual form.
         $export = $this->actingAs($cs)->get(route('submissions.export', [
             'form_id' => $form->id,
             'format' => 'csv',
@@ -196,19 +190,18 @@ class PublicFormTest extends T03TestCase
         $export->assertOk();
         $rows = $this->parseCsv((string) $export->streamedContent());
         $this->assertSame([
-            'submission_id', 'form_version_no', 'pengisi', 'kontak_pengisi', 'submitted_at',
+            'submission_id', 'form_version_no', 'pengisi', 'submitted_at',
             'current_revision_no', 'last_edited_by', 'last_edited_at',
             'Nama Lengkap', 'Alamat', 'Berkas',
         ], $rows[0]);
         $row = array_combine($rows[0], $rows[1]);
         $this->assertIsArray($row);
-        $this->assertSame('Budi Jamaah', $row['pengisi']);
-        $this->assertSame('081234567890', $row['kontak_pengisi']);
+        $this->assertSame('Publik', $row['pengisi']);
         $this->assertSame('Jamaah Satu', $row['Nama Lengkap']);
         $this->assertSame('Jl. Mawar No. 1', $row['Alamat']);
     }
 
-    public function test_guest_submit_validation_honeypot_idempotency_and_logged_in_fallback(): void
+    public function test_guest_submit_validation_honeypot_idempotency_and_logged_in_creator(): void
     {
         $admin = User::factory()->admin()->create();
         $cs = User::factory()->create(['name' => 'CS Pengisi']);
@@ -216,22 +209,14 @@ class PublicFormTest extends T03TestCase
         $guestToken = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
         $answers = ['fld_nama_lengkap' => 'Nama Valid'];
 
-        // Nama pengisi wajib untuk tamu.
-        $this->post(route('forms.submit', $form), [
-            'answers' => $answers,
-            'idempotency_key' => (string) Str::uuid(),
-            'guest_token' => $guestToken,
-        ])->assertSessionHasErrors('respondent_name');
-
         // guest_token wajib untuk tamu.
         $this->post(route('forms.submit', $form), [
             'answers' => $answers,
             'idempotency_key' => (string) Str::uuid(),
-            'respondent_name' => 'Budi',
         ])->assertSessionHasErrors('guest_token');
 
         // Honeypot menolak pengiriman bot.
-        $this->guestSubmit($form, $answers, $guestToken, 'Budi', null, [
+        $this->guestSubmit($form, $answers, $guestToken, null, [
             'website' => 'https://spam.example',
         ])->assertSessionHasErrors('website');
 
@@ -239,21 +224,21 @@ class PublicFormTest extends T03TestCase
 
         // Idempotency: key yang sama dari tamu yang sama mengembalikan submission yang sudah ada.
         $key = (string) Str::uuid();
-        $first = $this->guestSubmit($form, $answers, $guestToken, 'Budi', $key);
+        $first = $this->guestSubmit($form, $answers, $guestToken, $key);
         $first->assertRedirect(route('forms.fill', ['form' => $form, 'submitted' => 1]));
         $submission = Submission::query()->firstOrFail();
 
-        $second = $this->guestSubmit($form, $answers, $guestToken, 'Budi', $key);
+        $second = $this->guestSubmit($form, $answers, $guestToken, $key);
         $second->assertRedirect(route('forms.fill', ['form' => $form, 'submitted' => 1]))
             ->assertSessionHas('info', 'Form ini sudah dikirim sebelumnya.');
 
         // Key sama dari tamu lain ditolak.
-        $this->guestSubmit($form, $answers, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Tamu Lain', $key)
+        $this->guestSubmit($form, $answers, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', $key)
             ->assertSessionHasErrors('idempotency_key');
 
         $this->assertSame(1, Submission::query()->count());
 
-        // User login tetap bisa submit tanpa metadata (fallback ke nama user).
+        // User login tetap tercatat sebagai pembuat user tersebut.
         $this->actingAs($cs)->post(route('forms.submit', $form), [
             'answers' => $answers,
             'idempotency_key' => (string) Str::uuid(),
@@ -261,8 +246,8 @@ class PublicFormTest extends T03TestCase
 
         $loggedInSubmission = Submission::query()->latest('id')->firstOrFail();
         $this->assertSame($cs->id, $loggedInSubmission->created_by);
-        $this->assertSame('CS Pengisi', $loggedInSubmission->respondent_name);
         $this->assertNull($loggedInSubmission->guest_token);
+        $this->assertSame('CS Pengisi', $loggedInSubmission->respondentDisplayName());
     }
 
     public function test_guest_file_upload_ownership_binds_to_guest_submission(): void

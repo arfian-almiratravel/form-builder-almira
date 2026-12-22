@@ -362,8 +362,8 @@ props = {
 - Response halaman memakai header `Cache-Control: no-store, no-cache, must-revalidate, max-age=0` dan `Pragma: no-cache` (middleware `NoStoreResponse`) agar reload/back tidak menampilkan form basi.
 - Frontend melakukan autosave draft (debounce ±1,2 detik) + backup `localStorage` per user+form; jawaban yang belum tersimpan dipulihkan saat reload/back. Idempotency key submit disimpan di `sessionStorage` per tab sampai submit sukses.
 
-- Tamu (tanpa login) tidak memakai draft server: `draft=null`, `files={}`, `upgradeNotice=null`; isian + metadata pengisi disimpan di `localStorage` browser (termasuk `guest_token` acak per form). User login tetap memakai draft server.
-- Halaman publik menampilkan metadata wajib **Nama Pengisi** dan opsional **Kontak / No. WhatsApp**, honeypot anti-bot, serta `noindex, nofollow`.
+- Tamu (tanpa login) tidak memakai draft server: `draft=null`, `files={}`, `upgradeNotice=null`; isian disimpan di `localStorage` browser (termasuk `guest_token` acak per form). User login tetap memakai draft server.
+- Halaman publik tidak menambah field metadata otomatis; identitas pengisi (mis. nama/No. WhatsApp) dibuat manual oleh Admin sebagai field form biasa. Halaman publik memakai honeypot anti-bot serta `noindex, nofollow`.
 - Tamu yang berhasil submit diarahkan ke `/forms/{slug}?submitted=1` (halaman sukses); user login tetap ke `submissions.show`.
 
 ### `PUT /forms/{form}/draft` - `forms.draft.save`
@@ -387,8 +387,6 @@ Body:
 {
     "answers": {},
     "idempotency_key": "uuid-v4",
-    "respondent_name": "Nama Pengisi",
-    "respondent_contact": "0812xxxx",
     "guest_token": "uuid-v4",
     "website": ""
 }
@@ -405,7 +403,7 @@ Aturan:
 - Sukses: redirect ke `submissions.show` dengan `flash.success = "Form berhasil dikirim."`. Frontend memakai `replace: true` sehingga tombol Back tidak kembali ke form yang sudah dikirim; backup lokal dan idempotency key tab dibersihkan.
 - Error: redirect back dengan `errors.answers.<fieldId>` / `errors.answers` / `errors.idempotency_key`; isian, backup lokal, dan idempotency key tetap dipertahankan untuk retry.
 
-- `respondent_name` wajib untuk tamu (fallback nama user untuk user login); `respondent_contact` opsional; `guest_token` wajib UUID untuk tamu; `website` honeypot harus kosong (diisi -> error validasi `website`).
+- `guest_token` wajib UUID untuk tamu; `website` honeypot harus kosong (diisi -> error validasi `website`). Identitas pengisi tidak disimpan sebagai metadata terpisah; Admin/CS dapat menambahkan field form sendiri bila diperlukan.
 - Tamu yang sukses diarahkan ke `/forms/{slug}?submitted=1` dengan `flash.success`; submission tamu memiliki `created_by=null`, `edited_by=null` di revisi 1, dan tidak mengirim email konfirmasi. Key idempotency milik tamu dicek bersama `guest_token`.
 - Transaksi: kunci draft user (jika ada) -> buat `submissions` + `submission_revisions` revisi 1 (`created_by`/`edited_by` = user atau `null`) -> ikat file -> hapus draft -> activity log -> commit -> email hanya untuk user login.
 
@@ -510,7 +508,7 @@ Semua user login. Query: filter yang sama dengan index (`form_id`, `created_by`,
 - `form_id` **wajib**.
 - `format`: `xlsx` (default) atau `csv`.
 
-Response: unduhan file `submissions-form-{form_id}-{Ymd-His}.{xlsx|csv}`. Export memakai seluruh baris terfilter (bukan hanya halaman aktif), revisi terbaru tiap submission, judul kolom field berupa **label field** (label terbaru untuk key yang sama; label ganda diberi akhiran ` (2)`, dst.; kolom merupakan union semua versi published/archived), metadata kolom: `submission_id`, `form_version_no`, `pengisi`, `kontak_pengisi`, `submitted_at`, `current_revision_no`, `last_edited_by`, `last_edited_at` (`pengisi` = nama pengisi publik atau fallback nama user pembuat; `kontak_pengisi` = kontak opsional pengisi). Detail kolom dan sanitasi di `docs/03-form-schema.md` §9 dan `docs/06-acceptance.md`. Catat activity log `submission_exported` (jumlah baris, format, form_id, jumlah filter; tanpa jawaban).
+Response: unduhan file `submissions-form-{form_id}-{Ymd-His}.{xlsx|csv}`. Export memakai seluruh baris terfilter (bukan hanya halaman aktif), revisi terbaru tiap submission, judul kolom field berupa **label field** (label terbaru untuk key yang sama; label ganda diberi akhiran ` (2)`, dst.; kolom merupakan union semua versi published/archived), metadata kolom: `submission_id`, `form_version_no`, `pengisi`, `submitted_at`, `current_revision_no`, `last_edited_by`, `last_edited_at` (`pengisi` = nama user pembuat untuk submission login, atau `Publik` untuk tamu tanpa login). Detail kolom dan sanitasi di `docs/03-form-schema.md` §9 dan `docs/06-acceptance.md`. Catat activity log `submission_exported` (jumlah baris, format, form_id, jumlah filter; tanpa jawaban).
 
 Error: jika `Accept: application/json` → 422 JSON; jika request web → redirect back dengan `errors`/`flash.error` (`form_id` wajib, format tidak valid, dsb).
 

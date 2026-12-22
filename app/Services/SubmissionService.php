@@ -45,8 +45,6 @@ final class SubmissionService
         array $rawAnswers,
         string $idempotencyKey,
         ?string $ipAddress = null,
-        ?string $respondentName = null,
-        ?string $respondentContact = null,
         ?string $guestToken = null,
     ): array {
         $guestTokenNormalized = $guestToken !== null && $guestToken !== ''
@@ -70,7 +68,7 @@ final class SubmissionService
         $formName = $form->name;
 
         try {
-            $submission = DB::transaction(function () use ($form, $user, $rawAnswers, $idempotencyKey, $ipAddress, $respondentName, $respondentContact, $guestTokenNormalized): Submission {
+            $submission = DB::transaction(function () use ($form, $user, $rawAnswers, $idempotencyKey, $ipAddress, $guestTokenNormalized): Submission {
                 $freshForm = Form::query()->find($form->id);
 
                 if ($freshForm === null || $freshForm->status !== FormStatus::Published) {
@@ -109,31 +107,12 @@ final class SubmissionService
                     $guestTokenNormalized,
                 );
 
-                $resolvedRespondentName = $respondentName !== null ? trim($respondentName) : '';
-
-                if ($resolvedRespondentName === '' && $user !== null) {
-                    $resolvedRespondentName = $user->name;
-                }
-
-                if ($resolvedRespondentName === '') {
-                    throw ValidationException::withMessages([
-                        'respondent_name' => ['Nama pengisi wajib diisi.'],
-                    ]);
-                }
-
-                $resolvedRespondentContact = $respondentContact !== null ? trim($respondentContact) : '';
-                $resolvedRespondentContact = $resolvedRespondentContact !== ''
-                    ? $resolvedRespondentContact
-                    : null;
-
                 $now = Carbon::now('UTC');
 
                 $submission = Submission::query()->create([
                     'form_id' => $freshForm->id,
                     'form_version_id' => $published->id,
                     'created_by' => $user?->id,
-                    'respondent_name' => $resolvedRespondentName,
-                    'respondent_contact' => $resolvedRespondentContact,
                     'guest_token' => $user === null ? $guestTokenNormalized : null,
                     'submitted_at' => $now,
                     'current_revision_no' => 1,
