@@ -421,6 +421,158 @@ export function findField(
     return findFieldLocation(schema, fieldId)?.field ?? null;
 }
 
+function isRegionFieldWithLevel(field: FormField, level: RegionLevel): boolean {
+    return field.type === 'region_select' && field.level === level;
+}
+
+/**
+ * Cari field wilayah dengan level tertentu yang paling dekat di atas field
+ * lain (berdasarkan urutan section lalu field di canvas).
+ */
+export function findNearestRegionFieldAbove(
+    schema: FormSchema,
+    fieldId: string,
+    level: RegionLevel,
+): FormField | null {
+    let nearest: FormField | null = null;
+
+    for (const section of schema.sections) {
+        for (const field of section.fields) {
+            if (field.id === fieldId) {
+                return nearest;
+            }
+
+            if (isRegionFieldWithLevel(field, level)) {
+                nearest = field;
+            }
+        }
+    }
+
+    return null;
+}
+
+/**
+ * Cari field wilayah dengan level tertentu yang paling dekat di atas posisi
+ * penyisipan (section + index field) sebelum field baru ditambahkan.
+ */
+export function findNearestRegionFieldAbovePosition(
+    schema: FormSchema,
+    sectionId: string,
+    index: number,
+    level: RegionLevel,
+): FormField | null {
+    let nearest: FormField | null = null;
+
+    for (const section of schema.sections) {
+        if (section.id === sectionId) {
+            const limit = Math.max(0, Math.min(index, section.fields.length));
+
+            for (let i = 0; i < limit; i += 1) {
+                const field = section.fields[i];
+
+                if (isRegionFieldWithLevel(field, level)) {
+                    nearest = field;
+                }
+            }
+
+            return nearest;
+        }
+
+        for (const field of section.fields) {
+            if (isRegionFieldWithLevel(field, level)) {
+                nearest = field;
+            }
+        }
+    }
+
+    return nearest;
+}
+
+/**
+ * Perbaiki tautan field wilayah yang kosong/tidak valid (level induk salah,
+ * field induk hilang) ke kandidat terdekat di atasnya. Tautan yang levelnya
+ * benar tetapi urutannya terbalik tidak diubah agar tetap memunculkan
+ * peringatan validasi.
+ */
+export function relinkInvalidRegionFields(
+    schema: FormSchema,
+    onlyFieldIds?: Set<string>,
+): FormSchema {
+    const fieldMap = new Map<string, FormField>();
+
+    for (const section of schema.sections) {
+        for (const field of section.fields) {
+            fieldMap.set(field.id, field);
+        }
+    }
+
+    let changed = false;
+    const sections = schema.sections.map((section) => {
+        let sectionChanged = false;
+        const fields = section.fields.map((field) => {
+            if (field.type !== 'region_select') {
+                return field;
+            }
+
+            if (onlyFieldIds && !onlyFieldIds.has(field.id)) {
+                return field;
+            }
+
+            const level = field.level;
+
+            if (!level || !REGION_LEVELS.includes(level)) {
+                return field;
+            }
+
+            const parentLevel = REGION_PARENT_LEVEL[level];
+
+            if (parentLevel === null) {
+                if (field.dependsOn === null) {
+                    return field;
+                }
+
+                changed = true;
+                sectionChanged = true;
+
+                return { ...field, dependsOn: null };
+            }
+
+            const currentParent =
+                typeof field.dependsOn === 'string' && field.dependsOn !== ''
+                    ? fieldMap.get(field.dependsOn)
+                    : undefined;
+
+            if (
+                currentParent &&
+                currentParent.type === 'region_select' &&
+                currentParent.level === parentLevel
+            ) {
+                return field;
+            }
+
+            const nextParent = findNearestRegionFieldAbove(
+                schema,
+                field.id,
+                parentLevel,
+            );
+            const nextDependsOn = nextParent?.id ?? '';
+
+            if ((field.dependsOn ?? '') === nextDependsOn) {
+                return field;
+            }
+
+            changed = true;
+            sectionChanged = true;
+
+            return { ...field, dependsOn: nextDependsOn };
+        });
+
+        return sectionChanged ? { ...section, fields } : section;
+    });
+
+    return changed ? { ...schema, sections } : schema;
+}
+
 export function findSection(
     schema: FormSchema,
     sectionId: string | null,
@@ -523,14 +675,16 @@ export function removeSections(
             ),
         }));
 
-    return { ...schema, sections };
+    const next = { ...schema, sections };
+
+    return relinkInvalidRegionFields(next);
 }
 
 export function removeFields(
     schema: FormSchema,
     fieldIds: Set<string>,
 ): FormSchema {
-    return {
+    const next: FormSchema = {
         ...schema,
         sections: schema.sections.map((section) => ({
             ...section,
@@ -539,6 +693,8 @@ export function removeFields(
                 .map((field) => cleanConditionalReferences(field, fieldIds)),
         })),
     };
+
+    return relinkInvalidRegionFields(next);
 }
 
 export function updateSection(
@@ -766,8 +922,27 @@ export function collectSchemaIssues(
     const seenFieldIds = new Set<string>();
     const seenKeys = new Map<string, string>();
     const fieldMap = new Map<string, FormField>();
+    const fieldOrder = new Map<string, number>();
     const answerableFields: FormField[] = [];
     const assetIds = assets ? new Set(assets.map((asset) => asset.id)) : null;
+    let fieldOrderIndex = 0;
+
+    // Daftarkan semua field lebih dulu agar validasi relasi wilayah (field
+    // induk bisa berada setelah field anak) dan urutannya akurat.
+    for (const section of schema.sections ?? []) {
+        if (!Array.isArray(section.fields)) {
+            continue;
+        }
+
+        for (const field of section.fields) {
+            if (typeof field.id === 'string' && field.id !== '') {
+                fieldMap.set(field.id, field);
+                fieldOrder.set(field.id, fieldOrderIndex);
+            }
+
+            fieldOrderIndex += 1;
+        }
+    }
 
     for (const section of schema.sections ?? []) {
         if (typeof section.id !== 'string' || !section.id.startsWith('sec_')) {
@@ -840,6 +1015,7 @@ export function collectSchemaIssues(
                 addFieldIssue,
                 seenKeys,
                 fieldMap,
+                fieldOrder,
                 assetIds,
             );
         }
@@ -949,6 +1125,7 @@ function validateAnswerableField(
     addIssue: (fieldId: string, message: string) => void,
     seenKeys: Map<string, string>,
     fieldMap: Map<string, FormField>,
+    fieldOrder: Map<string, number>,
     assetIds: Set<number> | null,
 ): void {
     void fieldsIssues;
@@ -1083,7 +1260,13 @@ function validateAnswerableField(
             validateOptionsType(field, addIssue, hasDefault);
             break;
         case 'region_select':
-            validateRegionType(field, fieldMap, addIssue, hasDefault);
+            validateRegionType(
+                field,
+                fieldMap,
+                fieldOrder,
+                addIssue,
+                hasDefault,
+            );
             break;
         case 'file_upload':
             validateFileUploadType(field, addIssue, hasDefault);
@@ -1357,6 +1540,7 @@ function validateOptionsType(
 function validateRegionType(
     field: FormField,
     fieldMap: Map<string, FormField>,
+    fieldOrder: Map<string, number>,
     addIssue: (fieldId: string, message: string) => void,
     hasDefault: boolean,
 ): void {
@@ -1407,6 +1591,20 @@ function validateRegionType(
                     field.id,
                     `dependsOn harus level ${REGION_LEVEL_LABELS[parentLevel]}, bukan ${parent.level ? REGION_LEVEL_LABELS[parent.level] : 'tidak valid'}.`,
                 );
+            } else {
+                const parentOrder = fieldOrder.get(dependsOn);
+                const childOrder = fieldOrder.get(field.id);
+
+                if (
+                    parentOrder !== undefined &&
+                    childOrder !== undefined &&
+                    parentOrder > childOrder
+                ) {
+                    addIssue(
+                        field.id,
+                        'Field induk wilayah harus berada di atas field ini (urutan terbalik).',
+                    );
+                }
             }
         }
     }

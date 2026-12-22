@@ -334,6 +334,13 @@ class FormSchemaPublishValidationTest extends TestCase
             'dependsOn' => 'fld_kota',
         ];
         $this->assertPublishRejected($admin, $this->schemaWithFields([$selfDepends]), 'dirinya sendiri');
+
+        // Field induk harus berada di atas field anak (urutan terbalik ditolak).
+        $this->assertPublishRejected(
+            $admin,
+            $this->schemaWithFields([$regencyField, $provinceField]),
+            'urutan terbalik',
+        );
     }
 
     public function test_publish_rejects_invalid_options_and_layout(): void

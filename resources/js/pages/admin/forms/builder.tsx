@@ -53,7 +53,7 @@ import { fieldDisplayLabel } from '@/lib/schema-utils';
 import { ApiError, apiJson, apiUpload, flattenApiErrors } from '@/lib/http';
 import { formatDateTime } from '@/lib/format';
 import {
-    createFieldFromPaletteItem,
+    createPaletteFieldsForInsertion,
     type PaletteItem,
 } from '@/lib/field-registry';
 import {
@@ -68,6 +68,7 @@ import {
     moveFieldToSection,
     moveSectionByOffset,
     normalizeSchema,
+    relinkInvalidRegionFields,
     removeFields,
     removeSections,
     replaceField,
@@ -103,14 +104,6 @@ type ActiveDrag =
     | { kind: 'section'; sectionId: string };
 
 type DropTarget = { sectionId: string; index: number };
-
-function insertAt<T>(items: T[], item: T, index: number): T[] {
-    const next = [...items];
-    const bounded = Math.max(0, Math.min(index, next.length));
-    next.splice(bounded, 0, item);
-
-    return next;
-}
 
 function resolveDropTarget(
     overId: string | number | undefined,
@@ -343,66 +336,80 @@ export default function AdminFormBuilder({
         }
 
         const current = latestSchemaRef.current;
+        let working = current;
         let targetId =
             targetSectionId ??
             resolvedActiveSectionId ??
             current.sections[current.sections.length - 1]?.id ??
             null;
+        let createdSection = false;
 
         if (
             !targetId ||
             !current.sections.some((section) => section.id === targetId)
         ) {
             const newSection = createEmptySection(current);
-            const withSection: FormSchema = {
+            working = {
                 ...current,
                 sections: [...current.sections, newSection],
             };
-            const field = createFieldFromPaletteItem(withSection, item);
-            const next: FormSchema = {
-                ...withSection,
-                sections: withSection.sections.map((section) =>
-                    section.id === newSection.id
-                        ? { ...section, fields: [field] }
-                        : section,
-                ),
-            };
+            targetId = newSection.id;
+            createdSection = true;
+        }
 
-            commitSchema(next);
-            setActiveSectionId(newSection.id);
-            setSelection({ kind: 'field', id: field.id });
-            setInspectorTab('field');
+        const targetSection = working.sections.find(
+            (section) => section.id === targetId,
+        );
 
-            if (!isDesktop) {
-                setPaletteOpen(false);
-                openInspectorOnMobile();
-            }
-
+        if (!targetSection) {
             return;
         }
 
-        targetId = targetSectionId ?? targetId;
+        const insertIndex = createdSection
+            ? 0
+            : index === undefined
+              ? targetSection.fields.length
+              : Math.max(0, Math.min(index, targetSection.fields.length));
 
-        const field = createFieldFromPaletteItem(current, item);
-        const next: FormSchema = {
-            ...current,
-            sections: current.sections.map((section) =>
+        const {
+            fields: fieldsToInsert,
+            field,
+            autoCreatedCount,
+        } = createPaletteFieldsForInsertion(
+            working,
+            item,
+            targetId,
+            insertIndex,
+        );
+
+        let next: FormSchema = {
+            ...working,
+            sections: working.sections.map((section) =>
                 section.id === targetId
                     ? {
                           ...section,
-                          fields:
-                              index === undefined
-                                  ? [...section.fields, field]
-                                  : insertAt(section.fields, field, index),
+                          fields: [
+                              ...section.fields.slice(0, insertIndex),
+                              ...fieldsToInsert,
+                              ...section.fields.slice(insertIndex),
+                          ],
                       }
                     : section,
             ),
         };
 
+        if (item.type === 'region_select') {
+            next = relinkInvalidRegionFields(next);
+        }
+
         commitSchema(next);
         setActiveSectionId(targetId);
         setSelection({ kind: 'field', id: field.id });
         setInspectorTab('field');
+
+        if (autoCreatedCount > 0) {
+            toast.info('Rantai field induk wilayah dibuat otomatis.');
+        }
 
         if (!isDesktop) {
             setPaletteOpen(false);
@@ -531,7 +538,33 @@ export default function AdminFormBuilder({
     };
 
     const handleChangeField = (nextField: FormField): void => {
-        commitSchema((previous) => replaceField(previous, nextField));
+        commitSchema((previous) => {
+            const previousField = findField(previous, nextField.id);
+            let next = replaceField(previous, nextField);
+
+            if (
+                previousField?.type === 'region_select' &&
+                nextField.type === 'region_select' &&
+                previousField.level !== nextField.level
+            ) {
+                const affected = new Set<string>([nextField.id]);
+
+                for (const section of next.sections) {
+                    for (const field of section.fields) {
+                        if (
+                            field.type === 'region_select' &&
+                            field.dependsOn === nextField.id
+                        ) {
+                            affected.add(field.id);
+                        }
+                    }
+                }
+
+                next = relinkInvalidRegionFields(next, affected);
+            }
+
+            return next;
+        });
     };
 
     const handleChangeSection = (nextSection: FormSection): void => {
@@ -1588,9 +1621,10 @@ export default function AdminFormBuilder({
                             {dependentFieldCount} field lain merujuk field ini
                         </AlertTitle>
                         <AlertDescription>
-                            Referensi logika tampil (visibleWhen) atau field
-                            induk wilayah yang menunjuk field ini akan
-                            dibersihkan otomatis.
+                            Referensi logika tampil (visibleWhen) akan
+                            dibersihkan otomatis. Field anak wilayah akan
+                            diarahkan ke field induk lain yang sesuai di
+                            atasnya, atau dikosongkan bila tidak ada.
                         </AlertDescription>
                     </Alert>
                 )}

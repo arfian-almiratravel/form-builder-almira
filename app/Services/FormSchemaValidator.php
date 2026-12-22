@@ -176,10 +176,13 @@ final class FormSchemaValidator
 
         /** @var array<string, array{type: FieldType, field: array<array-key, mixed>}> $fieldsById */
         $fieldsById = [];
+        /** @var array<string, int> $fieldOrder */
+        $fieldOrder = [];
         /** @var list<int> $referencedAssetIds */
         $referencedAssetIds = [];
         $seenKeys = [];
         $answerableCount = 0;
+        $fieldOrderIndex = 0;
 
         foreach ($sections as $sectionIndex => $section) {
             if (! is_array($section)) {
@@ -213,6 +216,11 @@ final class FormSchemaValidator
                 }
 
                 $fieldLabel = "Field {$fieldId}";
+
+                if (! isset($fieldOrder[$fieldId])) {
+                    $fieldOrder[$fieldId] = $fieldOrderIndex;
+                }
+                $fieldOrderIndex++;
 
                 if (! isset($fieldsById[$fieldId])) {
                     $fieldsById[$fieldId] = ['type' => $type, 'field' => $field];
@@ -300,7 +308,7 @@ final class FormSchemaValidator
                 continue;
             }
 
-            $this->validateRegionDependsOn($fieldId, $info['field'], $fieldsById, $errors);
+            $this->validateRegionDependsOn($fieldId, $info['field'], $fieldsById, $fieldOrder, $errors);
         }
 
         $this->validateVisibleWhenCycles($fieldsById, $errors);
@@ -1008,12 +1016,14 @@ final class FormSchemaValidator
     /**
      * @param  array<array-key, mixed>  $field
      * @param  array<string, array{type: FieldType, field: array<array-key, mixed>}>  $fieldsById
+     * @param  array<string, int>  $fieldOrder
      * @param  list<string>  $errors
      */
     private function validateRegionDependsOn(
         string $fieldId,
         array $field,
         array $fieldsById,
+        array $fieldOrder,
         array &$errors,
     ): void {
         $levelValue = $field['level'] ?? null;
@@ -1065,6 +1075,15 @@ final class FormSchemaValidator
 
         if ($actualParentLevel !== $parentLevel) {
             $errors[] = "Field {$fieldId}: dependsOn harus level {$parentLevel->value}, bukan ".($actualParentLevel->value ?? 'tidak valid').'.';
+
+            return;
+        }
+
+        $parentOrder = $fieldOrder[$dependsOn] ?? null;
+        $currentOrder = $fieldOrder[$fieldId] ?? null;
+
+        if ($parentOrder !== null && $currentOrder !== null && $parentOrder > $currentOrder) {
+            $errors[] = "Field {$fieldId}: field induk wilayah harus berada di atas field ini (urutan terbalik).";
         }
     }
 

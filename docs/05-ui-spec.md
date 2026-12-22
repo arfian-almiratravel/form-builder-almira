@@ -139,7 +139,7 @@ Layout 3 panel (desktop):
 2. **Panel kiri — Palette** (lebar ~260px, scroll): field dikelompokkan:
     - Input: Teks, Teks Panjang, Email, Telepon, Angka, Currency (Rp), Counter, Tanggal (hari/bulan/tahun)
     - Pilihan: Dropdown, Radio
-    - Wilayah: Provinsi, Kabupaten/Kota, Kecamatan, Desa (pilih level saat menambah; dependsOn diatur di inspector)
+    - Wilayah: Provinsi, Kabupaten/Kota, Kecamatan, Desa. Menambah field wilayah (klik/drag) otomatis melengkapi rantai field induk yang belum ada di atasnya dan menautkan tiap field ke kandidat level induk terdekat di atas posisi field (Opsi A); label field hasil pembuatan otomatis tetap dapat diubah manual.
     - File: Upload File/Gambar
     - Presentasi: Judul, Paragraf, Gambar
       Setiap item dapat diklik (tambah ke section aktif/terakhir) atau di-drag ke canvas.
@@ -147,10 +147,11 @@ Layout 3 panel (desktop):
     - Field card: ikon tipe, label (atau teks ringkas untuk blok presentasi), badge "Wajib", badge lebar (`6/12`), indikator "Logika" jika `visibleWhen` ada, tombol duplikat, hapus, drag handle. Klik memilih field.
     - Drag & drop dengan dnd-kit: PointerSensor (activation distance ≥ 6px) + KeyboardSensor; drag handle khusus; DragOverlay; field dapat diurutkan dalam section dan dipindah antar-section; section dapat diurutkan. Sediakan aksi keyboard/menu naik-turun sebagai fallback.
     - Duplikat field membuat ID baru dan membersihkan referensi `dependsOn`/`visibleWhen` yang menunjuk diri sendiri; key disarankan unik (mis. suffix `_copy`).
-    - Hapus field: dialog konfirmasi; jika field direferensikan kondisi field lain, tampilkan peringatan bahwa kondisi terkait akan dihapus/dibersihkan atau harus diperbaiki sebelum publish. Jangan biarkan referensi menggantung setelah publish.
+    - Hapus field: dialog konfirmasi; jika field direferensikan kondisi field lain, tampilkan peringatan bahwa kondisi terkait akan dihapus/dibersihkan atau harus diperbaiki sebelum publish. Jangan biarkan referensi menggantung setelah publish. Untuk field wilayah, menghapus field induk otomatis mengarahkan field anak ke kandidat induk lain yang sesuai di atasnya; jika tidak ada, `dependsOn` dikosongkan dan muncul peringatan.
+    - Urutan wilayah: menambah field wilayah otomatis berurutan; memindahkan field/section manual yang membuat field induk berada di bawah field anak memunculkan peringatan urutan terbalik di builder dan publish ditolak sampai diperbaiki.
 4. **Panel kanan — Inspector** (lebar ~340px, scroll): tab atas **Field** dan **Form**.
     - Tab Field (aktif saat field dipilih; jika belum ada, empty state "Pilih field untuk mengatur properti"):
-        - Field answerable: Umum (label, placeholder, help text, required, lebar 1-12), Validasi (sesuai tipe: min/max length, min/max number/currency/stepper, min/max date, options editor untuk select/radio, layout radio 1-3 kolom, konfigurasi region level + dependsOn, file multiple/maxFiles/accept), Logika (`visibleWhen`: toggle aktif, logic all/any, daftar kondisi field+operator+value, validasi referensi). Key internal field tidak ditampilkan/diedit di UI; dibuat/dinormalisasi otomatis dari label atau tipe field.
+        - Field answerable: Umum (label, placeholder, help text, required, lebar 1-12), Validasi (sesuai tipe: min/max length, min/max number/currency/stepper, min/max date, options editor untuk select/radio, layout radio 1-3 kolom, konfigurasi region level + dependsOn, file multiple/maxFiles/accept), Logika (`visibleWhen`: toggle aktif, logic all/any, daftar kondisi field+operator+value, validasi referensi). Key internal field tidak ditampilkan/diedit di UI; dibuat/dinormalisasi otomatis dari label atau tipe field. Untuk field wilayah, Field Induk terisi otomatis ke kandidat terdekat di atas tetapi tetap dapat diubah manual; kandidat yang berada di bawah field ditandai; mengubah Level Wilayah manual otomatis mengarahkan ulang Field Induk ke kandidat sesuai di atasnya.
         - Blok presentasi: teks/level, asset gambar (pilih dari `assets` atau upload baru), alt, caption, lebar.
     - Tab Form: Pengaturan form:
         - Header: upload/pilih logo, judul, subjudul.

@@ -25,6 +25,7 @@ import {
     REGION_LEVEL_LABELS,
     REGION_PARENT_LEVEL,
     fieldDisplayLabel,
+    findNearestRegionFieldAbove,
     isAnswerableField,
 } from '@/lib/schema-utils';
 import type {
@@ -155,17 +156,22 @@ export function FieldInspector({
 
     const validation = field.validation ?? {};
     const options = field.options ?? [];
-    const regionFields: FormField[] = [];
+    const regionFields: Array<{ field: FormField; order: number }> = [];
+    let fieldOrderIndex = 0;
+    let currentFieldOrder = -1;
 
     for (const section of schema.sections ?? []) {
         for (const item of section.fields ?? []) {
-            if (
+            if (item.id === field.id) {
+                currentFieldOrder = fieldOrderIndex;
+            } else if (
                 isAnswerableField(item) &&
-                item.type === 'region_select' &&
-                item.id !== field.id
+                item.type === 'region_select'
             ) {
-                regionFields.push(item);
+                regionFields.push({ field: item, order: fieldOrderIndex });
             }
+
+            fieldOrderIndex += 1;
         }
     }
 
@@ -173,11 +179,11 @@ export function FieldInspector({
     const parentCandidates =
         parentLevel === null
             ? []
-            : regionFields.filter((item) => item.level === parentLevel);
+            : regionFields.filter((entry) => entry.field.level === parentLevel);
     const currentDependsOn = field.dependsOn ?? '';
     const missingParentOption =
         currentDependsOn !== '' &&
-        !parentCandidates.some((item) => item.id === currentDependsOn);
+        !parentCandidates.some((entry) => entry.field.id === currentDependsOn);
 
     const accept = field.accept ?? [...ALLOWED_ACCEPT_MIMES];
 
@@ -614,7 +620,7 @@ export function FieldInspector({
             {field.type === 'region_select' ? (
                 <InspectorSection
                     title="Wilayah"
-                    description="Level menentukan field induk yang wajib dipilih."
+                    description="Level dan field induk terisi otomatis saat field ditambahkan; tetap dapat diubah manual."
                 >
                     <InspectorItem
                         label="Level wilayah"
@@ -629,15 +635,14 @@ export function FieldInspector({
                                 let nextDependsOn: string | null = null;
 
                                 if (nextParentLevel !== null) {
-                                    const currentParent = regionFields.find(
-                                        (item) => item.id === field.dependsOn,
-                                    );
+                                    const nextParent =
+                                        findNearestRegionFieldAbove(
+                                            schema,
+                                            field.id,
+                                            nextParentLevel,
+                                        );
 
-                                    nextDependsOn =
-                                        currentParent &&
-                                        currentParent.level === nextParentLevel
-                                            ? currentParent.id
-                                            : '';
+                                    nextDependsOn = nextParent?.id ?? '';
                                 }
 
                                 patch({
@@ -671,7 +676,7 @@ export function FieldInspector({
                         <InspectorItem
                             label={`Field induk (${REGION_LEVEL_LABELS[parentLevel]})`}
                             htmlFor="inspector-region-depends"
-                            hint="Field induk harus bertipe Wilayah dengan level yang sesuai."
+                            hint="Field induk harus bertipe Wilayah dengan level sesuai dan berada di atas field ini."
                             required
                         >
                             <Select
@@ -706,12 +711,16 @@ export function FieldInspector({
                                             {currentDependsOn} (tidak valid)
                                         </SelectItem>
                                     )}
-                                    {parentCandidates.map((item) => (
+                                    {parentCandidates.map((entry) => (
                                         <SelectItem
-                                            key={item.id}
-                                            value={item.id}
+                                            key={entry.field.id}
+                                            value={entry.field.id}
                                         >
-                                            {fieldDisplayLabel(item)}
+                                            {fieldDisplayLabel(entry.field)}
+                                            {currentFieldOrder >= 0 &&
+                                            entry.order > currentFieldOrder
+                                                ? ' (di bawah field ini)'
+                                                : ''}
                                         </SelectItem>
                                     ))}
                                 </SelectContent>

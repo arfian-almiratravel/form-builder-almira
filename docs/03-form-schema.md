@@ -164,6 +164,7 @@ Tidak ada tipe lain di MVP (tidak ada checkbox group, multi-select, tabel, formu
     - `regency`: ID field `region_select` level `province`.
     - `district`: ID field `region_select` level `regency`.
     - `village`: ID field `region_select` level `district`.
+- Urutan: field induk (`dependsOn`) wajib berada **sebelum/di atas** field anak dalam urutan flatten schema (urutan section lalu field). Field anak yang berada di atas field induknya ditolak saat publish dengan error urutan terbalik.
 - Nilai final: kode wilayah string yang ada di tabel level tersebut, atau null.
 - Validasi final tambahan:
     - Jika jawaban field ini terisi, jawaban field induk (`dependsOn`) harus ada dan tidak kosong, dan `parent_code` wilayah ini harus sama dengan kode jawaban induk.
@@ -289,7 +290,7 @@ Semua aturan §1–§5 wajib terpenuhi, ditambah:
 - Semua `id` section/field unik; semua `key` unik; label tidak kosong; key valid.
 - `options` valid dan cukup; `validation` valid; `defaultValue` valid.
 - `visibleWhen` valid, mereferensikan field yang ada, tanpa siklus.
-- `region_select.dependsOn` valid sesuai level.
+- `region_select.dependsOn` valid sesuai level dan field induk berada sebelum/di atas field anak (urutan terbalik ditolak).
 - `image.assetId` ada di `form_assets` milik form.
 - `settings.header.assetId` (jika ada) ada di `form_assets` milik form.
 - Semua warna hex valid; batas panjang teks terpenuhi.
