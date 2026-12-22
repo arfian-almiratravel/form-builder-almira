@@ -23,7 +23,6 @@ import type { LucideIcon } from 'lucide-react';
 import {
     ALLOWED_ACCEPT_MIMES,
     REGION_LEVELS,
-    findNearestRegionFieldAbovePosition,
     uniqueFieldId,
     uniqueKey,
 } from '@/lib/schema-utils';
@@ -412,15 +411,14 @@ export type PaletteFieldInsertion = {
 };
 
 /**
- * Buat field dari palette. Untuk field wilayah dengan Opsi A, lengkapi rantai
- * induk yang belum ada di atas posisi target dan tautkan semuanya otomatis.
- * Label field hasil pembuatan tetap field biasa yang dapat diubah manual.
+ * Buat field dari palette. Untuk field wilayah (Opsi A), selalu buat satu
+ * rantai lengkap Provinsi → Kabupaten/Kota → Kecamatan → Desa berurutan dan
+ * tautkan semuanya otomatis. Label field tetap dapat diubah manual.
  */
 export function createPaletteFieldsForInsertion(
     schema: FormSchema,
     item: PaletteItem,
     targetSectionId: string,
-    targetIndex: number,
 ): PaletteFieldInsertion {
     if (item.type !== 'region_select') {
         const field = createFieldFromPaletteItem(schema, item);
@@ -429,9 +427,8 @@ export function createPaletteFieldsForInsertion(
     }
 
     const targetLevel = item.level ?? 'province';
-    const targetLevelIndex = REGION_LEVELS.indexOf(targetLevel);
 
-    if (targetLevelIndex < 0) {
+    if (!REGION_LEVELS.includes(targetLevel)) {
         const field = createFieldFromPaletteItem(schema, item);
 
         return { fields: [field], field, autoCreatedCount: 0 };
@@ -439,7 +436,8 @@ export function createPaletteFieldsForInsertion(
 
     let workingSchema = schema;
     let parent: FormField | null = null;
-    let createdAncestors: FormField[] = [];
+    const fields: FormField[] = [];
+    let targetField: FormField | null = null;
 
     const appendToWorkingSchema = (field: FormField): void => {
         workingSchema = {
@@ -452,59 +450,47 @@ export function createPaletteFieldsForInsertion(
         };
     };
 
-    for (const level of REGION_LEVELS.slice(0, targetLevelIndex + 1)) {
+    for (const level of REGION_LEVELS) {
+        let current: FormField;
+
         if (level === targetLevel) {
-            const target = createFieldFromPaletteItem(workingSchema, item);
-            const linkedTarget: FormField =
-                targetLevel === 'province'
-                    ? { ...target, dependsOn: null }
-                    : { ...target, dependsOn: parent?.id ?? '' };
+            current = createFieldFromPaletteItem(workingSchema, item);
+        } else {
+            const paletteItem = PALETTE_ITEMS.find(
+                (entry) =>
+                    entry.type === 'region_select' && entry.level === level,
+            );
 
-            return {
-                fields: [...createdAncestors, linkedTarget],
-                field: linkedTarget,
-                autoCreatedCount: createdAncestors.length,
-            };
-        }
-
-        const existing = findNearestRegionFieldAbovePosition(
-            schema,
-            targetSectionId,
-            targetIndex,
-            level,
-        );
-
-        if (existing) {
-            parent = existing;
-
-            if (createdAncestors.length > 0) {
-                createdAncestors = [];
-                workingSchema = schema;
+            if (!paletteItem) {
+                continue;
             }
 
-            continue;
+            current = createFieldFromPaletteItem(workingSchema, paletteItem);
         }
 
-        const paletteItem = PALETTE_ITEMS.find(
-            (entry) => entry.type === 'region_select' && entry.level === level,
-        );
-
-        if (!paletteItem) {
-            continue;
-        }
-
-        const created = createFieldFromPaletteItem(workingSchema, paletteItem);
         const linked: FormField =
             level === 'province'
-                ? { ...created, dependsOn: null }
-                : { ...created, dependsOn: parent?.id ?? '' };
+                ? { ...current, dependsOn: null }
+                : { ...current, dependsOn: parent?.id ?? '' };
 
-        createdAncestors.push(linked);
+        fields.push(linked);
         appendToWorkingSchema(linked);
         parent = linked;
+
+        if (level === targetLevel) {
+            targetField = linked;
+        }
     }
 
-    const fallback = createFieldFromPaletteItem(workingSchema, item);
+    if (targetField === null) {
+        const fallback = createFieldFromPaletteItem(schema, item);
 
-    return { fields: [fallback], field: fallback, autoCreatedCount: 0 };
+        return { fields: [fallback], field: fallback, autoCreatedCount: 0 };
+    }
+
+    return {
+        fields,
+        field: targetField,
+        autoCreatedCount: fields.length - 1,
+    };
 }

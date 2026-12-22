@@ -375,12 +375,7 @@ export default function AdminFormBuilder({
             fields: fieldsToInsert,
             field,
             autoCreatedCount,
-        } = createPaletteFieldsForInsertion(
-            working,
-            item,
-            targetId,
-            insertIndex,
-        );
+        } = createPaletteFieldsForInsertion(working, item, targetId);
 
         let next: FormSchema = {
             ...working,
@@ -408,7 +403,9 @@ export default function AdminFormBuilder({
         setInspectorTab('field');
 
         if (autoCreatedCount > 0) {
-            toast.info('Rantai field induk wilayah dibuat otomatis.');
+            toast.info(
+                'Rantai wilayah lengkap (Provinsi → Desa) dibuat otomatis.',
+            );
         }
 
         if (!isDesktop) {

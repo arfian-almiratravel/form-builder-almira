@@ -452,43 +452,6 @@ export function findNearestRegionFieldAbove(
 }
 
 /**
- * Cari field wilayah dengan level tertentu yang paling dekat di atas posisi
- * penyisipan (section + index field) sebelum field baru ditambahkan.
- */
-export function findNearestRegionFieldAbovePosition(
-    schema: FormSchema,
-    sectionId: string,
-    index: number,
-    level: RegionLevel,
-): FormField | null {
-    let nearest: FormField | null = null;
-
-    for (const section of schema.sections) {
-        if (section.id === sectionId) {
-            const limit = Math.max(0, Math.min(index, section.fields.length));
-
-            for (let i = 0; i < limit; i += 1) {
-                const field = section.fields[i];
-
-                if (isRegionFieldWithLevel(field, level)) {
-                    nearest = field;
-                }
-            }
-
-            return nearest;
-        }
-
-        for (const field of section.fields) {
-            if (isRegionFieldWithLevel(field, level)) {
-                nearest = field;
-            }
-        }
-    }
-
-    return nearest;
-}
-
-/**
  * Perbaiki tautan field wilayah yang kosong/tidak valid (level induk salah,
  * field induk hilang) ke kandidat terdekat di atasnya. Tautan yang levelnya
  * benar tetapi urutannya terbalik tidak diubah agar tetap memunculkan

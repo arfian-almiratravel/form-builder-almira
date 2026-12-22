@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { AssetPicker } from '@/components/builder/asset-picker';
 import {
     InspectorItem,
@@ -181,6 +181,11 @@ export function FieldInspector({
             ? []
             : regionFields.filter((entry) => entry.field.level === parentLevel);
     const currentDependsOn = field.dependsOn ?? '';
+    const currentParentField =
+        currentDependsOn !== ''
+            ? (regionFields.find((entry) => entry.field.id === currentDependsOn)
+                  ?.field ?? null)
+            : null;
     const missingParentOption =
         currentDependsOn !== '' &&
         !parentCandidates.some((entry) => entry.field.id === currentDependsOn);
@@ -620,113 +625,151 @@ export function FieldInspector({
             {field.type === 'region_select' ? (
                 <InspectorSection
                     title="Wilayah"
-                    description="Level dan field induk terisi otomatis saat field ditambahkan; tetap dapat diubah manual."
+                    description="Level dan field induk terisi otomatis saat field ditambahkan."
                 >
-                    <InspectorItem
-                        label="Level wilayah"
-                        htmlFor="inspector-region-level"
-                    >
-                        <Select
-                            value={field.level ?? 'province'}
-                            onValueChange={(value) => {
-                                const nextLevel = value as RegionLevel;
-                                const nextParentLevel =
-                                    REGION_PARENT_LEVEL[nextLevel];
-                                let nextDependsOn: string | null = null;
+                    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs">
+                        <dt className="text-muted-foreground">Level</dt>
+                        <dd className="font-medium text-foreground">
+                            {field.level
+                                ? REGION_LEVEL_LABELS[field.level]
+                                : '—'}
+                        </dd>
+                        <dt className="text-muted-foreground">Induk</dt>
+                        <dd className="font-medium text-foreground">
+                            {parentLevel === null
+                                ? 'Tidak diperlukan'
+                                : currentParentField
+                                  ? fieldDisplayLabel(currentParentField)
+                                  : 'Belum ditautkan'}
+                        </dd>
+                    </dl>
 
-                                if (nextParentLevel !== null) {
-                                    const nextParent =
-                                        findNearestRegionFieldAbove(
-                                            schema,
-                                            field.id,
-                                            nextParentLevel,
-                                        );
-
-                                    nextDependsOn = nextParent?.id ?? '';
-                                }
-
-                                patch({
-                                    level: nextLevel,
-                                    dependsOn: nextDependsOn,
-                                });
-                            }}
-                            disabled={disabled}
-                        >
-                            <SelectTrigger
-                                id="inspector-region-level"
-                                className="w-full"
+                    <details className="group rounded-lg border border-border bg-card">
+                        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs font-medium text-foreground select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+                            Pengaturan lanjutan
+                            <ChevronDown
+                                className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                                aria-hidden="true"
+                            />
+                        </summary>
+                        <div className="space-y-3 border-t border-border p-3">
+                            <InspectorItem
+                                label="Level wilayah"
+                                htmlFor="inspector-region-level"
                             >
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {REGION_LEVELS.map((level) => (
-                                    <SelectItem key={level} value={level}>
-                                        {REGION_LEVEL_LABELS[level]}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                    </InspectorItem>
+                                <Select
+                                    value={field.level ?? 'province'}
+                                    onValueChange={(value) => {
+                                        const nextLevel = value as RegionLevel;
+                                        const nextParentLevel =
+                                            REGION_PARENT_LEVEL[nextLevel];
+                                        let nextDependsOn: string | null = null;
 
-                    {parentLevel === null ? (
-                        <p className="text-xs text-muted-foreground">
-                            Level provinsi tidak memerlukan field induk.
-                        </p>
-                    ) : (
-                        <InspectorItem
-                            label={`Field induk (${REGION_LEVEL_LABELS[parentLevel]})`}
-                            htmlFor="inspector-region-depends"
-                            hint="Field induk harus bertipe Wilayah dengan level sesuai dan berada di atas field ini."
-                            required
-                        >
-                            <Select
-                                value={
-                                    currentDependsOn === ''
-                                        ? NONE_VALUE
-                                        : currentDependsOn
-                                }
-                                onValueChange={(value) =>
-                                    patch({
-                                        dependsOn:
-                                            value === NONE_VALUE ? '' : value,
-                                    })
-                                }
-                                disabled={disabled}
-                            >
-                                <SelectTrigger
-                                    id="inspector-region-depends"
-                                    className="w-full"
+                                        if (nextParentLevel !== null) {
+                                            const nextParent =
+                                                findNearestRegionFieldAbove(
+                                                    schema,
+                                                    field.id,
+                                                    nextParentLevel,
+                                                );
+
+                                            nextDependsOn =
+                                                nextParent?.id ?? '';
+                                        }
+
+                                        patch({
+                                            level: nextLevel,
+                                            dependsOn: nextDependsOn,
+                                        });
+                                    }}
+                                    disabled={disabled}
                                 >
-                                    <SelectValue placeholder="Pilih field induk" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value={NONE_VALUE}>
-                                        Pilih field induk…
-                                    </SelectItem>
-                                    {missingParentOption && (
-                                        <SelectItem
-                                            value={currentDependsOn}
-                                            disabled
+                                    <SelectTrigger
+                                        id="inspector-region-level"
+                                        className="w-full"
+                                    >
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {REGION_LEVELS.map((level) => (
+                                            <SelectItem
+                                                key={level}
+                                                value={level}
+                                            >
+                                                {REGION_LEVEL_LABELS[level]}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </InspectorItem>
+
+                            {parentLevel === null ? (
+                                <p className="text-xs text-muted-foreground">
+                                    Level provinsi tidak memerlukan field induk.
+                                </p>
+                            ) : (
+                                <InspectorItem
+                                    label={`Field induk (${REGION_LEVEL_LABELS[parentLevel]})`}
+                                    htmlFor="inspector-region-depends"
+                                    hint="Field induk harus bertipe Wilayah dengan level sesuai dan berada di atas field ini."
+                                    required
+                                >
+                                    <Select
+                                        value={
+                                            currentDependsOn === ''
+                                                ? NONE_VALUE
+                                                : currentDependsOn
+                                        }
+                                        onValueChange={(value) =>
+                                            patch({
+                                                dependsOn:
+                                                    value === NONE_VALUE
+                                                        ? ''
+                                                        : value,
+                                            })
+                                        }
+                                        disabled={disabled}
+                                    >
+                                        <SelectTrigger
+                                            id="inspector-region-depends"
+                                            className="w-full"
                                         >
-                                            {currentDependsOn} (tidak valid)
-                                        </SelectItem>
-                                    )}
-                                    {parentCandidates.map((entry) => (
-                                        <SelectItem
-                                            key={entry.field.id}
-                                            value={entry.field.id}
-                                        >
-                                            {fieldDisplayLabel(entry.field)}
-                                            {currentFieldOrder >= 0 &&
-                                            entry.order > currentFieldOrder
-                                                ? ' (di bawah field ini)'
-                                                : ''}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </InspectorItem>
-                    )}
+                                            <SelectValue placeholder="Pilih field induk" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value={NONE_VALUE}>
+                                                Pilih field induk…
+                                            </SelectItem>
+                                            {missingParentOption && (
+                                                <SelectItem
+                                                    value={currentDependsOn}
+                                                    disabled
+                                                >
+                                                    {currentDependsOn} (tidak
+                                                    valid)
+                                                </SelectItem>
+                                            )}
+                                            {parentCandidates.map((entry) => (
+                                                <SelectItem
+                                                    key={entry.field.id}
+                                                    value={entry.field.id}
+                                                >
+                                                    {fieldDisplayLabel(
+                                                        entry.field,
+                                                    )}
+                                                    {currentFieldOrder >= 0 &&
+                                                    entry.order >
+                                                        currentFieldOrder
+                                                        ? ' (di bawah field ini)'
+                                                        : ''}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </InspectorItem>
+                            )}
+                        </div>
+                    </details>
                 </InspectorSection>
             ) : null}
 

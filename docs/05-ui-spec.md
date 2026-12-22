@@ -139,7 +139,7 @@ Layout 3 panel (desktop):
 2. **Panel kiri — Palette** (lebar ~260px, scroll): field dikelompokkan:
     - Input: Teks, Teks Panjang, Email, Telepon, Angka, Currency (Rp), Counter, Tanggal (hari/bulan/tahun)
     - Pilihan: Dropdown, Radio
-    - Wilayah: Provinsi, Kabupaten/Kota, Kecamatan, Desa. Menambah field wilayah (klik/drag) otomatis melengkapi rantai field induk yang belum ada di atasnya dan menautkan tiap field ke kandidat level induk terdekat di atas posisi field (Opsi A); label field hasil pembuatan otomatis tetap dapat diubah manual.
+    - Wilayah: Provinsi, Kabupaten/Kota, Kecamatan, Desa. Menambah field wilayah apa pun dari palette (klik/drag) otomatis membuat satu rantai lengkap Provinsi → Kabupaten/Kota → Kecamatan → Desa berurutan di posisi field dan saling tertaut; field yang ditambahkan menjadi field terpilih, dan setiap penambahan membuat blok rantai baru (cocok untuk dua alamat). Label field hasil pembuatan otomatis tetap dapat diubah manual.
     - File: Upload File/Gambar
     - Presentasi: Judul, Paragraf, Gambar
       Setiap item dapat diklik (tambah ke section aktif/terakhir) atau di-drag ke canvas.
@@ -151,7 +151,7 @@ Layout 3 panel (desktop):
     - Urutan wilayah: menambah field wilayah otomatis berurutan; memindahkan field/section manual yang membuat field induk berada di bawah field anak memunculkan peringatan urutan terbalik di builder dan publish ditolak sampai diperbaiki.
 4. **Panel kanan — Inspector** (lebar ~340px, scroll): tab atas **Field** dan **Form**.
     - Tab Field (aktif saat field dipilih; jika belum ada, empty state "Pilih field untuk mengatur properti"):
-        - Field answerable: Umum (label, placeholder, help text, required, lebar 1-12), Validasi (sesuai tipe: min/max length, min/max number/currency/stepper, min/max date, options editor untuk select/radio, layout radio 1-3 kolom, konfigurasi region level + dependsOn, file multiple/maxFiles/accept), Logika (`visibleWhen`: toggle aktif, logic all/any, daftar kondisi field+operator+value, validasi referensi). Key internal field tidak ditampilkan/diedit di UI; dibuat/dinormalisasi otomatis dari label atau tipe field. Untuk field wilayah, Field Induk terisi otomatis ke kandidat terdekat di atas tetapi tetap dapat diubah manual; kandidat yang berada di bawah field ditandai; mengubah Level Wilayah manual otomatis mengarahkan ulang Field Induk ke kandidat sesuai di atasnya.
+        - Field answerable: Umum (label, placeholder, help text, required, lebar 1-12), Validasi (sesuai tipe: min/max length, min/max number/currency/stepper, min/max date, options editor untuk select/radio, layout radio 1-3 kolom, konfigurasi region level + dependsOn, file multiple/maxFiles/accept), Logika (`visibleWhen`: toggle aktif, logic all/any, daftar kondisi field+operator+value, validasi referensi). Key internal field tidak ditampilkan/diedit di UI; dibuat/dinormalisasi otomatis dari label atau tipe field. Untuk field wilayah, Inspector menampilkan ringkasan read-only Level dan Induk; kontrol ubah Level Wilayah dan Field Induk disembunyikan di bagian **Pengaturan lanjutan** yang tertutup secara default. Jika dibuka, Field Induk dapat diubah manual (kandidat di bawah field ditandai) dan mengubah Level Wilayah otomatis mengarahkan ulang Field Induk ke kandidat sesuai di atasnya.
         - Blok presentasi: teks/level, asset gambar (pilih dari `assets` atau upload baru), alt, caption, lebar.
     - Tab Form: Pengaturan form:
         - Header: upload/pilih logo, judul, subjudul.
