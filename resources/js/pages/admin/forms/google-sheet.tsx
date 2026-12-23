@@ -5,13 +5,20 @@ import {
     CheckCircle2,
     ExternalLink,
     FileSpreadsheet,
+    History,
     Info,
     Loader2,
+    Pencil,
+    Plus,
     RefreshCw,
+    RotateCcw,
     Save,
+    Trash2,
+    X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { ConfirmDialog } from '@/components/app/confirm-dialog';
 import { PageHeader } from '@/components/app/page-header';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -25,6 +32,7 @@ import { ApiError, apiJson, flattenApiErrors } from '@/lib/http';
 import type {
     AdminFormGoogleSheetIntegration,
     AdminFormGoogleSheetProps,
+    AdminFormGoogleSheetSyncLog,
 } from '@/types';
 
 type TestConnectionResponse = {
@@ -37,9 +45,19 @@ type TestConnectionResponse = {
 };
 
 type ConfigFormData = {
+    name: string;
     spreadsheet_id: string;
     sheet_name: string;
     is_active: boolean;
+    export_existing: boolean;
+};
+
+const DEFAULT_FORM: ConfigFormData = {
+    name: '',
+    spreadsheet_id: '',
+    sheet_name: 'Submission',
+    is_active: true,
+    export_existing: true,
 };
 
 function syncStatusLabel(
@@ -77,53 +95,129 @@ function syncStatusVariant(
     return 'outline';
 }
 
+function logStatusLabel(status: AdminFormGoogleSheetSyncLog['status']): string {
+    switch (status) {
+        case 'delivered':
+            return 'Delivered';
+        case 'failed':
+            return 'Gagal';
+        case 'deleted':
+            return 'Dihapus dari sheet';
+        default:
+            return 'Menunggu';
+    }
+}
+
+function logStatusVariant(
+    status: AdminFormGoogleSheetSyncLog['status'],
+): 'default' | 'secondary' | 'destructive' | 'outline' {
+    if (status === 'delivered') {
+        return 'default';
+    }
+
+    if (status === 'failed') {
+        return 'destructive';
+    }
+
+    if (status === 'pending') {
+        return 'secondary';
+    }
+
+    return 'outline';
+}
+
 export default function AdminFormGoogleSheet({
     form: formSummary,
-    integration: integrationProp,
+    integrations,
+    selectedConnectionId,
+    logs,
     credentialsConfigured,
 }: AdminFormGoogleSheetProps) {
-    const integration = integrationProp ?? null;
+    const [editingId, setEditingId] = useState<number | null>(null);
     const [testing, setTesting] = useState(false);
     const [testError, setTestError] = useState<string | null>(null);
     const [testSuccess, setTestSuccess] = useState<string | null>(null);
-    const [syncing, setSyncing] = useState(false);
+    const [syncingId, setSyncingId] = useState<number | null>(null);
+    const [resendingId, setResendingId] = useState<number | null>(null);
+    const [deleting, setDeleting] = useState(false);
+    const [deleteTarget, setDeleteTarget] =
+        useState<AdminFormGoogleSheetIntegration | null>(null);
 
-    const configForm = useForm<ConfigFormData>({
-        spreadsheet_id: integration?.spreadsheet_id ?? '',
-        sheet_name: integration?.sheet_name ?? 'Submission',
-        is_active: integration?.is_active ?? false,
-    });
+    const configForm = useForm<ConfigFormData>({ ...DEFAULT_FORM });
+
+    const selectedIntegration = useMemo(
+        () =>
+            integrations.find(
+                (integration) => integration.id === selectedConnectionId,
+            ) ?? null,
+        [integrations, selectedConnectionId],
+    );
+
+    const hasSyncingIntegration = integrations.some(
+        (integration) =>
+            integration.sync_status === 'queued' ||
+            integration.sync_status === 'running',
+    );
+    const hasPendingLog = logs.some((log) => log.status === 'pending');
 
     useEffect(() => {
-        if (!integration) {
-            return;
-        }
-
-        if (
-            integration.sync_status !== 'queued' &&
-            integration.sync_status !== 'running'
-        ) {
+        if (!hasSyncingIntegration && !hasPendingLog) {
             return;
         }
 
         const timer = window.setInterval(() => {
-            router.reload({ only: ['integration'] });
+            router.reload({ only: ['integrations', 'logs'] });
         }, 2000);
 
         return () => window.clearInterval(timer);
-    }, [integration]);
+    }, [hasSyncingIntegration, hasPendingLog]);
+
+    const resetForm = (): void => {
+        setEditingId(null);
+        configForm.setData({ ...DEFAULT_FORM });
+        configForm.clearErrors();
+        setTestError(null);
+        setTestSuccess(null);
+    };
+
+    const startEdit = (integration: AdminFormGoogleSheetIntegration): void => {
+        setEditingId(integration.id);
+        configForm.setData({
+            name: integration.name,
+            spreadsheet_id: integration.spreadsheet_id,
+            sheet_name: integration.sheet_name,
+            is_active: integration.is_active,
+            export_existing: integration.export_existing,
+        });
+        configForm.clearErrors();
+        setTestError(null);
+        setTestSuccess(null);
+        document
+            .getElementById('google-sheet-form')
+            ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
 
     const submitConfig = (event: React.FormEvent<HTMLFormElement>): void => {
         event.preventDefault();
         setTestError(null);
         setTestSuccess(null);
 
-        configForm.put(
-            `/admin/forms/${formSummary.slug}/integrations/google-sheets`,
-            {
-                preserveScroll: true,
-            },
-        );
+        const options = {
+            preserveScroll: true,
+            onSuccess: () => resetForm(),
+        };
+
+        if (editingId === null) {
+            configForm.post(
+                `/admin/forms/${formSummary.slug}/integrations/google-sheets`,
+                options,
+            );
+        } else {
+            configForm.put(
+                `/admin/forms/${formSummary.slug}/integrations/google-sheets/${editingId}`,
+                options,
+            );
+        }
     };
 
     const handleTestConnection = async (): Promise<void> => {
@@ -161,37 +255,73 @@ export default function AdminFormGoogleSheet({
         }
     };
 
-    const handleSyncAll = (): void => {
-        if (syncing || !integration?.is_active) {
+    const handleSyncAll = (integrationId: number): void => {
+        if (syncingId !== null) {
             return;
         }
 
         router.post(
-            `/admin/forms/${formSummary.slug}/integrations/google-sheets/sync`,
+            `/admin/forms/${formSummary.slug}/integrations/google-sheets/${integrationId}/sync`,
             {},
             {
                 preserveScroll: true,
-                onStart: () => setSyncing(true),
-                onFinish: () => setSyncing(false),
+                onStart: () => setSyncingId(integrationId),
+                onFinish: () => setSyncingId(null),
             },
         );
     };
 
-    const isSyncing =
-        integration?.sync_status === 'queued' ||
-        integration?.sync_status === 'running';
-    const progressPercent =
-        integration && integration.sync_total > 0
-            ? Math.min(
-                  100,
-                  Math.round(
-                      (integration.sync_processed / integration.sync_total) *
-                          100,
-                  ),
-              )
-            : integration?.sync_status === 'completed'
-              ? 100
-              : 0;
+    const handleShowLogs = (integrationId: number): void => {
+        router.get(
+            `/admin/forms/${formSummary.slug}/integrations/google-sheets`,
+            { connection: integrationId },
+            {
+                preserveState: true,
+                preserveScroll: true,
+                only: ['selectedConnectionId', 'logs'],
+            },
+        );
+    };
+
+    const handleResend = (integrationId: number, logId: number): void => {
+        if (resendingId !== null) {
+            return;
+        }
+
+        router.post(
+            `/admin/forms/${formSummary.slug}/integrations/google-sheets/${integrationId}/logs/${logId}/resend`,
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setResendingId(logId),
+                onFinish: () => setResendingId(null),
+            },
+        );
+    };
+
+    const confirmDelete = (): void => {
+        if (deleteTarget === null || deleting) {
+            return;
+        }
+
+        const targetId = deleteTarget.id;
+        setDeleting(true);
+
+        router.delete(
+            `/admin/forms/${formSummary.slug}/integrations/google-sheets/${targetId}`,
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    if (editingId === targetId) {
+                        resetForm();
+                    }
+
+                    setDeleteTarget(null);
+                },
+                onFinish: () => setDeleting(false),
+            },
+        );
+    };
 
     return (
         <>
@@ -200,7 +330,7 @@ export default function AdminFormGoogleSheet({
             <div className="space-y-6 p-4 md:p-6">
                 <PageHeader
                     title="Integrasi Google Sheets"
-                    description={`Sinkronkan submission form "${formSummary.name}" ke spreadsheet Google Sheets milik Admin.`}
+                    description={`Sinkronkan submission form "${formSummary.name}" ke satu atau beberapa spreadsheet Google Sheets milik Admin.`}
                     actions={
                         <Button asChild variant="outline">
                             <Link href="/admin/forms">
@@ -220,7 +350,8 @@ export default function AdminFormGoogleSheet({
                         </AlertTitle>
                         <AlertDescription>
                             Letakkan file JSON Service Account di server (di
-                            luar webroot, permission 600), lalu isi environment{' '}
+                            luar webroot publik, permission 600), lalu isi
+                            environment{' '}
                             <code className="rounded bg-muted px-1 py-0.5 text-xs">
                                 GOOGLE_SHEETS_SERVICE_ACCOUNT_PATH
                             </code>{' '}
@@ -236,46 +367,376 @@ export default function AdminFormGoogleSheet({
                     <AlertDescription>
                         <ul className="list-disc space-y-1 pl-4 text-xs">
                             <li>
-                                Spreadsheet milik Admin; bagikan ke email
-                                Service Account sebagai <strong>Editor</strong>.
-                                Aplikasi hanya menulis kolom aplikasi di sebelah
-                                kiri dan mempertahankan kolom manual di
-                                kanannya.
+                                Satu form dapat memiliki beberapa koneksi ke
+                                spreadsheet/tab berbeda. Spreadsheet milik
+                                Admin; bagikan ke email Service Account sebagai{' '}
+                                <strong>Editor</strong>.
                             </li>
                             <li>
-                                Jangan mengubah atau menghapus sel di kolom
-                                aplikasi (termasuk <code>submission_id</code>);
-                                perubahan manual di kolom aplikasi dapat
-                                tertimpa atau membuat baris ganda saat sync.
+                                Kolom aplikasi dikenali dari nama header-nya.
+                                Kolom boleh dipindah atau dihapus tanpa memutus
+                                sync; kolom manual Admin tidak ditimpa. Kolom{' '}
+                                <code>submission_id</code> wajib ada sebagai
+                                kunci baris.
+                            </li>
+                            <li>
+                                Field baru dari publish ulang ditambahkan di
+                                ujung kanan sheet. Field draft tidak ikut. Nilai
+                                ditulis dengan mode <code>RAW</code>.
                             </li>
                             <li>
                                 Submission final baru, edit, soft delete, dan
-                                restore disinkronkan otomatis lewat antrean.
-                                Default hanya submission aktif; filter trash
-                                tidak berlaku di sheet.
+                                restore disinkronkan otomatis lewat antrean ke
+                                semua koneksi aktif. Default hanya submission
+                                aktif; filter trash tidak berlaku di sheet.
                             </li>
                             <li>
-                                Kolom field baru dari publish ulang ditambahkan
-                                di batas kolom aplikasi (sebelum kolom manual).
-                                Field draft tidak ikut.
-                            </li>
-                            <li>
-                                Nilai ditulis dengan mode <code>RAW</code> agar
-                                aman dari eksekusi formula.
+                                Aktivasi dapat langsung mengisi submission lama
+                                (backfill) per-chunk. Log per submission
+                                menampilkan status dan tombol kirim ulang; email
+                                dikirim ke Admin pembuat koneksi saat sync mulai
+                                gagal.
                             </li>
                         </ul>
                     </AlertDescription>
                 </Alert>
 
                 <section className="rounded-xl border border-border bg-card p-4 shadow-xs">
-                    <div className="mb-4 space-y-1">
-                        <h2 className="text-base font-semibold text-foreground">
-                            Pengaturan Spreadsheet
-                        </h2>
-                        <p className="text-sm text-muted-foreground">
-                            Tempel link spreadsheet atau ID-nya, tentukan nama
-                            tab, lalu uji koneksi sebelum mengaktifkan.
-                        </p>
+                    <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+                        <div className="space-y-1">
+                            <h2 className="text-base font-semibold text-foreground">
+                                Koneksi Google Sheets
+                            </h2>
+                            <p className="text-sm text-muted-foreground">
+                                Kelola koneksi spreadsheet untuk form ini.
+                                Menghapus koneksi tidak menghapus spreadsheet.
+                            </p>
+                        </div>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => {
+                                resetForm();
+                                document
+                                    .getElementById('google-sheet-form')
+                                    ?.scrollIntoView({
+                                        behavior: 'smooth',
+                                        block: 'start',
+                                    });
+                            }}
+                        >
+                            <Plus aria-hidden="true" />
+                            Tambah Koneksi
+                        </Button>
+                    </div>
+
+                    {integrations.length === 0 ? (
+                        <div className="rounded-lg border border-dashed border-border p-6 text-center">
+                            <FileSpreadsheet
+                                className="mx-auto mb-2 size-8 text-muted-foreground"
+                                aria-hidden="true"
+                            />
+                            <p className="text-sm font-medium text-foreground">
+                                Belum ada koneksi Google Sheets
+                            </p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                Tambahkan koneksi pertama melalui form di bawah.
+                            </p>
+                        </div>
+                    ) : (
+                        <div className="space-y-4">
+                            {integrations.map((integration) => {
+                                const isSyncing =
+                                    integration.sync_status === 'queued' ||
+                                    integration.sync_status === 'running';
+                                const progressPercent =
+                                    integration.sync_total > 0
+                                        ? Math.min(
+                                              100,
+                                              Math.round(
+                                                  (integration.sync_processed /
+                                                      integration.sync_total) *
+                                                      100,
+                                              ),
+                                          )
+                                        : integration.sync_status ===
+                                            'completed'
+                                          ? 100
+                                          : 0;
+                                const isSelected =
+                                    integration.id === selectedConnectionId;
+
+                                return (
+                                    <div
+                                        key={integration.id}
+                                        className={`rounded-xl border p-4 ${
+                                            isSelected
+                                                ? 'border-primary/50 bg-primary/[0.02]'
+                                                : 'border-border'
+                                        }`}
+                                    >
+                                        <div className="flex flex-wrap items-start justify-between gap-3">
+                                            <div className="min-w-0 space-y-1">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <h3 className="text-base font-semibold text-foreground">
+                                                        {integration.name}
+                                                    </h3>
+                                                    <Badge
+                                                        variant={
+                                                            integration.is_active
+                                                                ? 'default'
+                                                                : 'outline'
+                                                        }
+                                                    >
+                                                        {integration.is_active
+                                                            ? 'Aktif'
+                                                            : 'Nonaktif'}
+                                                    </Badge>
+                                                    <Badge
+                                                        variant={syncStatusVariant(
+                                                            integration.sync_status,
+                                                        )}
+                                                    >
+                                                        {syncStatusLabel(
+                                                            integration.sync_status,
+                                                        )}
+                                                    </Badge>
+                                                </div>
+                                                <p className="text-xs text-muted-foreground">
+                                                    Tab:{' '}
+                                                    {integration.sheet_name} ·{' '}
+                                                    {
+                                                        integration.app_columns_count
+                                                    }{' '}
+                                                    kolom aplikasi ·{' '}
+                                                    {integration.export_existing
+                                                        ? 'Backfill otomatis saat aktivasi'
+                                                        : 'Backfill manual'}
+                                                </p>
+                                                <p className="text-xs break-all text-muted-foreground">
+                                                    ID:{' '}
+                                                    {integration.spreadsheet_id}
+                                                </p>
+                                            </div>
+                                            <div className="flex flex-wrap gap-2">
+                                                <Button
+                                                    asChild
+                                                    variant="outline"
+                                                    size="sm"
+                                                >
+                                                    <a
+                                                        href={
+                                                            integration.spreadsheet_url
+                                                        }
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                    >
+                                                        <ExternalLink aria-hidden="true" />
+                                                        Buka
+                                                    </a>
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() =>
+                                                        handleShowLogs(
+                                                            integration.id,
+                                                        )
+                                                    }
+                                                >
+                                                    <History aria-hidden="true" />
+                                                    Log
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() =>
+                                                        startEdit(integration)
+                                                    }
+                                                >
+                                                    <Pencil aria-hidden="true" />
+                                                    Edit
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() =>
+                                                        handleSyncAll(
+                                                            integration.id,
+                                                        )
+                                                    }
+                                                    disabled={
+                                                        !integration.is_active ||
+                                                        isSyncing ||
+                                                        syncingId !== null
+                                                    }
+                                                >
+                                                    {isSyncing ||
+                                                    syncingId ===
+                                                        integration.id ? (
+                                                        <Loader2
+                                                            className="animate-spin"
+                                                            aria-hidden="true"
+                                                        />
+                                                    ) : (
+                                                        <RefreshCw aria-hidden="true" />
+                                                    )}
+                                                    Sync semua
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() =>
+                                                        setDeleteTarget(
+                                                            integration,
+                                                        )
+                                                    }
+                                                >
+                                                    <Trash2 aria-hidden="true" />
+                                                    Hapus
+                                                </Button>
+                                            </div>
+                                        </div>
+
+                                        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                                            <div className="rounded-lg border border-border bg-muted/30 p-3">
+                                                <p className="text-xs text-muted-foreground">
+                                                    Terakhir sinkron
+                                                </p>
+                                                <p className="mt-1 text-sm font-medium text-foreground">
+                                                    {integration.last_synced_at
+                                                        ? formatDateTime(
+                                                              integration.last_synced_at,
+                                                          )
+                                                        : 'Belum pernah'}
+                                                </p>
+                                            </div>
+                                            <div className="rounded-lg border border-border bg-muted/30 p-3">
+                                                <p className="text-xs text-muted-foreground">
+                                                    Progres sync semua
+                                                </p>
+                                                <p className="mt-1 text-sm font-medium text-foreground">
+                                                    {integration.sync_processed}{' '}
+                                                    / {integration.sync_total}{' '}
+                                                    submission
+                                                </p>
+                                            </div>
+                                            <div className="rounded-lg border border-border bg-muted/30 p-3">
+                                                <p className="text-xs text-muted-foreground">
+                                                    Terakhir diperbarui
+                                                </p>
+                                                <p className="mt-1 text-sm font-medium text-foreground">
+                                                    {formatDateTime(
+                                                        integration.updated_at,
+                                                    )}
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        {(isSyncing ||
+                                            integration.sync_status ===
+                                                'completed') &&
+                                            integration.sync_total > 0 && (
+                                                <div className="mt-4 space-y-1.5">
+                                                    <Progress
+                                                        value={progressPercent}
+                                                        label={`Progres sinkronisasi ${integration.name}`}
+                                                    />
+                                                    <p className="text-xs text-muted-foreground">
+                                                        {
+                                                            integration.sync_processed
+                                                        }{' '}
+                                                        dari{' '}
+                                                        {integration.sync_total}{' '}
+                                                        submission diproses
+                                                        {integration.sync_finished_at
+                                                            ? ` · selesai ${formatDateTime(
+                                                                  integration.sync_finished_at,
+                                                              )}`
+                                                            : ''}
+                                                    </p>
+                                                </div>
+                                            )}
+
+                                        {integration.last_error && (
+                                            <Alert
+                                                variant="destructive"
+                                                className="mt-4"
+                                            >
+                                                <AlertCircle aria-hidden="true" />
+                                                <AlertTitle>
+                                                    Sinkronisasi Google Sheets
+                                                    gagal
+                                                </AlertTitle>
+                                                <AlertDescription>
+                                                    <p>
+                                                        {integration.last_error}
+                                                    </p>
+                                                    {integration.last_error_at && (
+                                                        <p className="mt-1 text-xs">
+                                                            Terakhir gagal{' '}
+                                                            {formatDateTime(
+                                                                integration.last_error_at,
+                                                            )}
+                                                            . Perbaiki
+                                                            penyebabnya lalu
+                                                            jalankan Test
+                                                            Koneksi atau Sync
+                                                            semua submission.
+                                                        </p>
+                                                    )}
+                                                </AlertDescription>
+                                            </Alert>
+                                        )}
+
+                                        {!integration.is_active && (
+                                            <p className="mt-4 text-xs text-muted-foreground">
+                                                Koneksi sedang nonaktif. Klik
+                                                Edit, centang “Aktifkan
+                                                integrasi”, lalu simpan untuk
+                                                mengaktifkan sinkronisasi
+                                                otomatis.
+                                            </p>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </section>
+
+                <section
+                    id="google-sheet-form"
+                    className="rounded-xl border border-border bg-card p-4 shadow-xs"
+                >
+                    <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+                        <div className="space-y-1">
+                            <h2 className="text-base font-semibold text-foreground">
+                                {editingId === null
+                                    ? 'Tambah Koneksi'
+                                    : 'Edit Koneksi'}
+                            </h2>
+                            <p className="text-sm text-muted-foreground">
+                                {editingId === null
+                                    ? 'Hubungkan form ini ke spreadsheet Google Sheets baru atau yang sudah ada.'
+                                    : 'Perbarui pengaturan koneksi yang dipilih.'}
+                            </p>
+                        </div>
+                        {editingId !== null && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={resetForm}
+                            >
+                                <X aria-hidden="true" />
+                                Batal Edit
+                            </Button>
+                        )}
                     </div>
 
                     <form
@@ -284,8 +745,8 @@ export default function AdminFormGoogleSheet({
                         noValidate
                     >
                         <div className="space-y-1.5">
-                            <Label htmlFor="google-sheet-spreadsheet">
-                                Link atau ID spreadsheet
+                            <Label htmlFor="google-sheet-connection-name">
+                                Nama koneksi
                                 <span
                                     className="ml-0.5 text-destructive"
                                     aria-hidden="true"
@@ -294,141 +755,239 @@ export default function AdminFormGoogleSheet({
                                 </span>
                             </Label>
                             <Input
-                                id="google-sheet-spreadsheet"
-                                value={configForm.data.spreadsheet_id}
+                                id="google-sheet-connection-name"
+                                value={configForm.data.name}
                                 onChange={(event) =>
                                     configForm.setData(
-                                        'spreadsheet_id',
+                                        'name',
                                         event.target.value,
                                     )
                                 }
-                                placeholder="https://docs.google.com/spreadsheets/d/..."
-                                maxLength={500}
+                                placeholder="Contoh: Spreadsheet Operasional"
+                                maxLength={100}
                                 autoComplete="off"
                                 disabled={configForm.processing || testing}
                                 aria-invalid={
-                                    configForm.errors.spreadsheet_id
-                                        ? true
-                                        : undefined
+                                    configForm.errors.name ? true : undefined
                                 }
                                 aria-describedby={
-                                    configForm.errors.spreadsheet_id
-                                        ? 'google-sheet-spreadsheet-error'
-                                        : 'google-sheet-spreadsheet-hint'
+                                    configForm.errors.name
+                                        ? 'google-sheet-connection-name-error'
+                                        : 'google-sheet-connection-name-hint'
                                 }
                             />
                             <p
-                                id="google-sheet-spreadsheet-hint"
+                                id="google-sheet-connection-name-hint"
                                 className="text-xs text-muted-foreground"
                             >
-                                Bisa berupa link lengkap Google Sheets atau ID
-                                spreadsheet. Spreadsheet harus dapat diedit oleh
-                                Service Account.
+                                Nama ini hanya tampil di halaman integrasi.
                             </p>
-                            {configForm.errors.spreadsheet_id && (
+                            {configForm.errors.name && (
                                 <p
-                                    id="google-sheet-spreadsheet-error"
+                                    id="google-sheet-connection-name-error"
                                     role="alert"
                                     className="text-sm text-destructive"
                                 >
-                                    {configForm.errors.spreadsheet_id}
+                                    {configForm.errors.name}
                                 </p>
                             )}
                         </div>
 
-                        <div className="space-y-1.5">
-                            <Label htmlFor="google-sheet-name">
-                                Nama tab
-                                <span
-                                    className="ml-0.5 text-destructive"
-                                    aria-hidden="true"
-                                >
-                                    *
-                                </span>
-                            </Label>
-                            <Input
-                                id="google-sheet-name"
-                                value={configForm.data.sheet_name}
-                                onChange={(event) =>
-                                    configForm.setData(
-                                        'sheet_name',
-                                        event.target.value,
-                                    )
-                                }
-                                placeholder="Submission"
-                                maxLength={100}
-                                disabled={configForm.processing || testing}
-                                aria-invalid={
-                                    configForm.errors.sheet_name
-                                        ? true
-                                        : undefined
-                                }
-                                aria-describedby={
-                                    configForm.errors.sheet_name
-                                        ? 'google-sheet-name-error'
-                                        : 'google-sheet-name-hint'
-                                }
-                            />
-                            <p
-                                id="google-sheet-name-hint"
-                                className="text-xs text-muted-foreground"
-                            >
-                                Jika tab belum ada, aplikasi dapat membuatnya
-                                saat Test Koneksi atau aktivasi.
-                            </p>
-                            {configForm.errors.sheet_name && (
-                                <p
-                                    id="google-sheet-name-error"
-                                    role="alert"
-                                    className="text-sm text-destructive"
-                                >
-                                    {configForm.errors.sheet_name}
-                                </p>
-                            )}
-                        </div>
-
-                        <div className="flex items-start gap-2.5 rounded-lg border border-border p-3">
-                            <Checkbox
-                                id="google-sheet-active"
-                                checked={configForm.data.is_active}
-                                onCheckedChange={(checked) =>
-                                    configForm.setData(
-                                        'is_active',
-                                        checked === true,
-                                    )
-                                }
-                                disabled={configForm.processing || testing}
-                                aria-invalid={
-                                    configForm.errors.is_active
-                                        ? true
-                                        : undefined
-                                }
-                                aria-describedby="google-sheet-active-hint"
-                            />
-                            <div className="space-y-1">
-                                <Label
-                                    htmlFor="google-sheet-active"
-                                    className="font-medium"
-                                >
-                                    Aktifkan integrasi
+                        <div className="grid gap-4 md:grid-cols-2">
+                            <div className="space-y-1.5">
+                                <Label htmlFor="google-sheet-spreadsheet">
+                                    Link atau ID spreadsheet
+                                    <span
+                                        className="ml-0.5 text-destructive"
+                                        aria-hidden="true"
+                                    >
+                                        *
+                                    </span>
                                 </Label>
+                                <Input
+                                    id="google-sheet-spreadsheet"
+                                    value={configForm.data.spreadsheet_id}
+                                    onChange={(event) =>
+                                        configForm.setData(
+                                            'spreadsheet_id',
+                                            event.target.value,
+                                        )
+                                    }
+                                    placeholder="https://docs.google.com/spreadsheets/d/..."
+                                    maxLength={500}
+                                    autoComplete="off"
+                                    disabled={configForm.processing || testing}
+                                    aria-invalid={
+                                        configForm.errors.spreadsheet_id
+                                            ? true
+                                            : undefined
+                                    }
+                                    aria-describedby={
+                                        configForm.errors.spreadsheet_id
+                                            ? 'google-sheet-spreadsheet-error'
+                                            : 'google-sheet-spreadsheet-hint'
+                                    }
+                                />
                                 <p
-                                    id="google-sheet-active-hint"
+                                    id="google-sheet-spreadsheet-hint"
                                     className="text-xs text-muted-foreground"
                                 >
-                                    Jika aktif, submission baru, edit, hapus,
-                                    dan restore disinkronkan otomatis. Aktivasi
-                                    akan menguji koneksi dan menyiapkan header
-                                    kolom aplikasi.
+                                    Bisa berupa link lengkap Google Sheets atau
+                                    ID spreadsheet. Spreadsheet harus dapat
+                                    diedit oleh Service Account.
                                 </p>
-                                {configForm.errors.is_active && (
+                                {configForm.errors.spreadsheet_id && (
                                     <p
+                                        id="google-sheet-spreadsheet-error"
                                         role="alert"
                                         className="text-sm text-destructive"
                                     >
-                                        {configForm.errors.is_active}
+                                        {configForm.errors.spreadsheet_id}
                                     </p>
                                 )}
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <Label htmlFor="google-sheet-name">
+                                    Nama tab
+                                    <span
+                                        className="ml-0.5 text-destructive"
+                                        aria-hidden="true"
+                                    >
+                                        *
+                                    </span>
+                                </Label>
+                                <Input
+                                    id="google-sheet-name"
+                                    value={configForm.data.sheet_name}
+                                    onChange={(event) =>
+                                        configForm.setData(
+                                            'sheet_name',
+                                            event.target.value,
+                                        )
+                                    }
+                                    placeholder="Submission"
+                                    maxLength={100}
+                                    disabled={configForm.processing || testing}
+                                    aria-invalid={
+                                        configForm.errors.sheet_name
+                                            ? true
+                                            : undefined
+                                    }
+                                    aria-describedby={
+                                        configForm.errors.sheet_name
+                                            ? 'google-sheet-name-error'
+                                            : 'google-sheet-name-hint'
+                                    }
+                                />
+                                <p
+                                    id="google-sheet-name-hint"
+                                    className="text-xs text-muted-foreground"
+                                >
+                                    Jika tab belum ada, aplikasi dapat
+                                    membuatnya saat Test Koneksi atau aktivasi.
+                                </p>
+                                {configForm.errors.sheet_name && (
+                                    <p
+                                        id="google-sheet-name-error"
+                                        role="alert"
+                                        className="text-sm text-destructive"
+                                    >
+                                        {configForm.errors.sheet_name}
+                                    </p>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="grid gap-3 md:grid-cols-2">
+                            <div className="flex items-start gap-2.5 rounded-lg border border-border p-3">
+                                <Checkbox
+                                    id="google-sheet-active"
+                                    checked={configForm.data.is_active}
+                                    onCheckedChange={(checked) =>
+                                        configForm.setData(
+                                            'is_active',
+                                            checked === true,
+                                        )
+                                    }
+                                    disabled={configForm.processing || testing}
+                                    aria-invalid={
+                                        configForm.errors.is_active
+                                            ? true
+                                            : undefined
+                                    }
+                                    aria-describedby="google-sheet-active-hint"
+                                />
+                                <div className="space-y-1">
+                                    <Label
+                                        htmlFor="google-sheet-active"
+                                        className="font-medium"
+                                    >
+                                        Aktifkan integrasi
+                                    </Label>
+                                    <p
+                                        id="google-sheet-active-hint"
+                                        className="text-xs text-muted-foreground"
+                                    >
+                                        Jika aktif, submission baru, edit,
+                                        hapus, dan restore disinkronkan otomatis
+                                        ke koneksi ini. Aktivasi menguji koneksi
+                                        dan menyiapkan header kolom aplikasi.
+                                    </p>
+                                    {configForm.errors.is_active && (
+                                        <p
+                                            role="alert"
+                                            className="text-sm text-destructive"
+                                        >
+                                            {configForm.errors.is_active}
+                                        </p>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div className="flex items-start gap-2.5 rounded-lg border border-border p-3">
+                                <Checkbox
+                                    id="google-sheet-export-existing"
+                                    checked={configForm.data.export_existing}
+                                    onCheckedChange={(checked) =>
+                                        configForm.setData(
+                                            'export_existing',
+                                            checked === true,
+                                        )
+                                    }
+                                    disabled={configForm.processing || testing}
+                                    aria-invalid={
+                                        configForm.errors.export_existing
+                                            ? true
+                                            : undefined
+                                    }
+                                    aria-describedby="google-sheet-export-existing-hint"
+                                />
+                                <div className="space-y-1">
+                                    <Label
+                                        htmlFor="google-sheet-export-existing"
+                                        className="font-medium"
+                                    >
+                                        Sinkronkan submission lama saat aktivasi
+                                    </Label>
+                                    <p
+                                        id="google-sheet-export-existing-hint"
+                                        className="text-xs text-muted-foreground"
+                                    >
+                                        Saat koneksi baru diaktifkan atau
+                                        spreadsheet/tab diubah, semua submission
+                                        aktif langsung dijadwalkan masuk ke
+                                        sheet.
+                                    </p>
+                                    {configForm.errors.export_existing && (
+                                        <p
+                                            role="alert"
+                                            className="text-sm text-destructive"
+                                        >
+                                            {configForm.errors.export_existing}
+                                        </p>
+                                    )}
+                                </div>
                             </div>
                         </div>
 
@@ -472,7 +1031,9 @@ export default function AdminFormGoogleSheet({
                                 )}
                                 {configForm.processing
                                     ? 'Menyimpan…'
-                                    : 'Simpan Pengaturan'}
+                                    : editingId === null
+                                      ? 'Simpan Koneksi'
+                                      : 'Simpan Perubahan'}
                             </Button>
                             <Button
                                 type="button"
@@ -496,165 +1057,179 @@ export default function AdminFormGoogleSheet({
                                 )}
                                 {testing ? 'Menguji…' : 'Test Koneksi'}
                             </Button>
-                            {integration && (
-                                <Button asChild variant="outline">
-                                    <a
-                                        href={integration.spreadsheet_url}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                    >
-                                        <ExternalLink aria-hidden="true" />
-                                        Buka Google Sheet
-                                    </a>
-                                </Button>
-                            )}
                         </div>
                     </form>
                 </section>
 
-                {integration && (
+                {selectedIntegration && (
                     <section className="rounded-xl border border-border bg-card p-4 shadow-xs">
-                        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-                            <div className="space-y-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <h2 className="text-base font-semibold text-foreground">
-                                        Status Sinkronisasi
-                                    </h2>
-                                    <Badge
-                                        variant={
-                                            integration.is_active
-                                                ? 'default'
-                                                : 'outline'
-                                        }
-                                    >
-                                        {integration.is_active
-                                            ? 'Aktif'
-                                            : 'Nonaktif'}
-                                    </Badge>
-                                    <Badge
-                                        variant={syncStatusVariant(
-                                            integration.sync_status,
-                                        )}
-                                    >
-                                        {syncStatusLabel(
-                                            integration.sync_status,
-                                        )}
-                                    </Badge>
-                                </div>
-                                <p className="text-xs text-muted-foreground">
-                                    Tab: {integration.sheet_name} ·{' '}
-                                    {integration.app_columns_count} kolom
-                                    aplikasi
-                                </p>
+                        <div className="mb-4 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <History
+                                    className="size-4 text-muted-foreground"
+                                    aria-hidden="true"
+                                />
+                                <h2 className="text-base font-semibold text-foreground">
+                                    Log Sinkronisasi
+                                </h2>
+                                <Badge variant="outline">
+                                    {selectedIntegration.name}
+                                </Badge>
                             </div>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={handleSyncAll}
-                                disabled={
-                                    !integration.is_active ||
-                                    isSyncing ||
-                                    syncing
-                                }
-                            >
-                                {isSyncing || syncing ? (
-                                    <Loader2
-                                        className="animate-spin"
-                                        aria-hidden="true"
-                                    />
-                                ) : (
-                                    <RefreshCw aria-hidden="true" />
-                                )}
-                                {isSyncing || syncing
-                                    ? 'Sinkronisasi…'
-                                    : 'Sync semua submission'}
-                            </Button>
-                        </div>
-
-                        <div className="grid gap-3 sm:grid-cols-3">
-                            <div className="rounded-lg border border-border bg-muted/30 p-3">
-                                <p className="text-xs text-muted-foreground">
-                                    Terakhir sinkron
-                                </p>
-                                <p className="mt-1 text-sm font-medium text-foreground">
-                                    {integration.last_synced_at
-                                        ? formatDateTime(
-                                              integration.last_synced_at,
-                                          )
-                                        : 'Belum pernah'}
-                                </p>
-                            </div>
-                            <div className="rounded-lg border border-border bg-muted/30 p-3">
-                                <p className="text-xs text-muted-foreground">
-                                    Progres sync semua
-                                </p>
-                                <p className="mt-1 text-sm font-medium text-foreground">
-                                    {integration.sync_processed} /{' '}
-                                    {integration.sync_total} submission
-                                </p>
-                            </div>
-                            <div className="rounded-lg border border-border bg-muted/30 p-3">
-                                <p className="text-xs text-muted-foreground">
-                                    Terakhir diperbarui
-                                </p>
-                                <p className="mt-1 text-sm font-medium text-foreground">
-                                    {formatDateTime(integration.updated_at)}
-                                </p>
-                            </div>
-                        </div>
-
-                        {(isSyncing ||
-                            integration.sync_status === 'completed') &&
-                            integration.sync_total > 0 && (
-                                <div className="mt-4 space-y-1.5">
-                                    <Progress
-                                        value={progressPercent}
-                                        label="Progres sinkronisasi semua submission"
-                                    />
-                                    <p className="text-xs text-muted-foreground">
-                                        {integration.sync_processed} dari{' '}
-                                        {integration.sync_total} submission
-                                        diproses
-                                        {integration.sync_finished_at
-                                            ? ` · selesai ${formatDateTime(integration.sync_finished_at)}`
-                                            : ''}
-                                    </p>
-                                </div>
-                            )}
-
-                        {integration.last_error && (
-                            <Alert variant="destructive" className="mt-4">
-                                <AlertCircle aria-hidden="true" />
-                                <AlertTitle>
-                                    Sinkronisasi Google Sheets gagal
-                                </AlertTitle>
-                                <AlertDescription>
-                                    <p>{integration.last_error}</p>
-                                    {integration.last_error_at && (
-                                        <p className="mt-1 text-xs">
-                                            Terakhir gagal{' '}
-                                            {formatDateTime(
-                                                integration.last_error_at,
-                                            )}
-                                            . Perbaiki penyebabnya lalu jalankan
-                                            Test Koneksi atau Sync semua
-                                            submission.
-                                        </p>
-                                    )}
-                                </AlertDescription>
-                            </Alert>
-                        )}
-
-                        {!integration.is_active && (
-                            <p className="mt-4 text-xs text-muted-foreground">
-                                Integrasi sedang nonaktif. Centang “Aktifkan
-                                integrasi” lalu simpan untuk mengaktifkan
-                                sinkronisasi otomatis.
+                            <p className="text-xs text-muted-foreground">
+                                {logs.length} log terbaru (maksimal 50) untuk
+                                koneksi ini. Klik “Kirim ulang” untuk
+                                menyinkronkan ulang submission.
                             </p>
+                        </div>
+
+                        {logs.length === 0 ? (
+                            <div className="rounded-lg border border-dashed border-border p-6 text-center">
+                                <p className="text-sm font-medium text-foreground">
+                                    Belum ada log sinkronisasi
+                                </p>
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                    Jalankan Sync semua submission atau kirim
+                                    submission baru untuk melihat log di sini.
+                                </p>
+                            </div>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full min-w-[820px] text-left text-sm">
+                                    <thead>
+                                        <tr className="border-b border-border text-xs text-muted-foreground uppercase">
+                                            <th className="py-2 pr-3 font-medium">
+                                                Submission
+                                            </th>
+                                            <th className="py-2 pr-3 font-medium">
+                                                Waktu submit
+                                            </th>
+                                            <th className="py-2 pr-3 font-medium">
+                                                Status
+                                            </th>
+                                            <th className="py-2 pr-3 font-medium">
+                                                Percobaan
+                                            </th>
+                                            <th className="py-2 pr-3 font-medium">
+                                                Error terakhir
+                                            </th>
+                                            <th className="py-2 pr-3 font-medium">
+                                                Terakhir dicoba
+                                            </th>
+                                            <th className="py-2 font-medium">
+                                                Aksi
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {logs.map((log) => (
+                                            <tr
+                                                key={log.id}
+                                                className="border-b border-border/60 align-top last:border-b-0"
+                                            >
+                                                <td className="py-2.5 pr-3">
+                                                    <p className="font-medium text-foreground">
+                                                        #{log.submission_id} ·{' '}
+                                                        {log.respondent}
+                                                    </p>
+                                                    {log.is_deleted && (
+                                                        <Badge
+                                                            variant="outline"
+                                                            className="mt-1"
+                                                        >
+                                                            Di sampah
+                                                        </Badge>
+                                                    )}
+                                                </td>
+                                                <td className="py-2.5 pr-3 text-xs text-muted-foreground">
+                                                    {log.submitted_at
+                                                        ? formatDateTime(
+                                                              log.submitted_at,
+                                                          )
+                                                        : '—'}
+                                                </td>
+                                                <td className="py-2.5 pr-3">
+                                                    <Badge
+                                                        variant={logStatusVariant(
+                                                            log.status,
+                                                        )}
+                                                    >
+                                                        {logStatusLabel(
+                                                            log.status,
+                                                        )}
+                                                    </Badge>
+                                                </td>
+                                                <td className="py-2.5 pr-3 text-xs text-muted-foreground">
+                                                    {log.attempts}
+                                                </td>
+                                                <td className="max-w-[260px] py-2.5 pr-3 text-xs text-muted-foreground">
+                                                    {log.last_error ? (
+                                                        <span className="break-words">
+                                                            {log.last_error}
+                                                        </span>
+                                                    ) : (
+                                                        '—'
+                                                    )}
+                                                </td>
+                                                <td className="py-2.5 pr-3 text-xs text-muted-foreground">
+                                                    {log.last_attempt_at
+                                                        ? formatDateTime(
+                                                              log.last_attempt_at,
+                                                          )
+                                                        : '—'}
+                                                </td>
+                                                <td className="py-2.5">
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        onClick={() =>
+                                                            handleResend(
+                                                                selectedIntegration.id,
+                                                                log.id,
+                                                            )
+                                                        }
+                                                        disabled={
+                                                            !selectedIntegration.is_active ||
+                                                            resendingId !== null
+                                                        }
+                                                    >
+                                                        {resendingId ===
+                                                        log.id ? (
+                                                            <Loader2
+                                                                className="animate-spin"
+                                                                aria-hidden="true"
+                                                            />
+                                                        ) : (
+                                                            <RotateCcw aria-hidden="true" />
+                                                        )}
+                                                        Kirim ulang
+                                                    </Button>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
                         )}
                     </section>
                 )}
             </div>
+
+            <ConfirmDialog
+                open={deleteTarget !== null}
+                onOpenChange={(open) => {
+                    if (!deleting && !open) {
+                        setDeleteTarget(null);
+                    }
+                }}
+                title="Hapus koneksi Google Sheets?"
+                description={`Koneksi "${deleteTarget?.name ?? ''}" akan dihapus dari form ini. Spreadsheet Google tidak ikut terhapus, tetapi sinkronisasi ke koneksi ini akan berhenti.`}
+                confirmLabel="Ya, hapus"
+                destructive
+                processing={deleting}
+                onConfirm={confirmDelete}
+            />
         </>
     );
 }

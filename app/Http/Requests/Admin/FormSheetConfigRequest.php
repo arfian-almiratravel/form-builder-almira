@@ -15,6 +15,12 @@ abstract class FormSheetConfigRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $name = $this->input('name');
+
+        if (is_string($name)) {
+            $this->merge(['name' => trim($name)]);
+        }
+
         $spreadsheetId = $this->input('spreadsheet_id');
 
         if (is_string($spreadsheetId)) {
@@ -50,17 +56,30 @@ abstract class FormSheetConfigRequest extends FormRequest
     }
 
     /**
+     * @return array<string, list<mixed>>
+     */
+    protected function connectionWithNameRules(): array
+    {
+        return array_merge($this->connectionRules(), [
+            'name' => ['required', 'string', 'max:100'],
+        ]);
+    }
+
+    /**
      * @return array<string, string>
      */
     public function messages(): array
     {
         return [
+            'name.required' => 'Nama koneksi wajib diisi.',
+            'name.max' => 'Nama koneksi maksimal 100 karakter.',
             'spreadsheet_id.required' => 'Link atau ID spreadsheet wajib diisi.',
             'spreadsheet_id.regex' => 'Link atau ID spreadsheet tidak valid.',
             'spreadsheet_id.max' => 'Link atau ID spreadsheet terlalu panjang.',
             'sheet_name.required' => 'Nama tab wajib diisi.',
             'sheet_name.max' => 'Nama tab maksimal 100 karakter.',
             'is_active.boolean' => 'Status aktif tidak valid.',
+            'export_existing.boolean' => 'Opsi sinkronisasi submission lama tidak valid.',
         ];
     }
 }

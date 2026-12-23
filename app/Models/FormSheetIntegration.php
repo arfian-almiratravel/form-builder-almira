@@ -2,16 +2,20 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
  * @property int $form_id
+ * @property string|null $name
  * @property string $spreadsheet_id
  * @property string $sheet_name
  * @property bool $is_active
+ * @property bool $export_existing
  * @property int|null $sheet_id
  * @property list<array{key: string, label: string}>|null $field_columns
  * @property int $app_columns_count
@@ -30,6 +34,7 @@ use Illuminate\Support\Carbon;
  * @property-read Form $form
  * @property-read User $creator
  * @property-read User|null $updater
+ * @property-read Collection<int, FormSheetSyncLog> $logs
  */
 class FormSheetIntegration extends Model
 {
@@ -48,9 +53,11 @@ class FormSheetIntegration extends Model
      */
     protected $fillable = [
         'form_id',
+        'name',
         'spreadsheet_id',
         'sheet_name',
         'is_active',
+        'export_existing',
         'sheet_id',
         'field_columns',
         'app_columns_count',
@@ -74,6 +81,7 @@ class FormSheetIntegration extends Model
         return [
             'form_id' => 'integer',
             'is_active' => 'boolean',
+            'export_existing' => 'boolean',
             'sheet_id' => 'integer',
             'field_columns' => 'array',
             'app_columns_count' => 'integer',
@@ -110,6 +118,21 @@ class FormSheetIntegration extends Model
     public function updater(): BelongsTo
     {
         return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    /**
+     * @return HasMany<FormSheetSyncLog, $this>
+     */
+    public function logs(): HasMany
+    {
+        return $this->hasMany(FormSheetSyncLog::class);
+    }
+
+    public function displayName(): string
+    {
+        $name = trim((string) ($this->name ?? ''));
+
+        return $name !== '' ? $name : 'Spreadsheet Utama';
     }
 
     public function isSyncing(): bool

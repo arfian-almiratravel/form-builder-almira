@@ -3,8 +3,10 @@
 namespace App\Services;
 
 use App\Jobs\SyncFormSheetChunkJob;
+use App\Mail\FormSheetSyncFailedMail;
 use App\Models\Form;
 use App\Models\FormSheetIntegration;
+use App\Models\FormSheetSyncLog;
 use App\Models\Submission;
 use App\Services\GoogleSheets\GoogleSheetsException;
 use App\Services\GoogleSheets\GoogleSheetsGateway;
@@ -13,6 +15,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 final class GoogleSheetSyncService
@@ -93,22 +96,20 @@ final class GoogleSheetSyncService
                     ? "Koneksi berhasil. Tab \"{$sheetName}\" dibuat dan header kolom disiapkan."
                     : "Koneksi berhasil. Header kolom pada tab \"{$sheetName}\" disiapkan.";
             } else {
-                $metaHeaders = array_slice($headerRow, 0, self::META_COUNT);
-                $metaHeaders = array_pad($metaHeaders, self::META_COUNT, '');
+                $headerMap = $this->buildHeaderMap($headerRow);
 
-                if ($metaHeaders !== SubmissionExporter::META_HEADERS) {
+                if (! isset($headerMap['submission_id'])) {
                     throw new GoogleSheetsException(
-                        "Tab \"{$sheetName}\" sudah berisi header yang tidak dikenali. Gunakan tab kosong atau tab dengan header kolom aplikasi yang sesuai.",
+                        "Tab \"{$sheetName}\" sudah berisi data tetapi kolom submission_id tidak ditemukan. Gunakan tab kosong atau pertahankan kolom submission_id.",
                     );
                 }
 
                 // Pastikan Service Account punya izin tulis (Editor), bukan hanya baca.
-                $lastMetaCol = $this->columnLetter(self::META_COUNT);
                 $this->writeRange(
                     $normalizedId,
                     $sheetName,
-                    'A1:'.$lastMetaCol.'1',
-                    [SubmissionExporter::META_HEADERS],
+                    $this->columnLetter($headerMap['submission_id']).'1',
+                    [['submission_id']],
                 );
                 $message = "Koneksi dan izin tulis ke tab \"{$sheetName}\" berhasil.";
             }
@@ -124,8 +125,9 @@ final class GoogleSheetSyncService
     }
 
     /**
-     * Sinkronkan header/kolom aplikasi. Kolom baru disisipkan di batas akhir
-     * kolom aplikasi (sebelum kolom manual di kanan) agar kolom manual aman.
+     * Sinkronkan header/kolom aplikasi berdasarkan nama header. Kolom yang
+     * dipindah tetap dikenali; kolom field baru ditambahkan di ujung kanan
+     * tanpa menggeser kolom manual yang sudah ada.
      */
     public function syncHeader(Form $form, FormSheetIntegration $integration): FormSheetIntegration
     {
@@ -137,94 +139,102 @@ final class GoogleSheetSyncService
         $desiredHeadings = $model['headings'];
         $desiredFields = $model['fields'];
         $headerRow = $this->readHeaderRow($spreadsheetId, $sheetName);
-        $storedFields = $integration->field_columns;
+        $storedFields = $this->normalizeFieldColumns($integration->field_columns);
 
-        if ($storedFields === null) {
-            if ($this->allBlank($headerRow)) {
-                $lastCol = $this->columnLetter(count($desiredHeadings));
-                $this->writeRange(
-                    $spreadsheetId,
-                    $sheetName,
-                    'A1:'.$lastCol.'1',
-                    [$desiredHeadings],
-                );
-                $storedFields = $desiredFields;
-            } else {
-                $existingPrefix = array_slice($headerRow, 0, count($desiredHeadings));
-                $existingPrefix = array_pad($existingPrefix, count($desiredHeadings), '');
-
-                if ($existingPrefix !== $desiredHeadings) {
-                    throw new GoogleSheetsException(
-                        "Header tab \"{$sheetName}\" tidak sesuai dengan kolom aplikasi. Gunakan tab kosong atau tab dengan header yang sesuai.",
-                    );
-                }
-
-                $storedFields = $desiredFields;
-            }
-        } else {
-            $expectedExisting = array_merge(
-                SubmissionExporter::META_HEADERS,
-                array_map(static fn (array $field): string => $field['label'], $storedFields),
+        if ($this->allBlank($headerRow)) {
+            $lastCol = $this->columnLetter(count($desiredHeadings));
+            $this->writeRange(
+                $spreadsheetId,
+                $sheetName,
+                'A1:'.$lastCol.'1',
+                [$desiredHeadings],
             );
-            $existingHeaders = array_slice($headerRow, 0, count($expectedExisting));
-            $existingHeaders = array_pad($existingHeaders, count($expectedExisting), '');
+            $storedFields = $desiredFields;
+            $headerMap = $this->buildHeaderMap($desiredHeadings);
+        } else {
+            $headerMap = $this->buildHeaderMap($headerRow);
 
-            if ($existingHeaders !== $expectedExisting) {
+            if (! isset($headerMap['submission_id'])) {
                 throw new GoogleSheetsException(
-                    "Header kolom aplikasi di tab \"{$sheetName}\" berubah atau tidak sesuai. Kembalikan header kolom aplikasi atau gunakan tab baru.",
+                    "Tab \"{$sheetName}\" tidak memiliki kolom submission_id. Kolom submission_id wajib ada sebagai kunci baris; kolom lain bebas dipindah atau dihapus.",
                 );
             }
 
-            $desiredMap = [];
+            if ($storedFields === null) {
+                $storedFields = [];
 
-            foreach ($desiredFields as $field) {
-                $desiredMap[$field['key']] = $field['label'];
+                foreach ($desiredFields as $field) {
+                    if (isset($headerMap[$field['label']])) {
+                        $storedFields[] = $field;
+                    }
+                }
             }
 
             $storedKeys = [];
+
+            foreach ($storedFields as $field) {
+                $storedKeys[$field['key']] = true;
+            }
+
+            $desiredByKey = [];
+
+            foreach ($desiredFields as $field) {
+                $desiredByKey[$field['key']] = $field;
+            }
+
             $headerRanges = [];
 
+            // Perbarui label header untuk field yang sama (termasuk jika kolomnya dipindah).
             foreach ($storedFields as $index => $field) {
-                $storedKeys[$field['key']] = true;
+                $key = $field['key'];
+                $desired = $desiredByKey[$key] ?? null;
 
-                if (! isset($desiredMap[$field['key']])) {
+                if ($desired === null) {
                     continue;
                 }
 
-                $newLabel = $desiredMap[$field['key']];
+                $newLabel = $desired['label'];
+                $oldLabel = $field['label'];
 
-                if ($newLabel === $field['label']) {
+                if ($newLabel === $oldLabel) {
                     continue;
                 }
 
-                $columnIndex = self::META_COUNT + $index + 1;
-                $headerRanges[] = [
-                    'range' => $this->sheetRange($sheetName, $this->columnLetter($columnIndex).'1'),
-                    'values' => [[$newLabel]],
-                ];
+                if (isset($headerMap[$oldLabel])) {
+                    $columnIndex = $headerMap[$oldLabel];
+                    unset($headerMap[$oldLabel]);
+                    $headerMap[$newLabel] = $columnIndex;
+                    $headerRanges[] = [
+                        'range' => $this->sheetRange($sheetName, $this->columnLetter($columnIndex).'1'),
+                        'values' => [[$newLabel]],
+                    ];
+                }
+
                 $storedFields[$index]['label'] = $newLabel;
             }
 
-            $newFields = [];
+            $maxColumn = $this->maxHeaderColumn($headerRow);
 
             foreach ($desiredFields as $field) {
-                if (! isset($storedKeys[$field['key']])) {
-                    $newFields[] = $field;
+                if (isset($storedKeys[$field['key']])) {
+                    continue;
                 }
-            }
 
-            if ($newFields !== []) {
-                $startIndex = self::META_COUNT + count($storedFields);
-                $this->gateway->insertColumns($spreadsheetId, $sheetId, $startIndex, count($newFields));
-
-                foreach ($newFields as $offset => $field) {
-                    $columnIndex = $startIndex + $offset + 1;
-                    $headerRanges[] = [
-                        'range' => $this->sheetRange($sheetName, $this->columnLetter($columnIndex).'1'),
-                        'values' => [[$field['label']]],
-                    ];
+                if (isset($headerMap[$field['label']])) {
                     $storedFields[] = $field;
+                    $storedKeys[$field['key']] = true;
+
+                    continue;
                 }
+
+                $maxColumn++;
+                $headerMap[$field['label']] = $maxColumn;
+                $headerRanges[] = [
+                    'range' => $this->sheetRange($sheetName, $this->columnLetter($maxColumn).'1'),
+                    'values' => [[$field['label']]],
+                ];
+                $storedFields[] = $field;
+                $storedKeys[$field['key']] = true;
             }
 
             if ($headerRanges !== []) {
@@ -235,16 +245,16 @@ final class GoogleSheetSyncService
         $integration->forceFill([
             'sheet_id' => $sheetId,
             'field_columns' => $storedFields,
-            'app_columns_count' => self::META_COUNT + count($storedFields),
+            'app_columns_count' => $this->countMappedAppColumns($headerMap, $storedFields),
         ])->save();
 
         return $integration->refresh();
     }
 
-    public function syncHeaderForForm(int $formId): void
+    public function syncHeaderForIntegration(int $integrationId): void
     {
         $integration = FormSheetIntegration::query()
-            ->where('form_id', $formId)
+            ->whereKey($integrationId)
             ->where('is_active', true)
             ->first();
 
@@ -252,10 +262,10 @@ final class GoogleSheetSyncService
             return;
         }
 
-        $this->withFormLock($formId, function () use ($formId): void {
+        $this->withIntegrationLock($integrationId, function () use ($integrationId): void {
             $fresh = FormSheetIntegration::query()
                 ->with('form')
-                ->where('form_id', $formId)
+                ->whereKey($integrationId)
                 ->where('is_active', true)
                 ->first();
 
@@ -267,55 +277,90 @@ final class GoogleSheetSyncService
         });
     }
 
-    public function syncSubmission(Submission $submission): void
+    public function syncHeaderForForm(int $formId): void
     {
-        $integration = FormSheetIntegration::query()
-            ->where('form_id', $submission->form_id)
+        $integrationIds = FormSheetIntegration::query()
+            ->where('form_id', $formId)
             ->where('is_active', true)
-            ->first();
+            ->pluck('id');
 
-        if ($integration === null) {
+        foreach ($integrationIds as $integrationId) {
+            $this->syncHeaderForIntegration((int) $integrationId);
+        }
+    }
+
+    public function syncSubmissionForIntegration(int $integrationId, int $submissionId): void
+    {
+        $initial = FormSheetIntegration::query()->find($integrationId);
+
+        if ($initial === null || ! $initial->is_active) {
             return;
         }
 
-        $this->withFormLock($submission->form_id, function () use ($submission): void {
+        $this->withIntegrationLock($integrationId, function () use ($integrationId, $submissionId): void {
             $integration = FormSheetIntegration::query()
                 ->with('form')
-                ->where('form_id', $submission->form_id)
-                ->where('is_active', true)
-                ->first();
+                ->find($integrationId);
 
-            if ($integration === null) {
+            if ($integration === null || ! $integration->is_active) {
                 return;
             }
 
-            $integration = $this->syncHeader($integration->form, $integration);
             $fresh = Submission::withTrashed()
                 ->with(['formVersion', 'creator', 'lastEditor'])
-                ->find($submission->id);
+                ->find($submissionId);
 
             if ($fresh === null) {
                 return;
             }
 
-            if ($fresh->trashed()) {
-                $this->deleteRowsForSubmission($integration, $fresh->id);
-            } else {
-                $this->upsertRows($integration, [$fresh]);
+            $log = $this->markLogPending($integration, $fresh->id);
+
+            try {
+                $integration = $this->syncHeader($integration->form, $integration);
+
+                if ($fresh->trashed()) {
+                    $this->deleteRowsForSubmission($integration, $fresh->id);
+                    $this->markLogDeleted($log);
+                } else {
+                    $this->upsertRows($integration, [$fresh]);
+                    $this->markLogDelivered($log);
+                }
+
+                $integration->forceFill([
+                    'last_synced_at' => Carbon::now('UTC'),
+                    'last_error' => null,
+                    'last_error_at' => null,
+                ])->save();
+
+                $this->safeLog('form_sheet_synced', $fresh, [
+                    'form_id' => $fresh->form_id,
+                    'integration_id' => $integration->id,
+                    'submission_id' => $fresh->id,
+                    'status' => $fresh->trashed() ? 'deleted' : 'synced',
+                ]);
+            } catch (Throwable $exception) {
+                $this->markLogFailed($log, $this->safeErrorMessage($exception));
+                $this->recordFailure($integration->id, $exception);
+                throw $exception;
             }
-
-            $integration->forceFill([
-                'last_synced_at' => Carbon::now('UTC'),
-                'last_error' => null,
-                'last_error_at' => null,
-            ])->save();
-
-            $this->safeLog('form_sheet_synced', $fresh, [
-                'form_id' => $fresh->form_id,
-                'submission_id' => $fresh->id,
-                'status' => $fresh->trashed() ? 'deleted' : 'synced',
-            ]);
         });
+    }
+
+    public function syncSubmission(Submission $submission): void
+    {
+        $integrationIds = FormSheetIntegration::query()
+            ->where('form_id', $submission->form_id)
+            ->where('is_active', true)
+            ->pluck('id');
+
+        foreach ($integrationIds as $integrationId) {
+            try {
+                $this->syncSubmissionForIntegration((int) $integrationId, $submission->id);
+            } catch (Throwable) {
+                // Failure has already been recorded per connection by syncSubmissionForIntegration.
+            }
+        }
     }
 
     public function startSyncAll(FormSheetIntegration $integration): void
@@ -338,6 +383,7 @@ final class GoogleSheetSyncService
 
         $this->safeLog('form_sheet_sync_started', $integration->form, [
             'form_id' => $integration->form_id,
+            'integration_id' => $integration->id,
             'sync_total' => $total,
         ]);
 
@@ -355,7 +401,7 @@ final class GoogleSheetSyncService
             return ['has_more' => false, 'next_after_id' => null, 'completed' => false];
         }
 
-        return $this->withFormLock($initial->form_id, function () use ($integrationId, $afterId): array {
+        return $this->withIntegrationLock($integrationId, function () use ($integrationId, $afterId): array {
             $integration = FormSheetIntegration::query()
                 ->with('form')
                 ->find($integrationId);
@@ -388,11 +434,22 @@ final class GoogleSheetSyncService
                 return ['has_more' => false, 'next_after_id' => null, 'completed' => true];
             }
 
-            $this->upsertRows($integration, array_values($chunk->all()));
+            /** @var list<Submission> $submissions */
+            $submissions = array_values($chunk->all());
+            $logs = $this->markLogsPending($integration, $submissions);
 
-            $lastId = (int) $chunk->last()->id;
+            try {
+                $this->upsertRows($integration, $submissions);
+            } catch (Throwable $exception) {
+                $this->markLogsFailed($logs, $this->safeErrorMessage($exception));
+                throw $exception;
+            }
+
+            $this->markLogsDelivered($logs);
+
+            $lastId = (int) $submissions[count($submissions) - 1]->id;
             $integration->forceFill([
-                'sync_processed' => $integration->sync_processed + $chunk->count(),
+                'sync_processed' => $integration->sync_processed + count($submissions),
                 'last_synced_at' => Carbon::now('UTC'),
                 'last_error' => null,
                 'last_error_at' => null,
@@ -421,10 +478,8 @@ final class GoogleSheetSyncService
             return;
         }
 
-        $message = $exception instanceof GoogleSheetsException
-            ? $exception->getMessage()
-            : 'Gagal sinkronisasi ke Google Sheets. Coba lagi beberapa saat.';
-        $message = mb_substr($message, 0, 1000);
+        $message = $this->safeErrorMessage($exception);
+        $wasFailing = $integration->last_error !== null;
         $now = Carbon::now('UTC');
 
         $attributes = [
@@ -447,19 +502,12 @@ final class GoogleSheetSyncService
 
         $this->safeLog('form_sheet_sync_failed', $integration->form, [
             'form_id' => $integration->form_id,
+            'integration_id' => $integration->id,
             'status' => $markSyncFailed ? 'failed' : 'error',
         ]);
-    }
 
-    public function recordFailureForForm(int $formId, Throwable $exception, bool $markSyncFailed = false): void
-    {
-        $integration = FormSheetIntegration::query()
-            ->where('form_id', $formId)
-            ->where('is_active', true)
-            ->first();
-
-        if ($integration !== null) {
-            $this->recordFailure($integration->id, $exception, $markSyncFailed);
+        if (! $wasFailing) {
+            $this->notifyFailure($integration, $message);
         }
     }
 
@@ -472,19 +520,26 @@ final class GoogleSheetSyncService
             return;
         }
 
-        $fieldColumns = $integration->field_columns ?? [];
+        $fieldColumns = $this->normalizeFieldColumns($integration->field_columns) ?? [];
         $data = $this->exporter->buildForSubmissions($integration->form_id, $submissions, $fieldColumns);
-        $headings = $data['headings'];
         $rows = $data['rows'];
 
         if ($rows === []) {
             return;
         }
 
-        $idRows = $this->gateway->getValues(
-            $integration->spreadsheet_id,
-            $this->sheetRange($integration->sheet_name, 'A:A'),
+        $headerMap = $this->buildHeaderMap(
+            $this->readHeaderRow($integration->spreadsheet_id, $integration->sheet_name),
         );
+        $idColumn = $headerMap['submission_id'] ?? null;
+
+        if ($idColumn === null) {
+            throw new GoogleSheetsException(
+                "Tab \"{$integration->sheet_name}\" tidak memiliki kolom submission_id.",
+            );
+        }
+
+        $idRows = $this->columnValues($integration, $idColumn);
         $rowBySubmissionId = [];
 
         foreach ($idRows as $index => $row) {
@@ -499,8 +554,29 @@ final class GoogleSheetSyncService
             }
         }
 
+        /** @var array<int, string> $keysByIndex */
+        $keysByIndex = [];
+
+        foreach (SubmissionExporter::META_HEADERS as $index => $heading) {
+            $keysByIndex[$index] = $heading;
+        }
+
+        foreach ($fieldColumns as $index => $field) {
+            $keysByIndex[self::META_COUNT + $index] = $field['key'];
+        }
+
+        /** @var array<string, string> $labelByKey */
+        $labelByKey = [];
+
+        foreach (SubmissionExporter::META_HEADERS as $heading) {
+            $labelByKey[$heading] = $heading;
+        }
+
+        foreach ($fieldColumns as $field) {
+            $labelByKey[$field['key']] = $field['label'];
+        }
+
         $nextRow = max(count($idRows), 1) + 1;
-        $lastColumn = $this->columnLetter(count($headings));
         $ranges = [];
 
         foreach ($rows as $index => $row) {
@@ -519,18 +595,69 @@ final class GoogleSheetSyncService
                 $rowBySubmissionId[$submissionId] = $rowNumber;
             }
 
-            $normalizedRow = [];
+            /** @var array<int, int|string> $cellsByColumn */
+            $cellsByColumn = [];
 
-            foreach ($row as $cell) {
-                $normalizedRow[] = is_int($cell) ? $cell : (string) $cell;
+            foreach ($row as $valueIndex => $cell) {
+                $key = $keysByIndex[$valueIndex] ?? null;
+
+                if ($key === null) {
+                    continue;
+                }
+
+                $label = $labelByKey[$key] ?? null;
+
+                if ($label === null) {
+                    continue;
+                }
+
+                $columnIndex = $headerMap[$label] ?? null;
+
+                if ($columnIndex === null) {
+                    // Kolom sudah dihapus Admin dari sheet: jangan ditulis ulang.
+                    continue;
+                }
+
+                $cellsByColumn[$columnIndex] = is_int($cell) ? $cell : (string) $cell;
+            }
+
+            if ($cellsByColumn === []) {
+                continue;
+            }
+
+            ksort($cellsByColumn, SORT_NUMERIC);
+            $columns = array_keys($cellsByColumn);
+            $startColumn = $columns[0];
+            $previousColumn = $startColumn;
+            $groupValues = [$cellsByColumn[$startColumn]];
+
+            foreach (array_slice($columns, 1) as $columnIndex) {
+                if ($columnIndex === $previousColumn + 1) {
+                    $groupValues[] = $cellsByColumn[$columnIndex];
+                    $previousColumn = $columnIndex;
+
+                    continue;
+                }
+
+                $ranges[] = [
+                    'range' => $this->sheetRange(
+                        $integration->sheet_name,
+                        $this->columnLetter($startColumn).$rowNumber.':'.$this->columnLetter($previousColumn).$rowNumber,
+                    ),
+                    'values' => [$groupValues],
+                ];
+
+                $startColumn = $columnIndex;
+                $previousColumn = $columnIndex;
+                $groupValues = [$cellsByColumn[$columnIndex]];
             }
 
             $ranges[] = [
                 'range' => $this->sheetRange(
                     $integration->sheet_name,
-                    'A'.$rowNumber.':'.$lastColumn.$rowNumber,
+                    $this->columnLetter($startColumn).$rowNumber.':'.$this->columnLetter($previousColumn).$rowNumber,
                 ),
-                'values' => [$normalizedRow],
+                'values' => [$groupValues],
             ];
         }
 
@@ -546,10 +673,18 @@ final class GoogleSheetSyncService
             $integration->forceFill(['sheet_id' => $sheetId])->save();
         }
 
-        $idRows = $this->gateway->getValues(
-            $integration->spreadsheet_id,
-            $this->sheetRange($integration->sheet_name, 'A:A'),
+        $headerMap = $this->buildHeaderMap(
+            $this->readHeaderRow($integration->spreadsheet_id, $integration->sheet_name),
         );
+        $idColumn = $headerMap['submission_id'] ?? null;
+
+        if ($idColumn === null) {
+            throw new GoogleSheetsException(
+                "Tab \"{$integration->sheet_name}\" tidak memiliki kolom submission_id.",
+            );
+        }
+
+        $idRows = $this->columnValues($integration, $idColumn);
         $rowIndexes = [];
 
         foreach ($idRows as $index => $row) {
@@ -586,11 +721,20 @@ final class GoogleSheetSyncService
             [$sheetId] = $this->resolveSheetId($integration->spreadsheet_id, $integration->sheet_name);
         }
 
-        $idRows = $this->gateway->getValues(
-            $integration->spreadsheet_id,
-            $this->sheetRange($integration->sheet_name, 'A:A'),
+        $headerMap = $this->buildHeaderMap(
+            $this->readHeaderRow($integration->spreadsheet_id, $integration->sheet_name),
         );
+        $idColumn = $headerMap['submission_id'] ?? null;
+
+        if ($idColumn === null) {
+            throw new GoogleSheetsException(
+                "Tab \"{$integration->sheet_name}\" tidak memiliki kolom submission_id.",
+            );
+        }
+
+        $idRows = $this->columnValues($integration, $idColumn);
         $staleRowIndexes = [];
+        $staleSubmissionIds = [];
 
         foreach ($idRows as $index => $row) {
             if ($index === 0) {
@@ -601,6 +745,7 @@ final class GoogleSheetSyncService
 
             if (preg_match('/^[1-9][0-9]*$/', $value) === 1 && ! isset($activeSet[$value])) {
                 $staleRowIndexes[] = $index;
+                $staleSubmissionIds[] = (int) $value;
             }
         }
 
@@ -609,6 +754,39 @@ final class GoogleSheetSyncService
         }
 
         $now = Carbon::now('UTC');
+
+        if ($staleSubmissionIds !== []) {
+            FormSheetSyncLog::query()
+                ->where('form_sheet_integration_id', $integration->id)
+                ->whereIn('submission_id', array_values(array_unique($staleSubmissionIds)))
+                ->update([
+                    'status' => FormSheetSyncLog::STATUS_DELETED,
+                    'last_error' => null,
+                    'delivered_at' => null,
+                    'last_attempt_at' => $now,
+                    'updated_at' => $now,
+                ]);
+        }
+
+        $trashedIds = Submission::onlyTrashed()
+            ->where('form_id', $form->id)
+            ->pluck('id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->all();
+
+        if ($trashedIds !== []) {
+            FormSheetSyncLog::query()
+                ->where('form_sheet_integration_id', $integration->id)
+                ->whereIn('submission_id', $trashedIds)
+                ->update([
+                    'status' => FormSheetSyncLog::STATUS_DELETED,
+                    'last_error' => null,
+                    'delivered_at' => null,
+                    'last_attempt_at' => $now,
+                    'updated_at' => $now,
+                ]);
+        }
+
         $count = count($activeIds);
 
         $integration->forceFill([
@@ -624,6 +802,7 @@ final class GoogleSheetSyncService
 
         $this->safeLog('form_sheet_sync_completed', $form, [
             'form_id' => $form->id,
+            'integration_id' => $integration->id,
             'synced_total' => $count,
             'deleted_stale_rows' => count($staleRowIndexes),
         ]);
@@ -655,6 +834,108 @@ final class GoogleSheetSyncService
         $row = $rows[0] ?? [];
 
         return array_map(fn (mixed $cell): string => $this->cellToString($cell), $row);
+    }
+
+    /**
+     * @param  list<mixed>  $headerRow
+     * @return array<string, int> 1-based column index keyed by header label
+     */
+    private function buildHeaderMap(array $headerRow): array
+    {
+        $map = [];
+
+        foreach ($headerRow as $index => $cell) {
+            $label = $this->cellToString($cell);
+
+            if ($label !== '' && ! isset($map[$label])) {
+                $map[$label] = $index + 1;
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * @param  list<mixed>  $headerRow
+     */
+    private function maxHeaderColumn(array $headerRow): int
+    {
+        $max = 0;
+
+        foreach ($headerRow as $index => $cell) {
+            if ($this->cellToString($cell) !== '') {
+                $max = $index + 1;
+            }
+        }
+
+        return $max;
+    }
+
+    /**
+     * @return list<array{key: string, label: string}>|null
+     */
+    private function normalizeFieldColumns(mixed $fields): ?array
+    {
+        if (! is_array($fields)) {
+            return null;
+        }
+
+        $result = [];
+        $seen = [];
+
+        foreach ($fields as $field) {
+            if (! is_array($field)) {
+                continue;
+            }
+
+            $key = $field['key'] ?? null;
+            $label = $field['label'] ?? null;
+
+            if (! is_string($key) || $key === '' || ! is_string($label) || isset($seen[$key])) {
+                continue;
+            }
+
+            $seen[$key] = true;
+            $result[] = ['key' => $key, 'label' => $label];
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param  array<string, int>  $headerMap
+     * @param  list<array{key: string, label: string}>  $storedFields
+     */
+    private function countMappedAppColumns(array $headerMap, array $storedFields): int
+    {
+        $count = 0;
+
+        foreach (SubmissionExporter::META_HEADERS as $heading) {
+            if (isset($headerMap[$heading])) {
+                $count++;
+            }
+        }
+
+        foreach ($storedFields as $field) {
+            if (isset($headerMap[$field['label']])) {
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    /**
+     * @return list<list<mixed>>
+     */
+    private function columnValues(FormSheetIntegration $integration, int $columnIndex): array
+    {
+        $letter = $this->columnLetter($columnIndex);
+
+        return $this->gateway->getValues(
+            $integration->spreadsheet_id,
+            $this->sheetRange($integration->sheet_name, $letter.':'.$letter),
+        );
     }
 
     /**
@@ -707,19 +988,141 @@ final class GoogleSheetSyncService
         return $letter === '' ? 'A' : $letter;
     }
 
+    private function markLogPending(FormSheetIntegration $integration, int $submissionId): FormSheetSyncLog
+    {
+        /** @var FormSheetSyncLog $log */
+        $log = FormSheetSyncLog::query()->firstOrNew([
+            'form_sheet_integration_id' => $integration->id,
+            'submission_id' => $submissionId,
+        ]);
+
+        $log->forceFill([
+            'status' => FormSheetSyncLog::STATUS_PENDING,
+            'attempts' => $log->attempts + 1,
+            'last_error' => null,
+            'last_attempt_at' => Carbon::now('UTC'),
+            'delivered_at' => null,
+        ])->save();
+
+        return $log;
+    }
+
+    /**
+     * @param  list<Submission>  $submissions
+     * @return list<FormSheetSyncLog>
+     */
+    private function markLogsPending(FormSheetIntegration $integration, array $submissions): array
+    {
+        $logs = [];
+
+        foreach ($submissions as $submission) {
+            $logs[] = $this->markLogPending($integration, $submission->id);
+        }
+
+        return $logs;
+    }
+
+    private function markLogDelivered(FormSheetSyncLog $log): void
+    {
+        $log->forceFill([
+            'status' => FormSheetSyncLog::STATUS_DELIVERED,
+            'last_error' => null,
+            'delivered_at' => Carbon::now('UTC'),
+        ])->save();
+    }
+
+    /**
+     * @param  list<FormSheetSyncLog>  $logs
+     */
+    private function markLogsDelivered(array $logs): void
+    {
+        foreach ($logs as $log) {
+            $this->markLogDelivered($log);
+        }
+    }
+
+    private function markLogFailed(FormSheetSyncLog $log, string $message): void
+    {
+        $log->forceFill([
+            'status' => FormSheetSyncLog::STATUS_FAILED,
+            'last_error' => mb_substr($message, 0, 1000),
+            'delivered_at' => null,
+        ])->save();
+    }
+
+    /**
+     * @param  list<FormSheetSyncLog>  $logs
+     */
+    private function markLogsFailed(array $logs, string $message): void
+    {
+        foreach ($logs as $log) {
+            $this->markLogFailed($log, $message);
+        }
+    }
+
+    private function markLogDeleted(FormSheetSyncLog $log): void
+    {
+        $log->forceFill([
+            'status' => FormSheetSyncLog::STATUS_DELETED,
+            'last_error' => null,
+            'delivered_at' => null,
+        ])->save();
+    }
+
+    private function notifyFailure(FormSheetIntegration $integration, string $message): void
+    {
+        $integration->loadMissing(['form', 'creator']);
+        $recipient = $integration->creator;
+
+        if (! $recipient->is_active) {
+            return;
+        }
+
+        $form = $integration->form;
+
+        try {
+            Mail::to($recipient->email)->queue(new FormSheetSyncFailedMail(
+                integrationId: $integration->id,
+                connectionName: $integration->displayName(),
+                formName: $form->name,
+                spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/'.$integration->spreadsheet_id.'/edit',
+                errorMessage: $message,
+                integrationUrl: route('admin.forms.google-sheet.edit', [
+                    'form' => $form->slug,
+                    'connection' => $integration->id,
+                ]),
+            ));
+        } catch (Throwable $exception) {
+            Log::warning('Google Sheets failure email could not be queued.', [
+                'form_id' => $integration->form_id,
+                'integration_id' => $integration->id,
+                'exception' => $exception::class,
+            ]);
+        }
+    }
+
+    private function safeErrorMessage(Throwable $exception): string
+    {
+        if ($exception instanceof GoogleSheetsException) {
+            return mb_substr($exception->getMessage(), 0, 1000);
+        }
+
+        return 'Gagal sinkronisasi ke Google Sheets. Coba lagi beberapa saat.';
+    }
+
     /**
      * @template T
      *
      * @param  callable(): T  $callback
      * @return T
      */
-    private function withFormLock(int $formId, callable $callback): mixed
+    private function withIntegrationLock(int $integrationId, callable $callback): mixed
     {
         try {
-            return Cache::lock('google-sheet-sync:form:'.$formId, 180)->block(15, $callback);
+            return Cache::lock('google-sheet-sync:integration:'.$integrationId, 180)->block(15, $callback);
         } catch (LockTimeoutException $exception) {
             throw new GoogleSheetsException(
-                'Sinkronisasi lain untuk form ini sedang berjalan. Coba lagi sebentar lagi.',
+                'Sinkronisasi lain untuk koneksi Google Sheets ini sedang berjalan. Coba lagi sebentar lagi.',
                 0,
                 $exception,
             );

@@ -9,8 +9,9 @@ class UpdateFormSheetIntegrationRequest extends FormSheetConfigRequest
      */
     public function rules(): array
     {
-        return array_merge($this->connectionRules(), [
+        return array_merge($this->connectionWithNameRules(), [
             'is_active' => ['required', 'boolean'],
+            'export_existing' => ['sometimes', 'boolean'],
         ]);
     }
 }

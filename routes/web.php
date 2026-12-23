@@ -98,12 +98,18 @@ Route::middleware(['auth', 'can:access-admin'])->prefix('admin')->group(function
 
     Route::get('/forms/{form}/integrations/google-sheets', [FormGoogleSheetController::class, 'edit'])
         ->name('admin.forms.google-sheet.edit');
-    Route::put('/forms/{form}/integrations/google-sheets', [FormGoogleSheetController::class, 'update'])
+    Route::post('/forms/{form}/integrations/google-sheets', [FormGoogleSheetController::class, 'store'])
+        ->name('admin.forms.google-sheet.store');
+    Route::put('/forms/{form}/integrations/google-sheets/{integration}', [FormGoogleSheetController::class, 'update'])
         ->name('admin.forms.google-sheet.update');
+    Route::delete('/forms/{form}/integrations/google-sheets/{integration}', [FormGoogleSheetController::class, 'destroy'])
+        ->name('admin.forms.google-sheet.destroy');
     Route::post('/forms/{form}/integrations/google-sheets/test', [FormGoogleSheetController::class, 'test'])
         ->name('admin.forms.google-sheet.test');
-    Route::post('/forms/{form}/integrations/google-sheets/sync', [FormGoogleSheetController::class, 'sync'])
+    Route::post('/forms/{form}/integrations/google-sheets/{integration}/sync', [FormGoogleSheetController::class, 'sync'])
         ->name('admin.forms.google-sheet.sync');
+    Route::post('/forms/{form}/integrations/google-sheets/{integration}/logs/{log}/resend', [FormGoogleSheetController::class, 'resend'])
+        ->name('admin.forms.google-sheet.resend');
 
     Route::get('/categories', [FormCategoryController::class, 'index'])->name('admin.categories.index');
     Route::post('/categories', [FormCategoryController::class, 'store'])->name('admin.categories.store');

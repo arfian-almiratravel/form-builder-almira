@@ -142,10 +142,12 @@ export type AdminTemplatesIndexProps = {
 
 export type AdminFormGoogleSheetIntegration = {
     id: number;
+    name: string;
     spreadsheet_id: string;
     spreadsheet_url: string;
     sheet_name: string;
     is_active: boolean;
+    export_existing: boolean;
     app_columns_count: number;
     last_synced_at: string | null;
     sync_status: 'idle' | 'queued' | 'running' | 'completed' | 'failed';
@@ -158,6 +160,20 @@ export type AdminFormGoogleSheetIntegration = {
     updated_at: string;
 };
 
+export type AdminFormGoogleSheetSyncLog = {
+    id: number;
+    submission_id: number;
+    respondent: string;
+    submitted_at: string | null;
+    is_deleted: boolean;
+    status: 'pending' | 'delivered' | 'failed' | 'deleted';
+    attempts: number;
+    last_error: string | null;
+    last_attempt_at: string | null;
+    delivered_at: string | null;
+    updated_at: string;
+};
+
 export type AdminFormGoogleSheetProps = {
     form: {
         id: number;
@@ -165,7 +181,9 @@ export type AdminFormGoogleSheetProps = {
         name: string;
         status: 'draft' | 'published' | 'archived';
     };
-    integration: AdminFormGoogleSheetIntegration | null;
+    integrations: AdminFormGoogleSheetIntegration[];
+    selectedConnectionId: number | null;
+    logs: AdminFormGoogleSheetSyncLog[];
     credentialsConfigured: boolean;
 };
 

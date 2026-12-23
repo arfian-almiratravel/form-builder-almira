@@ -2,7 +2,6 @@
 
 namespace App\Jobs;
 
-use App\Models\FormSheetIntegration;
 use App\Services\GoogleSheetSyncService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -22,23 +21,14 @@ class SyncFormSheetHeaderJob implements ShouldQueue
      */
     public array $backoff = [10, 30, 60];
 
-    public function __construct(public readonly int $formId) {}
+    public function __construct(public readonly int $integrationId) {}
 
     public function handle(GoogleSheetSyncService $service): void
     {
-        $integration = FormSheetIntegration::query()
-            ->where('form_id', $this->formId)
-            ->where('is_active', true)
-            ->first();
-
-        if ($integration === null) {
-            return;
-        }
-
         try {
-            $service->syncHeaderForForm($this->formId);
+            $service->syncHeaderForIntegration($this->integrationId);
         } catch (Throwable $exception) {
-            $service->recordFailureForForm($this->formId, $exception);
+            $service->recordFailure($this->integrationId, $exception);
             throw $exception;
         }
     }

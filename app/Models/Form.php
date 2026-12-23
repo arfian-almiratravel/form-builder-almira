@@ -6,7 +6,6 @@ use App\Enums\FormStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
@@ -141,10 +140,10 @@ class Form extends Model
     }
 
     /**
-     * @return HasOne<FormSheetIntegration, $this>
+     * @return HasMany<FormSheetIntegration, $this>
      */
-    public function googleSheetIntegration(): HasOne
+    public function googleSheetIntegrations(): HasMany
     {
-        return $this->hasOne(FormSheetIntegration::class);
+        return $this->hasMany(FormSheetIntegration::class)->orderBy('id');
     }
 }

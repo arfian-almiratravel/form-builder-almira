@@ -147,29 +147,47 @@ Aturan:
 
 ### 2.4b `form_sheet_integrations`
 
-| Kolom                      | Tipe                          | Aturan                                                                |
-| -------------------------- | ----------------------------- | --------------------------------------------------------------------- |
-| `id`                       | bigint unsigned PK            |                                                                       |
-| `form_id`                  | FK `forms.id` cascade, unique | satu form satu konfigurasi integrasi Google Sheets                    |
-| `spreadsheet_id`           | varchar(255)                  | ID spreadsheet Google (dinormalisasi dari link/ID)                    |
-| `sheet_name`               | varchar(100)                  | nama tab; karakter `[ ] : * ? / \` tidak diizinkan                    |
-| `is_active`                | boolean default false         | jika aktif, event submission disinkronkan otomatis lewat queue        |
-| `sheet_id`                 | unsigned bigint nullable      | numeric sheetId Google untuk insert kolom/hapus baris                 |
-| `field_columns`            | JSON nullable                 | urutan kolom field aplikasi yang sudah ada di sheet (`[{key,label}]`) |
-| `app_columns_count`        | unsigned int default 0        | jumlah kolom aplikasi (7 metadata + field_columns)                    |
-| `last_synced_at`           | timestamp nullable            | terakhir sinkronisasi sukses                                          |
-| `sync_status`              | varchar(20) default `idle`    | `idle`/`queued`/`running`/`completed`/`failed`                        |
-| `sync_total`               | unsigned int default 0        | total submission aktif saat Sync semua dimulai                        |
-| `sync_processed`           | unsigned int default 0        | jumlah submission yang sudah diproses pada Sync semua                 |
-| `sync_started_at`          | timestamp nullable            |                                                                       |
-| `sync_finished_at`         | timestamp nullable            |                                                                       |
-| `last_error`               | text nullable                 | pesan error aman terakhir (tanpa PII)                                 |
-| `last_error_at`            | timestamp nullable            |                                                                       |
-| `created_by`               | FK `users.id` restrict        | Admin pembuat                                                         |
-| `updated_by`               | FK `users.id` nullable        | Admin terakhir yang mengubah                                          |
-| `created_at`, `updated_at` | timestamp                     |                                                                       |
+| Kolom                      | Tipe                         | Aturan                                                                  |
+| -------------------------- | ---------------------------- | ----------------------------------------------------------------------- |
+| `id`                       | bigint unsigned PK           |                                                                         |
+| `form_id`                  | FK `forms.id` cascade, index | satu form dapat memiliki beberapa koneksi Google Sheets                 |
+| `name`                     | varchar(100) nullable        | nama koneksi yang tampil di UI; data lama diisi `Spreadsheet Utama`     |
+| `spreadsheet_id`           | varchar(255)                 | ID spreadsheet Google (dinormalisasi dari link/ID)                      |
+| `sheet_name`               | varchar(100)                 | nama tab; karakter `[ ] : * ? / \` tidak diizinkan                      |
+| `is_active`                | boolean default false        | jika aktif, event submission disinkronkan otomatis lewat queue          |
+| `export_existing`          | boolean default true         | saat aktivasi/perubahan spreadsheet-tab, submission lama di-backfill    |
+| `sheet_id`                 | unsigned bigint nullable     | numeric sheetId Google untuk hapus baris                                |
+| `field_columns`            | JSON nullable                | daftar field aplikasi yang dikenal di sheet (`[{key,label}]`)           |
+| `app_columns_count`        | unsigned int default 0       | jumlah kolom aplikasi yang ditemukan di header sheet saat sync terakhir |
+| `last_synced_at`           | timestamp nullable           | terakhir sinkronisasi sukses                                            |
+| `sync_status`              | varchar(20) default `idle`   | `idle`/`queued`/`running`/`completed`/`failed`                          |
+| `sync_total`               | unsigned int default 0       | total submission aktif saat Sync semua dimulai                          |
+| `sync_processed`           | unsigned int default 0       | jumlah submission yang sudah diproses pada Sync semua                   |
+| `sync_started_at`          | timestamp nullable           |                                                                         |
+| `sync_finished_at`         | timestamp nullable           |                                                                         |
+| `last_error`               | text nullable                | pesan error aman terakhir (tanpa PII)                                   |
+| `last_error_at`            | timestamp nullable           |                                                                         |
+| `created_by`               | FK `users.id` restrict       | Admin pembuat                                                           |
+| `updated_by`               | FK `users.id` nullable       | Admin terakhir yang mengubah                                            |
+| `created_at`, `updated_at` | timestamp                    |                                                                         |
 
-Aturan: satu form satu integrasi; kolom aplikasi berada di kiri dan kolom manual Admin di kanan dipertahankan. Kolom field baru disisipkan di batas kolom aplikasi (sebelum kolom manual). Soft delete menghapus baris dari sheet; restore menambahkan kembali. Sync semua melakukan rekonsiliasi baris stale dan berjalan per-chunk lewat queue. Kredensial Service Account tidak disimpan di database.
+Aturan: satu form boleh punya banyak koneksi (kombinasi `form_id + spreadsheet_id + sheet_name` unik, dicek di aplikasi). Kolom aplikasi dikenali dari nama header sehingga boleh dipindah; kolom field yang dihapus tidak ditulis ulang, kolom field baru ditambahkan di ujung kanan, dan kolom manual Admin dipertahankan. Kolom `submission_id` wajib ada sebagai kunci baris. Soft delete menghapus baris dari sheet; restore menambahkan kembali. Sync semua melakukan rekonsiliasi baris stale dan berjalan per-chunk lewat queue. Kredensial Service Account tidak disimpan di database.
+
+### 2.4c `form_sheet_sync_logs`
+
+| Kolom                       | Tipe                                    | Aturan                                   |
+| --------------------------- | --------------------------------------- | ---------------------------------------- |
+| `id`                        | bigint unsigned PK                      |                                          |
+| `form_sheet_integration_id` | FK `form_sheet_integrations.id` cascade | koneksi pemilik log                      |
+| `submission_id`             | FK `submissions.id` cascade             | submission yang disinkronkan             |
+| `status`                    | varchar(20) default `pending`           | `pending`/`delivered`/`failed`/`deleted` |
+| `attempts`                  | unsigned int default 0                  | jumlah percobaan sinkronisasi            |
+| `last_error`                | text nullable                           | pesan error aman terakhir                |
+| `last_attempt_at`           | timestamp nullable                      | terakhir dicoba                          |
+| `delivered_at`              | timestamp nullable                      | terakhir sukses dikirim ke sheet         |
+| `created_at`, `updated_at`  | timestamp                               |                                          |
+
+Aturan: satu baris log per `(koneksi, submission)`, di-update setiap percobaan. Log dipakai untuk UI status per submission dan tombol **Kirim ulang**; log ikut terhapus saat koneksi atau submission dihapus permanen.
 
 ### 2.5 Master wilayah
 
