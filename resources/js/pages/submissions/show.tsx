@@ -13,6 +13,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
+import { ActivityHistoryCard } from '@/components/app/activity-history-card';
 import { ConfirmDialog } from '@/components/app/confirm-dialog';
 import { PageHeader } from '@/components/app/page-header';
 import { RevisionTimeline } from '@/components/submissions/revision-timeline';
@@ -264,10 +265,13 @@ export default function SubmissionShow({
     answers,
     files,
     revisions,
+    history: historyProp,
 }: SubmissionShowProps) {
     const { auth } = usePage().props;
     const canDelete = auth.can.deleteSubmissions === true;
     const canEdit = auth.can.editSubmissions === true;
+    const canViewHistory = auth.can.viewHistory === true;
+    const history = historyProp ?? [];
 
     const isDeleted =
         submission.deleted_at !== null && submission.deleted_at !== undefined;
@@ -570,8 +574,14 @@ export default function SubmissionShow({
                             files={files ?? {}}
                         />
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 space-y-6">
                         <RevisionTimeline revisions={revisions ?? []} />
+                        {canViewHistory && (
+                            <ActivityHistoryCard
+                                items={history}
+                                description="Catatan internal aktivitas submission ini."
+                            />
+                        )}
                     </div>
                 </div>
             </div>

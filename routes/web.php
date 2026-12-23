@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\RegionLevel;
+use App\Http\Controllers\Admin\ActivityHistoryController;
 use App\Http\Controllers\Admin\FormAssetController;
 use App\Http\Controllers\Admin\FormCategoryController;
 use App\Http\Controllers\Admin\FormController;
@@ -200,6 +201,10 @@ Route::middleware(['auth', 'can:access-admin'])->prefix('admin')->group(function
         Route::delete('/roles/{role}', [RoleController::class, 'destroy'])
             ->whereNumber('role')
             ->name('admin.roles.destroy');
+    });
+
+    Route::middleware('can:history.view')->group(function () {
+        Route::get('/history', [ActivityHistoryController::class, 'index'])->name('admin.history.index');
     });
 });
 

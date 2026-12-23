@@ -24,6 +24,7 @@ class FormBuilderAccessTest extends TestCase
         $admin = User::factory()->admin()->create();
         $form = $this->createFormViaService($admin, 'Form Guest');
         $draft = $this->workingDraft($form);
+        $logsBefore = ActivityLog::query()->count();
 
         foreach ([
             route('admin.forms.index'),
@@ -48,7 +49,7 @@ class FormBuilderAccessTest extends TestCase
 
         $this->assertSame(1, Form::query()->count());
         $this->assertSame(1, FormVersion::query()->count());
-        $this->assertSame(0, ActivityLog::query()->count());
+        $this->assertSame($logsBefore, ActivityLog::query()->count());
     }
 
     public function test_cs_is_forbidden_for_all_admin_form_routes_and_cannot_mutate_data(): void
@@ -58,6 +59,7 @@ class FormBuilderAccessTest extends TestCase
         $form = $this->createFormViaService($admin, 'Form CS');
         $draft = $this->setDraftSchema($form, $this->validSingleFieldSchema());
         $schemaBefore = $draft->schema;
+        $logsBefore = ActivityLog::query()->count();
 
         $this->actingAs($cs)->get(route('admin.forms.index'))->assertForbidden();
         $this->actingAs($cs)->get(route('admin.forms.builder', $form))->assertForbidden();
@@ -90,7 +92,7 @@ class FormBuilderAccessTest extends TestCase
         $this->assertSame(FormStatus::Draft, $form->fresh()->status);
         $this->assertEquals($schemaBefore, $draft->fresh()->schema);
         $this->assertSame(1, FormVersion::query()->count());
-        $this->assertSame(0, ActivityLog::query()->count());
+        $this->assertSame($logsBefore, ActivityLog::query()->count());
     }
 
     public function test_inactive_admin_is_rejected_from_admin_form_routes(): void

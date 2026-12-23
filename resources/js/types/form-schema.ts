@@ -1,6 +1,6 @@
 /** Tipe schema form sesuai docs/03-form-schema.md dan kontrak builder docs/04-contracts.md §4. */
 
-import type { FormCategoryOption } from './contracts';
+import type { ActivityHistoryItem, FormCategoryOption } from './contracts';
 
 export type FieldType =
     | 'text'
@@ -209,6 +209,7 @@ export type AdminFormBuilderProps = {
     };
     assets: FormAsset[];
     categories: FormCategoryOption[];
+    history?: ActivityHistoryItem[];
 };
 
 /** Respons `PUT /admin/forms/{form}/category` */

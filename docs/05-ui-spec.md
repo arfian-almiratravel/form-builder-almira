@@ -54,6 +54,7 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
         - **Template** → `/admin/templates` (hanya jika `auth.can.manageTemplates`)
         - **Pengguna** → `/admin/users` (hanya jika `auth.can.manageUsers`)
         - **Role & Akses** → `/admin/roles` (hanya jika `auth.can.manageRoles`)
+        - **Riwayat Aktivitas** → `/admin/history` (hanya jika `auth.can.viewHistory`)
     - Item aktif ditandai jelas (background/aksen).
 - Topbar: breadcrumb/judul halaman, menu pengguna (nama, email, role; tautan Settings profil/password; Logout).
 - Konten halaman memakai `PageHeader` (judul, deskripsi, actions), `Card`, `Button`, `Badge`, `Table`, `Dialog`, `Sheet`, `DropdownMenu`, `Tabs`, `Accordion`, `Select`, `Combobox` (Popover + Command), `Input`, `Textarea`, `RadioGroup`, `Checkbox`, `Switch`, `Progress`, `Alert`, `Skeleton`, `Sonner` toast, `EmptyState`.
@@ -112,7 +113,8 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
 - Jika terhapus (Admin): Alert bahwa submission ada di sampah dan tombol Pulihkan.
 - Jawaban: dikelompokkan per section sesuai schema versi submission, urutan field asli, label + nilai terformat. Field presentasi tidak ditampilkan sebagai jawaban. Jika schema berubah label? gunakan schema versi submission.
 - File: daftar nama file + ukuran + tombol Lihat/Unduh via URL dari props.
-- Riwayat Revisi (card/timeline, terbaru di atas): nomor revisi, pelaku, waktu, alasan (jika ada), daftar perubahan `label: sebelum → sesudah`; revisi 1 ditandai "Pengiriman awal"; timeline kosong perubahan ditulis "Tidak ada perubahan nilai" (jika memungkinkan; backend hanya membuat revisi saat ada perubahan? Tidak wajib—revisi tanpa perubahan nilai tetap sah).
+- Riwayat Revisi (card/timeline, terbaru di atas): nomor revisi, pelaku, waktu, alasan (jika ada), daftar perubahan `label: sebelum → sesudah`; revisi 1 ditandai "Pengiriman awal"; timeline kosong perubahan ditulis "Tidak ada perubahan nilai" (jika memungkinkan; backend hanya membuat revisi saat ada perubahan? Tidak wajib-revisi tanpa perubahan nilai tetap sah).
+- Jika `auth.can.viewHistory`, tampil card **Riwayat Aktivitas** berisi timeline aktivitas internal submission (pelaku, aksi, waktu WIB, ringkasan). Tidak tampil untuk role tanpa permission atau di form publik.
 - Semua user login dapat melihat halaman ini.
 
 ### 3.6 `/submissions/{submission}/edit` — Edit submission
@@ -138,7 +140,7 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
 
 Layout 3 panel (desktop):
 
-1. **Topbar**: tombol kembali, nama form, badge versi draft (`Draft vN`), status publikasi, tombol **Simpan Draft**, **Preview**, **Publish** (primary; konfirmasi; hanya tampil jika `auth.can.publishForms`).
+1. **Topbar**: tombol kembali, nama form, badge versi draft (`Draft vN`), status publikasi, tombol **Riwayat** (hanya jika `auth.can.viewHistory`; membuka Sheet timeline aktivitas form), **Simpan Draft**, **Preview**, **Publish** (primary; konfirmasi; hanya tampil jika `auth.can.publishForms`).
 2. **Panel kiri — Palette** (lebar ~260px, scroll): field dikelompokkan:
     - Input: Teks, Teks Panjang, Email, Telepon, Angka, Currency (Rp), Counter, Tanggal (hari/bulan/tahun)
     - Pilihan: Dropdown, Radio
@@ -197,7 +199,14 @@ Layout 3 panel (desktop):
 - Dialog Tambah/Edit Role: Nama (wajib, unik), Deskripsi opsional, checkbox permission dikelompokkan per grup (Form/Submission/Administrasi/Integrasi) dengan label + deskripsi.
 - Hapus role memakai ConfirmDialog; error role masih dipakai tampil di dialog.
 
-### 3.12 `/admin/forms/{form}/integrations/google-sheets` — Integrasi Google Sheets (Admin)
+### 3.11b `/admin/history` - Riwayat Aktivitas (permission `history.view`)
+
+- Halaman internal berisi tabel aktivitas: Waktu (WIB), Pelaku (nama user / "Pengunjung publik" / "Sistem"), Aktivitas (badge label aksi + ringkasan), Objek (label yang bisa diklik hanya jika viewer punya permission objek terkait).
+- Filter bar: Pengguna (Select), Aksi (Select), Objek (Select: Form/Submission/Pengguna/Role/Template), Dari/Sampai tanggal (Asia/Jakarta), Terapkan/Reset; filter disimpan di query string. Pagination server-side 20 baris.
+- Empty state membedakan belum ada aktivitas vs tidak ada hasil filter; error validasi filter tampil di field/alert.
+- Nama user hanya muncul di halaman/panel internal ini; halaman form publik tidak pernah menampilkan riwayat, nama pelaku, maupun atribusi copyright.
+
+### 3.12 `/admin/forms/{form}/integrations/google-sheets` - Integrasi Google Sheets (Admin)
 
 - Diakses dari aksi **Spreadsheet** di baris Kelola Form (butuh permission `google_sheets.manage`; tanpa permission ditolak 403 dan aksi tidak tampil).
 - Header + tombol kembali; Alert peringatan kredensial Service Account bila diperlukan; Alert aturan sinkronisasi (multi-koneksi, OAuth/Google Picker, mapping header, kolom `submission_id` wajib ada, `RAW`, log + kirim ulang, email kegagalan pertama).

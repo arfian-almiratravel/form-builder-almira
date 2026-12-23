@@ -2,6 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import {
     BookOpen,
     FileText,
+    History,
     LayoutGrid,
     Settings2,
     ShieldCheck,
@@ -78,6 +79,14 @@ export function AppSidebar() {
             title: 'Role & Akses',
             href: '/admin/roles',
             icon: ShieldCheck,
+        });
+    }
+
+    if (auth.can.viewHistory) {
+        adminNavItems.push({
+            title: 'Riwayat Aktivitas',
+            href: '/admin/history',
+            icon: History,
         });
     }
 

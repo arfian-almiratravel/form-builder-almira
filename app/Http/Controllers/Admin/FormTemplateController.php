@@ -10,6 +10,7 @@ use App\Models\Form;
 use App\Models\FormCategory;
 use App\Models\FormTemplate;
 use App\Models\User;
+use App\Services\ActivityLogger;
 use App\Services\FormTemplateService;
 use App\Support\Iso8601;
 use Illuminate\Http\RedirectResponse;
@@ -20,6 +21,8 @@ use Inertia\Response;
 
 class FormTemplateController extends Controller
 {
+    public function __construct(private readonly ActivityLogger $activityLogger) {}
+
     public function index(): Response
     {
         $templates = FormTemplate::query()
@@ -66,13 +69,20 @@ class FormTemplateController extends Controller
         /** @var string $name */
         $name = $validated['name'];
         $description = $validated['description'] ?? null;
+        $actor = $this->actor($request);
 
-        $service->createFromForm(
+        $template = $service->createFromForm(
             $form,
-            $this->actor($request),
+            $actor,
             $name,
             is_string($description) ? $description : null,
         );
+
+        $this->activityLogger->log($actor, 'template_created', $template, [
+            'template_id' => $template->id,
+            'name' => $template->name,
+            'source_form_id' => $form->id,
+        ], $request->ip());
 
         return redirect()
             ->route('admin.templates.index')
@@ -89,13 +99,19 @@ class FormTemplateController extends Controller
         /** @var string $name */
         $name = $validated['name'];
         $categoryId = isset($validated['category_id']) ? (int) $validated['category_id'] : null;
+        $actor = $this->actor($request);
 
         $form = $service->createFormFromTemplate(
             $template,
-            $this->actor($request),
+            $actor,
             $name,
             $categoryId,
         );
+
+        $this->activityLogger->log($actor, 'template_used', $template, [
+            'template_id' => $template->id,
+            'form_id' => $form->id,
+        ], $request->ip());
 
         return redirect()->route('admin.forms.builder', $form);
     }
@@ -107,18 +123,43 @@ class FormTemplateController extends Controller
         /** @var string $name */
         $name = $validated['name'];
         $description = $validated['description'] ?? null;
+        $newDescription = is_string($description) && $description !== '' ? $description : null;
+        $changed = [];
+
+        if ($template->name !== $name) {
+            $changed[] = 'name';
+        }
+
+        if ($template->description !== $newDescription) {
+            $changed[] = 'description';
+        }
 
         $template->update([
             'name' => $name,
-            'description' => is_string($description) && $description !== '' ? $description : null,
+            'description' => $newDescription,
         ]);
+
+        $actor = $this->actor($request);
+
+        $this->activityLogger->log($actor, 'template_updated', $template, [
+            'template_id' => $template->id,
+            'changed_fields' => $changed,
+        ], $request->ip());
 
         return redirect()->back()->with('success', 'Template diperbarui.');
     }
 
-    public function destroy(FormTemplate $template): RedirectResponse
+    public function destroy(Request $request, FormTemplate $template): RedirectResponse
     {
+        $templateId = $template->id;
+        $templateName = $template->name;
+
         $template->delete();
+
+        $this->activityLogger->log($this->actor($request), 'template_deleted', $template, [
+            'template_id' => $templateId,
+            'name' => $templateName,
+        ], $request->ip());
 
         return redirect()->back()->with('success', 'Template dihapus.');
     }

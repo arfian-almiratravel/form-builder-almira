@@ -26,6 +26,8 @@ final class PermissionCatalog
 
     public const GOOGLE_SHEETS_MANAGE = 'google_sheets.manage';
 
+    public const HISTORY_VIEW = 'history.view';
+
     /**
      * @return array<string, array{group: string, label: string, description: string}>
      */
@@ -87,6 +89,11 @@ final class PermissionCatalog
                 'label' => 'Kelola integrasi Google Sheets',
                 'description' => 'Mengatur koneksi Google Sheets, akun Google, dan sinkronisasi.',
             ],
+            self::HISTORY_VIEW => [
+                'group' => 'Administrasi',
+                'label' => 'Lihat riwayat aktivitas',
+                'description' => 'Melihat halaman riwayat aktivitas internal serta panel riwayat pada form dan submission.',
+            ],
         ];
     }
 
@@ -113,6 +120,7 @@ final class PermissionCatalog
             self::USERS_MANAGE,
             self::ROLES_MANAGE,
             self::GOOGLE_SHEETS_MANAGE,
+            self::HISTORY_VIEW,
         ];
     }
 

@@ -34,6 +34,7 @@ type SharedProps = {
             manageUsers: boolean; // users.manage
             manageRoles: boolean; // roles.manage
             manageGoogleSheets: boolean; // google_sheets.manage
+            viewHistory: boolean; // history.view
         };
     };
     flash: {
@@ -45,8 +46,8 @@ type SharedProps = {
 ```
 
 - RBAC berbasis database (`roles`, `permissions`, `permission_role`). Role Admin sistem selalu memiliki semua permission; role CS/Operasional/Manager dapat diubah Admin dan role kustom dapat dibuat lewat `/admin/roles`. Permission efektif dihitung dari role user dan `is_active=true`; frontend memakai `auth.can` untuk menampilkan/menyembunyikan aksi, backend menegakkan Gate/middleware `can:<permission>` dan Policy di setiap route admin/submission/file.
-- Area `/admin/*` memerlukan `auth` + `can:access-admin` (salah satu permission area admin) lalu middleware permission per grup: `forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `google_sheets.manage`, `users.manage`, `roles.manage`. Route submission memakai `submissions.view`/`submissions.delete` (`view-submissions`), `submissions.export`, `submissions.edit`, `submissions.delete`.
-- Default role: Admin (semua), CS (`submissions.view`, `submissions.export`, `submissions.edit`), Operasional (`forms.manage`, `forms.publish`, `submissions.view`, `submissions.export`, `submissions.edit`, `submissions.delete`), Manager (permission Operasional + `forms.categories.manage`, `forms.templates.manage`).
+- Area `/admin/*` memerlukan `auth` + `can:access-admin` (salah satu permission area admin) lalu middleware permission per grup: `forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `google_sheets.manage`, `users.manage`, `roles.manage`, `history.view`. Route submission memakai `submissions.view`/`submissions.delete` (`view-submissions`), `submissions.export`, `submissions.edit`, `submissions.delete`.
+- Default role: Admin (semua), CS (`submissions.view`, `submissions.export`, `submissions.edit`), Operasional (`forms.manage`, `forms.publish`, `submissions.view`, `submissions.export`, `submissions.edit`, `submissions.delete`), Manager (permission Operasional + `forms.categories.manage`, `forms.templates.manage`, `history.view`).
 - Halaman `/submissions` dan `/forms/{form}/submissions` dapat diakses jika user punya `submissions.view` atau `submissions.delete`; filter `trashed` dan aksi hapus/restore khusus `submissions.delete`; edit khusus `submissions.edit`; export khusus `submissions.export`.
 - Error validasi Inertia: redirect back dengan `errors` standar Laravel. Key error jawaban dinamis: `answers.<fieldId>`; error umum jawaban: `answers`; error revisi: `base_revision_no`; error upload: `file`; error user: nama field.
 - Endpoint JSON:
@@ -176,8 +177,12 @@ props = {
     mime_type: string
     size_bytes: number
   }>
+  history?: ActivityHistoryItem[] // hanya dikirim jika viewer punya history.view
 }
 ```
+
+- `history` berisi maksimal 50 aktivitas terbaru dengan `subject_type` form (mis. `form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`). Prop tidak ada untuk viewer tanpa `history.view`.
+- Simpan draft mencatat `form_draft_saved`; publish/arsip memakai log existing; kategori berubah mencatat `form_category_changed` hanya jika kategori berubah.
 
 ### `PUT /admin/forms/{form}/builder` — `admin.forms.builder.save`
 
@@ -574,10 +579,12 @@ props = {
     change_reason: string | null
     changes: Array<{ field_id: string; label: string; before: string; after: string }>
   }>
+  history?: ActivityHistoryItem[] // hanya dikirim jika viewer punya history.view
 }
 ```
 
 - `revisions` urut terbaru lebih dulu. Revisi 1 `changes: []`.
+- `history` berisi maksimal 50 aktivitas terbaru dengan `subject_type` submission (mis. `submission_submitted`, `submission_edited`, `submission_deleted`, `submission_restored`, `email_queued`, `email_failed`, `form_sheet_synced`); tidak pernah memuat jawaban, file, IP, atau PII di summary.
 - `changes` hanya berisi field yang nilainya berubah, dalam urutan schema (field yang sudah tidak ada di schema saat ini ditaruh di akhir dengan label terbaik yang tersedia). `before`/`after` adalah string tampilan siap render; nilai kosong = `""`.
 
 ### `GET /submissions/{submission}/edit` — `submissions.edit`
@@ -779,6 +786,49 @@ Inertia. Permission: `roles.manage`. Body sama. Role Admin sistem ditolak (error
 
 Inertia. Permission: `roles.manage`. Role Admin sistem ditolak; role dengan pengguna ditolak (error `role`). Sukses redirect back `flash.success = "Role berhasil dihapus."`; activity log `role_deleted` (metadata `role_id`, `role` slug).
 
+## 7B. Admin - riwayat aktivitas
+
+### `GET /admin/history` — `admin.history.index`
+
+Halaman: `admin/history/index`. Permission: `history.view` (default Admin dan Manager). Hanya internal; tidak pernah tampil di halaman form publik.
+
+Query filter (opsional): `user_id` (exists users), `action` (string aksi), `subject_type` (`form` | `submission` | `user` | `role` | `template`), `date_from`/`date_to` (`YYYY-MM-DD`, inklusif tanggal Asia/Jakarta; `date_from <= date_to`), `page`. Urut `created_at` desc lalu `id` desc, 20 per halaman.
+
+```ts
+type ActivityHistoryItem = {
+    id: number;
+    action: string;
+    action_label: string;          // label Indonesia
+    summary: string;               // ringkasan aman tanpa jawaban/email/IP
+    actor: { id: number | null; name: string }; // null = "Pengunjung publik" (submit tamu) atau "Sistem"
+    created_at: string;
+    subject_type: 'form' | 'submission' | 'user' | 'role' | 'template' | null;
+    subject_type_label: string | null;
+    subject_label: string | null;
+    subject_url: string | null;    // hanya jika viewer punya permission terkait
+};
+
+props = {
+    filters: {
+        user_id: number | null;
+        action: string | null;
+        subject_type: string | null;
+        date_from: string | null;
+        date_to: string | null;
+    };
+    userOptions: Array<{ id: number; name: string }>;
+    actionOptions: Array<{ value: string; label: string }>;
+    subjectTypeOptions: Array<{ value: string; label: string }>;
+    activities: {
+        data: ActivityHistoryItem[];
+        meta: { current_page: number; last_page: number; per_page: number; total: number };
+        links: { prev: string | null; next: string | null };
+    };
+};
+```
+
+Log yang ditampilkan mencakup aksi form (`form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`), template (`template_created`, `template_used`, `template_updated`, `template_deleted`), submission (`submission_submitted`, `submission_edited`, `submission_deleted`, `submission_restored`, `submission_exported`), pengguna/undangan, role, email konfirmasi, dan sinkronisasi Google Sheets. `subject_url` hanya diisi jika viewer punya permission untuk membuka objek tersebut (`forms.manage`, `submissions.view`/`submissions.delete`, `users.manage`, `roles.manage`, `forms.templates.manage`). Migration backfill menambahkan log `form_created` untuk form lama yang belum punya log tersebut dengan waktu pembuatan asli dan `metadata.backfilled=true`.
+
 ## 8. Ringkasan route name
 
 ```text
@@ -845,6 +895,7 @@ admin.roles.index
 admin.roles.store
 admin.roles.update
 admin.roles.destroy
+admin.history.index
 invitation.accept
 invitation.store
 ```

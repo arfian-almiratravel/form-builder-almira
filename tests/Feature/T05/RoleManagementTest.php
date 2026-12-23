@@ -55,6 +55,7 @@ class RoleManagementTest extends T05TestCase
                     PermissionCatalog::SUBMISSIONS_EXPORT,
                     PermissionCatalog::SUBMISSIONS_EDIT,
                     PermissionCatalog::SUBMISSIONS_DELETE,
+                    PermissionCatalog::HISTORY_VIEW,
                 ])
                 ->where('permissions.0.key', PermissionCatalog::FORMS_MANAGE)
                 ->where('permissions.0.group', 'Form')

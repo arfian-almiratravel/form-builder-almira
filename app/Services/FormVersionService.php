@@ -13,11 +13,18 @@ use Illuminate\Validation\ValidationException;
 
 final class FormVersionService
 {
-    public function __construct(private readonly FormSchemaValidator $schemaValidator) {}
+    public function __construct(
+        private readonly FormSchemaValidator $schemaValidator,
+        private readonly ActivityLogger $activityLogger,
+    ) {}
 
-    public function createFormWithDefaultDraft(User $creator, string $name, ?int $categoryId = null): Form
-    {
-        return DB::transaction(function () use ($creator, $name, $categoryId): Form {
+    public function createFormWithDefaultDraft(
+        User $creator,
+        string $name,
+        ?int $categoryId = null,
+        ?int $templateId = null,
+    ): Form {
+        return DB::transaction(function () use ($creator, $name, $categoryId, $templateId): Form {
             $category = $this->resolveCategory($categoryId);
 
             $form = Form::query()->create([
@@ -30,6 +37,13 @@ final class FormVersionService
             ]);
 
             $this->createDefaultDraft($form);
+
+            $this->activityLogger->log($creator, 'form_created', $form, [
+                'form_id' => $form->id,
+                'category_id' => $category->id,
+                'category_name' => $category->name,
+                'template_id' => $templateId,
+            ]);
 
             return $form->refresh();
         });

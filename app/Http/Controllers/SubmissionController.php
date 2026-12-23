@@ -14,6 +14,7 @@ use App\Models\FormVersion;
 use App\Models\Submission;
 use App\Models\SubmissionRevision;
 use App\Models\User;
+use App\Services\ActivityHistoryService;
 use App\Services\ActivityLogger;
 use App\Services\FileStorageService;
 use App\Services\FormSchemaReader;
@@ -314,8 +315,11 @@ class SubmissionController extends Controller
         ]);
     }
 
-    public function show(Request $request, Submission $submission): Response
-    {
+    public function show(
+        Request $request,
+        Submission $submission,
+        ActivityHistoryService $historyService,
+    ): Response {
         $user = $this->actor($request);
 
         if ($submission->trashed() && ! $user->hasPermission(PermissionCatalog::SUBMISSIONS_DELETE)) {
@@ -373,7 +377,7 @@ class SubmissionController extends Controller
 
         $files = $this->filesPayload($answers, $schema);
 
-        return Inertia::render('submissions/show', [
+        $props = [
             'submission' => [
                 'id' => $submission->id,
                 'form_id' => $submission->form_id,
@@ -395,7 +399,13 @@ class SubmissionController extends Controller
             'answers' => $answers === [] ? (object) [] : $answers,
             'files' => $files === [] ? (object) [] : $files,
             'revisions' => $revisionsPayload,
-        ]);
+        ];
+
+        if ($user->hasPermission(PermissionCatalog::HISTORY_VIEW)) {
+            $props['history'] = $historyService->timelineFor($submission, $user);
+        }
+
+        return Inertia::render('submissions/show', $props);
     }
 
     public function edit(Request $request, Submission $submission): Response|RedirectResponse

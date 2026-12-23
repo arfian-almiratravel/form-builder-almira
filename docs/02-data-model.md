@@ -63,9 +63,9 @@ Aturan:
 | `roles`           | `id`, `name` unique (100), `slug` unique (100), `description` nullable, `is_system` bool, timestamps | role Admin sistem tidak dapat diubah/dihapus; role dipakai user tidak dapat dihapus |
 | `permission_role` | `role_id` FK cascade, `permission_id` FK cascade, primary key gabungan                               | pemetaan permission per role                                                        |
 
-Permission default: `forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `submissions.view`, `submissions.export`, `submissions.edit`, `submissions.delete`, `users.manage`, `roles.manage`, `google_sheets.manage`.
+Permission default: `forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `submissions.view`, `submissions.export`, `submissions.edit`, `submissions.delete`, `users.manage`, `roles.manage`, `google_sheets.manage`, `history.view`.
 
-Role seed: Admin (sistem, semua permission), CS (`submissions.view`, `submissions.export`, `submissions.edit`), Operasional (`forms.manage`, `forms.publish`, `submissions.view`, `submissions.export`, `submissions.edit`, `submissions.delete`), Manager (permission Operasional + `forms.categories.manage`, `forms.templates.manage`). User lama dipetakan `admin` → Admin dan `cs` → CS tanpa kehilangan data.
+Role seed: Admin (sistem, semua permission), CS (`submissions.view`, `submissions.export`, `submissions.edit`), Operasional (`forms.manage`, `forms.publish`, `submissions.view`, `submissions.export`, `submissions.edit`, `submissions.delete`), Manager (permission Operasional + `forms.categories.manage`, `forms.templates.manage`, `history.view`). User lama dipetakan `admin` → Admin dan `cs` → CS tanpa kehilangan data.
 
 ### 2.1c `user_invitations`
 
@@ -377,7 +377,7 @@ Aturan:
 
 Index: `action`, `(subject_type, subject_id)`, `created_at`.
 
-Action minimum: `form_published`, `form_archived`, `submission_submitted`, `submission_edited`, `submission_deleted`, `submission_restored`, `submission_exported`, `email_queued`, `email_sent`, `email_failed`, `user_created`, `user_updated`, `user_deactivated`, `user_invitation_sent`, `user_invitation_resent`, `user_invitation_accepted`, `user_invitation_cancelled`, `user_invitation_email_failed`, `role_created`, `role_updated`, `role_deleted`.
+Action minimum: `form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`, `template_created`, `template_used`, `template_updated`, `template_deleted`, `submission_submitted`, `submission_edited`, `submission_deleted`, `submission_restored`, `submission_exported`, `email_queued`, `email_sent`, `email_failed`, `user_created`, `user_updated`, `user_deactivated`, `user_invitation_sent`, `user_invitation_resent`, `user_invitation_accepted`, `user_invitation_cancelled`, `user_invitation_email_failed`, `role_created`, `role_updated`, `role_deleted`. Riwayat aktivitas (`GET /admin/history`, permission `history.view`) menampilkan aktor, waktu, aksi, objek, dan ringkasan aman; seluruhnya internal dan tidak pernah tampil di halaman form publik.
 
 Metadata aman contoh: `form_id`, `submission_id`, `revision_no`, `format`, `filters_count`, `exported_rows`, `email_to_user_id`. Jangan pernah menaruh jawaban, nama file asli berisi PII? Nama file bisa PII; cukup file ID.
 

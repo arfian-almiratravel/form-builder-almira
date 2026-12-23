@@ -12,6 +12,8 @@ use App\Models\FormCategory;
 use App\Models\FormTemplate;
 use App\Models\FormVersion;
 use App\Models\User;
+use App\Services\ActivityHistoryService;
+use App\Services\ActivityLogger;
 use App\Services\FormArchiver;
 use App\Services\FormAssetService;
 use App\Services\FormPublisher;
@@ -31,6 +33,7 @@ class FormController extends Controller
     public function __construct(
         private readonly FormAssetService $assetService,
         private readonly FormTemplateService $templateService,
+        private readonly ActivityLogger $activityLogger,
     ) {}
 
     public function index(Request $request): Response
@@ -93,13 +96,17 @@ class FormController extends Controller
         return redirect()->route('admin.forms.builder', $form);
     }
 
-    public function builder(Form $form, FormVersionService $versionService): Response
-    {
+    public function builder(
+        Form $form,
+        FormVersionService $versionService,
+        Request $request,
+        ActivityHistoryService $historyService,
+    ): Response {
         $draft = $versionService->workingDraft($form);
         $published = $versionService->publishedVersion($form);
         $form->loadMissing('category');
 
-        return Inertia::render('admin/forms/builder', [
+        $props = [
             'form' => [
                 'id' => $form->id,
                 'slug' => $form->slug,
@@ -117,7 +124,15 @@ class FormController extends Controller
             'version' => $this->versionPayload($draft),
             'assets' => $this->assetsPayload($form),
             'categories' => $this->categoryOptions(),
-        ]);
+        ];
+
+        $viewer = $request->user();
+
+        if ($viewer instanceof User && $viewer->hasPermission(PermissionCatalog::HISTORY_VIEW)) {
+            $props['history'] = $historyService->timelineFor($form, $viewer);
+        }
+
+        return Inertia::render('admin/forms/builder', $props);
     }
 
     public function save(SaveBuilderRequest $request, Form $form, FormVersionService $versionService): JsonResponse
@@ -132,6 +147,17 @@ class FormController extends Controller
             (int) $validated['version_id'],
             $schema,
         );
+
+        $actor = $this->actor($request);
+        $stats = $this->schemaStats($schema);
+
+        $this->activityLogger->log($actor, 'form_draft_saved', $form, [
+            'form_id' => $form->id,
+            'version_id' => $version->id,
+            'version_no' => $version->version_no,
+            'sections_count' => $stats['sections_count'],
+            'fields_count' => $stats['fields_count'],
+        ], $request->ip());
 
         return response()->json([
             'data' => [
@@ -161,8 +187,22 @@ class FormController extends Controller
         /** @var FormCategory $category */
         $category = FormCategory::query()->findOrFail((int) $validated['category_id']);
 
-        $form->category_id = $category->id;
-        $form->save();
+        $previousCategoryId = $form->category_id;
+
+        if ($previousCategoryId !== $category->id) {
+            $previousCategory = FormCategory::query()->find($previousCategoryId);
+
+            $form->category_id = $category->id;
+            $form->save();
+
+            $this->activityLogger->log($this->actor($request), 'form_category_changed', $form, [
+                'form_id' => $form->id,
+                'from_category_id' => $previousCategoryId,
+                'from_category_name' => $previousCategory?->name,
+                'to_category_id' => $category->id,
+                'to_category_name' => $category->name,
+            ], $request->ip());
+        }
 
         return response()->json([
             'data' => [
@@ -284,6 +324,27 @@ class FormController extends Controller
         }
 
         return $payload;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $schema
+     * @return array{sections_count: int, fields_count: int}
+     */
+    private function schemaStats(array $schema): array
+    {
+        $sections = is_array($schema['sections'] ?? null) ? $schema['sections'] : [];
+        $fieldsCount = 0;
+
+        foreach ($sections as $section) {
+            if (is_array($section) && is_array($section['fields'] ?? null)) {
+                $fieldsCount += count($section['fields']);
+            }
+        }
+
+        return [
+            'sections_count' => count($sections),
+            'fields_count' => $fieldsCount,
+        ];
     }
 
     private function actor(Request $request): User

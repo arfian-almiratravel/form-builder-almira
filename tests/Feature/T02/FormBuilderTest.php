@@ -457,7 +457,7 @@ class FormBuilderTest extends TestCase
         $this->assertNull($draft->fresh()->published_at);
         $this->assertNull($draft->fresh()->published_by);
         $this->assertSame(1, FormVersion::query()->where('form_id', $form->id)->count());
-        $this->assertSame(0, ActivityLog::query()->count());
+        $this->assertSame(0, ActivityLog::query()->where('action', 'form_published')->count());
     }
 
     public function test_publish_rejects_form_without_answerable_fields_or_with_invalid_presentation_only(): void

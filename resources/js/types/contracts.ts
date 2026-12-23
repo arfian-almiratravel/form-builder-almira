@@ -62,6 +62,7 @@ export type SubmissionShowProps = {
     answers: Record<string, unknown>;
     files: Record<string, FileMeta>;
     revisions: SubmissionRevision[];
+    history?: ActivityHistoryItem[];
 };
 
 /** Props `GET /submissions/{submission}/edit` — docs/04-contracts.md §6 */
@@ -365,4 +366,47 @@ export type PermissionDefinition = {
 export type AdminRolesIndexProps = {
     roles: AdminRoleItem[];
     permissions: PermissionDefinition[];
+};
+
+export type ActivityHistoryActor = {
+    id: number | null;
+    name: string;
+};
+
+export type ActivityHistoryItem = {
+    id: number;
+    action: string;
+    action_label: string;
+    summary: string;
+    actor: ActivityHistoryActor;
+    created_at: string;
+    subject_type: string | null;
+    subject_type_label: string | null;
+    subject_label: string | null;
+    subject_url: string | null;
+};
+
+export type ActivityHistoryFilters = {
+    user_id: number | null;
+    action: string | null;
+    subject_type: string | null;
+    date_from: string | null;
+    date_to: string | null;
+};
+
+export type ActivityHistoryOption = {
+    value: string;
+    label: string;
+};
+
+export type AdminHistoryIndexProps = {
+    filters: ActivityHistoryFilters;
+    userOptions: SelectOption[];
+    actionOptions: ActivityHistoryOption[];
+    subjectTypeOptions: ActivityHistoryOption[];
+    activities: {
+        data: ActivityHistoryItem[];
+        meta: PaginationMeta;
+        links: PaginationLinks;
+    };
 };

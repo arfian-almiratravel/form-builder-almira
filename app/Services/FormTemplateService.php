@@ -41,7 +41,7 @@ final class FormTemplateService
         ?int $categoryId = null,
     ): Form {
         return DB::transaction(function () use ($template, $creator, $name, $categoryId): Form {
-            $form = $this->versionService->createFormWithDefaultDraft($creator, $name, $categoryId);
+            $form = $this->versionService->createFormWithDefaultDraft($creator, $name, $categoryId, $template->id);
             $draft = $this->versionService->workingDraft($form);
 
             /** @var array<string, mixed> $schema */

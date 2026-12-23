@@ -64,6 +64,7 @@ class HandleInertiaRequests extends Middleware
                     'manageUsers' => $user?->hasPermission(PermissionCatalog::USERS_MANAGE) ?? false,
                     'manageRoles' => $user?->hasPermission(PermissionCatalog::ROLES_MANAGE) ?? false,
                     'manageGoogleSheets' => $user?->hasPermission(PermissionCatalog::GOOGLE_SHEETS_MANAGE) ?? false,
+                    'viewHistory' => $user?->hasPermission(PermissionCatalog::HISTORY_VIEW) ?? false,
                 ],
             ],
             'flash' => [

@@ -21,6 +21,7 @@ import {
     Check,
     Eye,
     GripVertical,
+    History,
     Info,
     Loader2,
     PanelLeft,
@@ -29,8 +30,9 @@ import {
     Send,
     X,
 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { ActivityHistoryList } from '@/components/app/activity-history-list';
 import { ConfirmDialog } from '@/components/app/confirm-dialog';
 import { FormStatusBadge } from '@/components/app/status-badge';
 import { CanvasPanel } from '@/components/builder/canvas-panel';
@@ -75,6 +77,7 @@ import {
     updateSection,
 } from '@/lib/schema-utils';
 import type {
+    ActivityHistoryItem,
     AdminFormBuilderProps,
     FormAsset,
     FormField,
@@ -176,14 +179,33 @@ function resolveOverSectionId(
     return null;
 }
 
+const EMPTY_HISTORY: ActivityHistoryItem[] = [];
+
 export default function AdminFormBuilder({
     form: initialForm,
     version: initialVersion,
     assets: initialAssets,
     categories: initialCategories,
+    history: initialHistory = EMPTY_HISTORY,
 }: AdminFormBuilderProps) {
     const { auth } = usePage().props;
     const canPublishForms = auth.can.publishForms === true;
+    const canViewHistory = auth.can.viewHistory === true;
+
+    const [historyOpen, setHistoryOpen] = useState(false);
+    const [historyItems, setHistoryItems] =
+        useState<ActivityHistoryItem[]>(initialHistory);
+
+    useEffect(() => {
+        setHistoryItems(initialHistory);
+    }, [initialHistory]);
+
+    const openHistory = (): void => {
+        setHistoryOpen(true);
+        router.reload({
+            only: ['history'],
+        });
+    };
 
     const categories = initialCategories ?? [];
     const [form, setForm] = useState(initialForm);
@@ -1183,6 +1205,18 @@ export default function AdminFormBuilder({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        {canViewHistory && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={openHistory}
+                                title="Lihat riwayat aktivitas form"
+                            >
+                                <History aria-hidden="true" />
+                                Riwayat
+                            </Button>
+                        )}
                         <Button
                             type="button"
                             variant="secondary"
@@ -1558,6 +1592,33 @@ export default function AdminFormBuilder({
                     </DragOverlay>
                 </DndContext>
             </div>
+
+            <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
+                <SheetContent
+                    side="right"
+                    className="w-full overflow-y-auto p-0 sm:max-w-md"
+                >
+                    <SheetHeader className="border-b border-border">
+                        <SheetTitle className="flex items-center gap-2">
+                            <History
+                                className="size-4 text-primary"
+                                aria-hidden="true"
+                            />
+                            Riwayat Aktivitas Form
+                        </SheetTitle>
+                        <SheetDescription>
+                            Catatan internal siapa yang membuat dan mengubah
+                            form ini.
+                        </SheetDescription>
+                    </SheetHeader>
+                    <div className="p-4">
+                        <ActivityHistoryList
+                            items={historyItems}
+                            emptyMessage="Belum ada riwayat aktivitas untuk form ini."
+                        />
+                    </div>
+                </SheetContent>
+            </Sheet>
 
             <ConfirmDialog
                 open={publishOpen}

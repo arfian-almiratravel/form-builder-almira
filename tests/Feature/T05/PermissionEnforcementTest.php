@@ -68,6 +68,7 @@ class PermissionEnforcementTest extends T05TestCase
             'manageUsers',
             'manageRoles',
             'manageGoogleSheets',
+            'viewHistory',
         ];
 
         $result = [];
@@ -105,6 +106,7 @@ class PermissionEnforcementTest extends T05TestCase
                 PermissionCatalog::SUBMISSIONS_EXPORT,
                 PermissionCatalog::SUBMISSIONS_EDIT,
                 PermissionCatalog::SUBMISSIONS_DELETE,
+                PermissionCatalog::HISTORY_VIEW,
             ],
         ];
 
@@ -139,6 +141,7 @@ class PermissionEnforcementTest extends T05TestCase
                 'manageUsers',
                 'manageRoles',
                 'manageGoogleSheets',
+                'viewHistory',
             ]),
             Role::SLUG_CS => $this->expectedCan([
                 'viewSubmissions',
@@ -162,6 +165,7 @@ class PermissionEnforcementTest extends T05TestCase
                 'exportSubmissions',
                 'editSubmissions',
                 'deleteSubmissions',
+                'viewHistory',
             ]),
         ];
 
@@ -207,6 +211,7 @@ class PermissionEnforcementTest extends T05TestCase
         $this->actingAs($cs)->get(route('admin.templates.index'))->assertForbidden();
         $this->actingAs($cs)->get(route('admin.users.index'))->assertForbidden();
         $this->actingAs($cs)->get(route('admin.roles.index'))->assertForbidden();
+        $this->actingAs($cs)->get(route('admin.history.index'))->assertForbidden();
         $this->actingAs($cs)->get(route('admin.forms.google-sheet.edit', $form))->assertForbidden();
         $this->actingAs($cs)
             ->from(route('admin.forms.index'))
@@ -224,6 +229,7 @@ class PermissionEnforcementTest extends T05TestCase
         $this->actingAs($formsManager)->get(route('admin.templates.index'))->assertForbidden();
         $this->actingAs($formsManager)->get(route('admin.users.index'))->assertForbidden();
         $this->actingAs($formsManager)->get(route('admin.roles.index'))->assertForbidden();
+        $this->actingAs($formsManager)->get(route('admin.history.index'))->assertForbidden();
         $this->actingAs($formsManager)->get(route('admin.forms.google-sheet.edit', $form))->assertForbidden();
         $this->actingAs($formsManager)->postJson(route('admin.forms.publish', $form), [
             'version_id' => $form->current_version_id,
@@ -244,6 +250,22 @@ class PermissionEnforcementTest extends T05TestCase
             );
         $this->actingAs($sheetsManager)->get(route('admin.forms.index'))->assertForbidden();
         $this->actingAs($sheetsManager)->get(route('admin.users.index'))->assertForbidden();
+
+        $historyRole = $this->makeCustomRole('Pemantau Riwayat', [
+            PermissionCatalog::HISTORY_VIEW,
+        ]);
+        $historyViewer = $this->makeUserWithRoleId($historyRole->id, 'Pemantau Riwayat', 'history.viewer@example.test');
+
+        $this->actingAs($historyViewer)
+            ->get(route('admin.history.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('admin/history/index')
+                ->where('auth.can.viewHistory', true)
+                ->where('auth.can.manageForms', false)
+            );
+        $this->actingAs($historyViewer)->get(route('admin.forms.index'))->assertForbidden();
+        $this->actingAs($historyViewer)->get(route('admin.users.index'))->assertForbidden();
     }
 
     public function test_submission_permissions_control_access_and_policies(): void
