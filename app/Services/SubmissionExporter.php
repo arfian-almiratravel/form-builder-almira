@@ -118,6 +118,7 @@ final class SubmissionExporter
      *     headings: list<string>,
      *     rows: list<list<int|string>>,
      *     currency_cells: array<int, list<int>>,
+     *     file_links: array<int, array<string, list<array{id: int, name: string}>>>,
      *     rows_count: int
      * }
      */
@@ -249,6 +250,8 @@ final class SubmissionExporter
         $rows = [];
         /** @var array<int, list<int>> $currencyCells */
         $currencyCells = [];
+        /** @var array<int, array<string, list<array{id: int, name: string}>>> $fileLinks */
+        $fileLinks = [];
         $dataRowNumber = 2;
         $metaColumnCount = count(self::META_HEADERS);
 
@@ -287,6 +290,37 @@ final class SubmissionExporter
                 $formatted = $this->formatFieldValue($field, $value, $fileNames, $regionNames);
                 $row[] = $formatted;
 
+                if ($this->reader->typeOf($field) === FieldType::FileUpload) {
+                    $links = [];
+
+                    if (is_array($value)) {
+                        foreach ($value as $item) {
+                            if (! is_scalar($item)) {
+                                continue;
+                            }
+
+                            $fileId = (string) $item;
+
+                            if (
+                                preg_match('/^[1-9][0-9]*$/', $fileId) !== 1
+                                || ! isset($fileNames[$fileId])
+                                || $fileNames[$fileId] === ''
+                            ) {
+                                continue;
+                            }
+
+                            $links[] = [
+                                'id' => (int) $fileId,
+                                'name' => $fileNames[$fileId],
+                            ];
+                        }
+                    }
+
+                    if ($links !== []) {
+                        $fileLinks[$submission->id][$key] = $links;
+                    }
+                }
+
                 if (
                     $this->reader->typeOf($field) === FieldType::Currency
                     && is_int($formatted)
@@ -316,6 +350,7 @@ final class SubmissionExporter
             'headings' => $headings,
             'rows' => $rows,
             'currency_cells' => $currencyCells,
+            'file_links' => $fileLinks,
             'rows_count' => count($rows),
         ];
     }
@@ -325,6 +360,7 @@ final class SubmissionExporter
      *     headings: list<string>,
      *     rows: list<list<int|string>>,
      *     currency_cells: array<int, list<int>>,
+     *     file_links: array<int, array<string, list<array{id: int, name: string}>>>,
      *     rows_count: int
      * }
      */
@@ -335,6 +371,7 @@ final class SubmissionExporter
                 'headings' => self::META_HEADERS,
                 'rows' => [],
                 'currency_cells' => [],
+                'file_links' => [],
                 'rows_count' => 0,
             ];
         }

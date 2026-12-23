@@ -24,6 +24,11 @@ final class FakeGoogleSheetsGateway implements GoogleSheetsGateway
      */
     public array $calls = [];
 
+    /**
+     * @var list<array{spreadsheet_id: string, sheet_id: int, row: int, column: int, runs: list<array{start: int, uri: string|null}>}>
+     */
+    public array $cellLinks = [];
+
     private int $nextSheetId = 100;
 
     public function isConfigured(): bool
@@ -235,6 +240,23 @@ final class FakeGoogleSheetsGateway implements GoogleSheetsGateway
         }
 
         unset($sheet);
+    }
+
+    public function setCellLinks(string $spreadsheetId, int $sheetId, array $updates): void
+    {
+        $this->guard();
+        $this->calls[] = ['method' => 'setCellLinks', 'args' => [$spreadsheetId, $sheetId, $updates]];
+        $this->sheetNameById($spreadsheetId, $sheetId);
+
+        foreach ($updates as $update) {
+            $this->cellLinks[] = [
+                'spreadsheet_id' => $spreadsheetId,
+                'sheet_id' => $sheetId,
+                'row' => $update['row'],
+                'column' => $update['column'],
+                'runs' => $update['runs'],
+            ];
+        }
     }
 
     private function guard(): void

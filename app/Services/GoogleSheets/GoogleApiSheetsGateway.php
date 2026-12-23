@@ -9,13 +9,20 @@ use Google\Service\Sheets;
 use Google\Service\Sheets\AddSheetRequest;
 use Google\Service\Sheets\BatchUpdateSpreadsheetRequest;
 use Google\Service\Sheets\BatchUpdateValuesRequest;
+use Google\Service\Sheets\CellData;
 use Google\Service\Sheets\DeleteDimensionRequest;
 use Google\Service\Sheets\DimensionRange;
+use Google\Service\Sheets\GridRange;
 use Google\Service\Sheets\InsertDimensionRequest;
+use Google\Service\Sheets\Link;
 use Google\Service\Sheets\Request as SheetsRequest;
+use Google\Service\Sheets\RowData;
 use Google\Service\Sheets\SheetProperties;
 use Google\Service\Sheets\Spreadsheet;
 use Google\Service\Sheets\SpreadsheetProperties;
+use Google\Service\Sheets\TextFormat;
+use Google\Service\Sheets\TextFormatRun;
+use Google\Service\Sheets\UpdateCellsRequest;
 use Google\Service\Sheets\ValueRange;
 use Throwable;
 
@@ -247,6 +254,64 @@ final class GoogleApiSheetsGateway implements GoogleSheetsGateway
             $this->sheets()->spreadsheets->batchUpdate($spreadsheetId, $body);
         } catch (Throwable $exception) {
             throw GoogleSheetsException::fromThrowable($exception, 'Gagal menghapus baris di Google Sheets.');
+        }
+    }
+
+    public function setCellLinks(string $spreadsheetId, int $sheetId, array $updates): void
+    {
+        if ($updates === []) {
+            return;
+        }
+
+        try {
+            $requests = [];
+
+            foreach ($updates as $update) {
+                $rowData = new RowData;
+                $cellData = new CellData;
+                $runs = [];
+
+                foreach ($update['runs'] as $run) {
+                    $textFormat = new TextFormat;
+
+                    if ($run['uri'] !== null) {
+                        $link = new Link;
+                        $link->setUri($run['uri']);
+                        $textFormat->setLink($link);
+                    }
+
+                    $textFormatRun = new TextFormatRun;
+                    $textFormatRun->setStartIndex($run['start']);
+                    $textFormatRun->setFormat($textFormat);
+                    $runs[] = $textFormatRun;
+                }
+
+                $cellData->setTextFormatRuns($runs);
+                $rowData->setValues([$cellData]);
+
+                $range = new GridRange;
+                $range->setSheetId($sheetId);
+                $range->setStartRowIndex($update['row'] - 1);
+                $range->setEndRowIndex($update['row']);
+                $range->setStartColumnIndex($update['column'] - 1);
+                $range->setEndColumnIndex($update['column']);
+
+                $updateCells = new UpdateCellsRequest;
+                $updateCells->setRange($range);
+                $updateCells->setRows([$rowData]);
+                $updateCells->setFields('textFormatRuns');
+
+                $request = new SheetsRequest;
+                $request->setUpdateCells($updateCells);
+                $requests[] = $request;
+            }
+
+            $body = new BatchUpdateSpreadsheetRequest;
+            $body->setRequests($requests);
+
+            $this->sheets()->spreadsheets->batchUpdate($spreadsheetId, $body);
+        } catch (Throwable $exception) {
+            throw GoogleSheetsException::fromThrowable($exception, 'Gagal menerapkan link file di Google Sheets.');
         }
     }
 

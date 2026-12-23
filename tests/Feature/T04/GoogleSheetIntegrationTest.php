@@ -6,6 +6,7 @@ use App\Jobs\SyncFormSheetChunkJob;
 use App\Jobs\SyncFormSheetHeaderJob;
 use App\Jobs\SyncFormSheetSubmissionJob;
 use App\Mail\FormSheetSyncFailedMail;
+use App\Models\File;
 use App\Models\FormSheetIntegration;
 use App\Models\FormSheetSyncLog;
 use App\Models\Submission;
@@ -677,6 +678,69 @@ class GoogleSheetIntegrationTest extends T04TestCase
 
         $this->assertSame(FormSheetSyncLog::STATUS_FAILED, $log->fresh()->status);
         Mail::assertQueued(FormSheetSyncFailedMail::class, 2);
+    }
+
+    public function test_file_upload_cells_render_clickable_filenames_to_file_urls(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $cs = User::factory()->create(['name' => 'CS File']);
+        $form = $this->publishFields($admin, [
+            $this->fileField('fld_foto', 'foto', [
+                'label' => 'Foto Kartu Keluarga',
+                'maxFiles' => 3,
+            ]),
+        ], 'Form File Sheet');
+
+        $integration = $this->createIntegration($admin, $form->id);
+        $service = app(GoogleSheetSyncService::class);
+        $integration = $service->syncHeader($form, $integration);
+
+        $version = $this->publishedVersion($form);
+        $fileA = File::query()->create([
+            'form_version_id' => $version->id,
+            'field_id' => 'fld_foto',
+            'uploaded_by' => $cs->id,
+            'original_name' => 'ebook.jpg',
+            'disk' => 'local',
+            'path' => 'files/ebook.jpg',
+            'mime_type' => 'image/jpeg',
+            'size_bytes' => 100,
+        ]);
+        $fileB = File::query()->create([
+            'form_version_id' => $version->id,
+            'field_id' => 'fld_foto',
+            'uploaded_by' => $cs->id,
+            'original_name' => 'foto.png',
+            'disk' => 'local',
+            'path' => 'files/foto.png',
+            'mime_type' => 'image/png',
+            'size_bytes' => 200,
+        ]);
+
+        $submission = $this->createSubmission(
+            $cs,
+            $form,
+            ['fld_foto' => [(string) $fileA->id, (string) $fileB->id]],
+            $version,
+        );
+        $fileA->update(['submission_id' => $submission->id]);
+        $fileB->update(['submission_id' => $submission->id]);
+
+        $service->syncSubmissionForIntegration($integration->id, $submission->id);
+
+        $rows = $this->rows();
+        $this->assertSame('ebook.jpg; foto.png', $rows[1][7]);
+        $this->assertCount(1, $this->sheets->cellLinks);
+
+        $link = $this->sheets->cellLinks[0];
+        $this->assertSame(self::SPREADSHEET_ID, $link['spreadsheet_id']);
+        $this->assertSame(2, $link['row']);
+        $this->assertSame(8, $link['column']);
+        $this->assertSame([
+            ['start' => 0, 'uri' => route('files.show', ['file' => $fileA->id])],
+            ['start' => 9, 'uri' => null],
+            ['start' => 11, 'uri' => route('files.show', ['file' => $fileB->id])],
+        ], $link['runs']);
     }
 
     public function test_submission_and_publish_events_dispatch_jobs_for_all_active_connections(): void

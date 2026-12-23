@@ -533,6 +533,7 @@ final class GoogleSheetSyncService
         $fieldColumns = $this->normalizeFieldColumns($integration->field_columns) ?? [];
         $data = $this->exporter->buildForSubmissions($integration->form_id, $submissions, $fieldColumns);
         $rows = $data['rows'];
+        $fileLinksBySubmission = $data['file_links'];
 
         if ($rows === []) {
             return;
@@ -589,6 +590,8 @@ final class GoogleSheetSyncService
 
         $nextRow = max(count($idRows), 1) + 1;
         $ranges = [];
+        /** @var list<array{row: int, column: int, runs: list<array{start: int, uri: string|null}>}> $linkUpdates */
+        $linkUpdates = [];
 
         foreach ($rows as $index => $row) {
             $submission = $submissions[$index] ?? null;
@@ -636,6 +639,31 @@ final class GoogleSheetSyncService
                 continue;
             }
 
+            foreach ($fileLinksBySubmission[$submission->id] ?? [] as $fieldKey => $files) {
+                $label = $labelByKey[$fieldKey] ?? null;
+                $columnIndex = $label !== null ? ($headerMap[$label] ?? null) : null;
+
+                if ($label === null || $columnIndex === null) {
+                    continue;
+                }
+
+                $cellText = $cellsByColumn[$columnIndex] ?? null;
+
+                if (! is_string($cellText) || $cellText === '') {
+                    continue;
+                }
+
+                $runs = $this->buildFileLinkRuns($cellText, $files);
+
+                if ($runs !== []) {
+                    $linkUpdates[] = [
+                        'row' => $rowNumber,
+                        'column' => $columnIndex,
+                        'runs' => $runs,
+                    ];
+                }
+            }
+
             ksort($cellsByColumn, SORT_NUMERIC);
             $columns = array_keys($cellsByColumn);
             $startColumn = $columns[0];
@@ -673,6 +701,69 @@ final class GoogleSheetSyncService
         }
 
         $gateway->batchUpdateValues($integration->spreadsheet_id, $ranges);
+
+        if ($linkUpdates !== []) {
+            $sheetId = $integration->sheet_id;
+
+            if ($sheetId === null) {
+                [$sheetId] = $this->resolveSheetId($gateway, $integration->spreadsheet_id, $integration->sheet_name);
+                $integration->forceFill(['sheet_id' => $sheetId])->save();
+            }
+
+            $gateway->setCellLinks($integration->spreadsheet_id, $sheetId, $linkUpdates);
+        }
+    }
+
+    /**
+     * @param  list<array{id: int, name: string}>  $files
+     * @return list<array{start: int, uri: string|null}>
+     */
+    private function buildFileLinkRuns(string $cellText, array $files): array
+    {
+        $runs = [];
+        $totalUnits = $this->utf16Length($cellText);
+        $searchOffset = 0;
+
+        foreach ($files as $file) {
+            $name = $file['name'];
+
+            if ($name === '') {
+                continue;
+            }
+
+            $charPosition = mb_strpos($cellText, $name, $searchOffset, 'UTF-8');
+
+            if ($charPosition === false) {
+                continue;
+            }
+
+            $start = $this->utf16Length(mb_substr($cellText, 0, $charPosition, 'UTF-8'));
+            $end = $start + $this->utf16Length($name);
+
+            if ($runs === [] && $start > 0) {
+                $runs[] = ['start' => 0, 'uri' => null];
+            }
+
+            $runs[] = [
+                'start' => $start,
+                'uri' => route('files.show', ['file' => $file['id']]),
+            ];
+
+            if ($end < $totalUnits) {
+                $runs[] = ['start' => $end, 'uri' => null];
+            }
+
+            $searchOffset = $charPosition + mb_strlen($name, 'UTF-8');
+        }
+
+        return $runs;
+    }
+
+    private function utf16Length(string $value): int
+    {
+        $encoded = mb_convert_encoding($value, 'UTF-16LE', 'UTF-8');
+
+        return intdiv(strlen($encoded), 2);
     }
 
     private function deleteRowsForSubmission(FormSheetIntegration $integration, int $submissionId): void
