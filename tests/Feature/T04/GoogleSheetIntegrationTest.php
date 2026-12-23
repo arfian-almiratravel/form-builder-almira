@@ -736,6 +736,7 @@ class GoogleSheetIntegrationTest extends T04TestCase
         $this->assertSame(self::SPREADSHEET_ID, $link['spreadsheet_id']);
         $this->assertSame(2, $link['row']);
         $this->assertSame(8, $link['column']);
+        $this->assertSame('ebook.jpg; foto.png', $link['text']);
         $this->assertSame([
             ['start' => 0, 'uri' => route('files.show', ['file' => $fileA->id])],
             ['start' => 9, 'uri' => null],

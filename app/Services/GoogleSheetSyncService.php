@@ -590,7 +590,7 @@ final class GoogleSheetSyncService
 
         $nextRow = max(count($idRows), 1) + 1;
         $ranges = [];
-        /** @var list<array{row: int, column: int, runs: list<array{start: int, uri: string|null}>}> $linkUpdates */
+        /** @var list<array{row: int, column: int, text: string, runs: list<array{start: int, uri: string|null}>}> $linkUpdates */
         $linkUpdates = [];
 
         foreach ($rows as $index => $row) {
@@ -659,6 +659,7 @@ final class GoogleSheetSyncService
                     $linkUpdates[] = [
                         'row' => $rowNumber,
                         'column' => $columnIndex,
+                        'text' => $cellText,
                         'runs' => $runs,
                     ];
                 }

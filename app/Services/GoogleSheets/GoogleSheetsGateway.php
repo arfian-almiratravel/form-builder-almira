@@ -42,10 +42,11 @@ interface GoogleSheetsGateway
     public function deleteRows(string $spreadsheetId, int $sheetId, array $rowIndexes): void;
 
     /**
-     * Terapkan rich-text hyperlink pada sel (1-based row/column). Setiap run
-     * dengan `uri` null menghapus format link mulai indeks tersebut.
+     * Terapkan rich-text hyperlink pada sel (1-based row/column) sekaligus
+     * menulis ulang teks sel. Setiap run dengan `uri` null menghapus format
+     * link mulai indeks tersebut.
      *
-     * @param  list<array{row: int, column: int, runs: list<array{start: int, uri: string|null}>}>  $updates
+     * @param  list<array{row: int, column: int, text: string, runs: list<array{start: int, uri: string|null}>}>  $updates
      */
     public function setCellLinks(string $spreadsheetId, int $sheetId, array $updates): void;
 }

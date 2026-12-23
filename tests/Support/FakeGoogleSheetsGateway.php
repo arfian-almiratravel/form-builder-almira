@@ -25,7 +25,7 @@ final class FakeGoogleSheetsGateway implements GoogleSheetsGateway
     public array $calls = [];
 
     /**
-     * @var list<array{spreadsheet_id: string, sheet_id: int, row: int, column: int, runs: list<array{start: int, uri: string|null}>}>
+     * @var list<array{spreadsheet_id: string, sheet_id: int, row: int, column: int, text: string, runs: list<array{start: int, uri: string|null}>}>
      */
     public array $cellLinks = [];
 
@@ -254,6 +254,7 @@ final class FakeGoogleSheetsGateway implements GoogleSheetsGateway
                 'sheet_id' => $sheetId,
                 'row' => $update['row'],
                 'column' => $update['column'],
+                'text' => $update['text'],
                 'runs' => $update['runs'],
             ];
         }

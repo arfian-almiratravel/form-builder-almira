@@ -12,6 +12,7 @@ use Google\Service\Sheets\BatchUpdateValuesRequest;
 use Google\Service\Sheets\CellData;
 use Google\Service\Sheets\DeleteDimensionRequest;
 use Google\Service\Sheets\DimensionRange;
+use Google\Service\Sheets\ExtendedValue;
 use Google\Service\Sheets\GridRange;
 use Google\Service\Sheets\InsertDimensionRequest;
 use Google\Service\Sheets\Link;
@@ -287,6 +288,11 @@ final class GoogleApiSheetsGateway implements GoogleSheetsGateway
                 }
 
                 $cellData->setTextFormatRuns($runs);
+
+                $value = new ExtendedValue;
+                $value->setStringValue($update['text']);
+                $cellData->setUserEnteredValue($value);
+
                 $rowData->setValues([$cellData]);
 
                 $range = new GridRange;
@@ -299,7 +305,7 @@ final class GoogleApiSheetsGateway implements GoogleSheetsGateway
                 $updateCells = new UpdateCellsRequest;
                 $updateCells->setRange($range);
                 $updateCells->setRows([$rowData]);
-                $updateCells->setFields('textFormatRuns');
+                $updateCells->setFields('userEnteredValue,textFormatRuns');
 
                 $request = new SheetsRequest;
                 $request->setUpdateCells($updateCells);
