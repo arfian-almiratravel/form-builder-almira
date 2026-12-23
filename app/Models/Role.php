@@ -73,6 +73,14 @@ class Role extends Model
     }
 
     /**
+     * Role yang wajib menggunakan autentikasi dua langkah.
+     */
+    public function requiresTwoFactor(): bool
+    {
+        return in_array($this->slug, [self::SLUG_ADMIN, self::SLUG_MANAGER], true);
+    }
+
+    /**
      * @return list<string>
      */
     public function permissionKeys(): array

@@ -337,12 +337,37 @@ export type AdminUserListItem = {
     invitation_status: UserInvitationStatus;
     invitation_expires_at: string | null;
     can_resend_invitation: boolean;
+    two_factor_enabled: boolean;
+    two_factor_method: TwoFactorMethod | null;
+    two_factor_required: boolean;
     created_at: string;
 };
 
 export type AdminUsersIndexProps = {
     users: AdminUserListItem[];
     roles: RoleOption[];
+};
+
+export type TwoFactorMethod = 'totp' | 'email';
+
+export type TwoFactorPendingTotp = {
+    secret: string;
+    otpauth_url: string;
+    qr_svg: string;
+};
+
+export type TwoFactorState = {
+    enabled: boolean;
+    method: TwoFactorMethod | null;
+    method_label: string | null;
+    confirmed_at: string | null;
+    required: boolean;
+    pending_method: TwoFactorMethod | null;
+    pending_label: string | null;
+    pending_totp: TwoFactorPendingTotp | null;
+    recovery_codes_remaining: number;
+    masked_email: string;
+    resend_after_seconds: number;
 };
 
 export type AdminRoleItem = {

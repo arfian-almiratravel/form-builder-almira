@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\StoreUserRequest;
 use App\Http\Requests\Admin\UpdateUserRequest;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\TwoFactorService;
 use App\Services\UserInvitationService;
 use App\Services\UserManagementService;
 use App\Support\Iso8601;
@@ -23,6 +24,7 @@ class UserController extends Controller
     public function __construct(
         private readonly UserManagementService $userService,
         private readonly UserInvitationService $invitations,
+        private readonly TwoFactorService $twoFactor,
     ) {}
 
     public function index(): Response
@@ -60,6 +62,9 @@ class UserController extends Controller
                     ? Iso8601::utc($pending->expires_at)
                     : null,
                 'can_resend_invitation' => ! $user->hasSetPassword() && $user->is_active,
+                'two_factor_enabled' => $user->hasEnabledTwoFactor(),
+                'two_factor_method' => $user->hasEnabledTwoFactor() ? $user->two_factor_method : null,
+                'two_factor_required' => $user->requiresTwoFactor(),
                 'created_at' => Iso8601::utcRequired($user->created_at ?? Carbon::now('UTC')),
             ];
         })->all();
@@ -150,6 +155,28 @@ class UserController extends Controller
             $sent
                 ? 'Undangan dikirim ulang ke email pengguna.'
                 : 'Undangan dibuat, tetapi email gagal dijadwalkan. Coba lagi.',
+        );
+    }
+
+    public function resetTwoFactor(Request $request, User $user): RedirectResponse
+    {
+        Gate::authorize('update', $user);
+        $actor = $this->actor($request);
+
+        if ($actor->id === $user->id) {
+            return redirect()->back()->with(
+                'error',
+                'Gunakan menu Keamanan untuk mengubah autentikasi dua langkah akun Anda sendiri.',
+            );
+        }
+
+        $reset = $this->twoFactor->resetForUser($user, $actor, $request->ip());
+
+        return redirect()->back()->with(
+            $reset ? 'success' : 'info',
+            $reset
+                ? 'Autentikasi dua langkah pengguna berhasil direset.'
+                : 'Pengguna belum mengaktifkan autentikasi dua langkah.',
         );
     }
 

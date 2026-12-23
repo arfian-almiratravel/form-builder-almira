@@ -82,8 +82,20 @@ type FileMeta = {
 | POST   | `/invitation/{token}`                                      | `invitation.store`  | Publik, throttle 10/menit. Body `{password, password_confirmation}`; `Password::defaults()` (min 8) + confirmed. Sukses set password, `password_set_at`, `email_verified_at`, `accepted_at`, log `user_invitation_accepted`, redirect `/login` dengan `flash.success`. Token kedaluwarsa/terpakai/salah atau user nonaktif → error validasi `password`. |
 | —      | `/register`                                                | dihapus             | Registrasi publik menghasilkan 404.                                                                                                                                                                                                                                                                                                                     |
 | —      | settings profil/password                                   | starter kit         | Pertahankan ubah profil & password sendiri. Hapus ability hapus akun sendiri dan verifikasi email wajib; appearance boleh dihapus.                                                                                                                                                                                                                      |
+| GET    | `/settings/security`                                       | `security.edit`     | Halaman `settings/security` (auth). Props `{passwordRules, twoFactor: TwoFactorState}`; `twoFactor = {enabled, method, method_label, confirmed_at, required, pending_method, pending_label, pending_totp, recovery_codes_remaining, masked_email, resend_after_seconds}`. `pending_totp = {secret, otpauth_url, qr_svg}` hanya saat aktivasi TOTP menunggu konfirmasi. Tetap dapat diakses pengguna wajib 2FA yang belum mengaktifkan. |
+| GET    | `/two-factor/challenge`                                    | `two-factor.challenge` | Publik (tamu), `NoStoreResponse`, throttle 60/menit. Halaman `auth/two-factor-challenge`; props `{method, method_label, masked_email, resend_after_seconds, code_ttl_minutes}`. Hanya untuk sesi `two_factor_pending` (user login dengan 2FA aktif, sesi 10 menit); tidak valid → redirect `/login` + `flash.error`. Untuk metode email, bila kode belum valid server mengirim OTP login. |
+| POST   | `/two-factor/challenge`                                    | `two-factor.challenge.store` | Publik, throttle 10/menit. Body `{code}` (6 digit TOTP/OTP email atau recovery code format `XXXXX-XXXXX`, case-insensitive). Sukses login penuh + regenerate session → redirect intended/`/forms`; gagal → error validasi `code` tanpa login. TOTP memiliki perlindungan replay; OTP email sekali pakai dan maksimal 5 percobaan. |
+| POST   | `/two-factor/challenge/resend`                             | `two-factor.challenge.resend` | Publik, throttle 6/menit. Hanya metode email; cooldown 60 detik dan batas 5 kirim/jam per user; sukses redirect challenge + `flash.success`, terlalu cepat/limit → error `code`. |
+| POST   | `/settings/two-factor/setup`                               | `settings.two-factor.setup` | Auth, JSON, throttle 30/menit, `NoStoreResponse`. Body `{method: 'totp'|'email', current_password?, current_code?}`. Tanpa 2FA aktif: mulai aktivasi (TOTP → `{method, secret, otpauth_url, qr_svg}`; email → kirim OTP dan `{method, masked_email, resend_after_seconds}`). Saat 2FA aktif: `current_password` + `current_code` wajib untuk ganti metode; metode aktif tetap sampai `confirm` berhasil. Metode yang sama ditolak error `method`. |
+| POST   | `/settings/two-factor/confirm`                             | `settings.two-factor.confirm` | Auth, JSON, throttle 30/menit. Body `{code}`. Mengonfirmasi setup TOTP/email, mengaktifkan metode, membuat 8 recovery code (ditampilkan sekali), log `two_factor_enabled` atau `two_factor_switched` (metadata `user_id`, `method`, `previous_method`). Error `code` bila kode salah/kedaluwarsa/tidak ada setup. |
+| DELETE | `/settings/two-factor/pending`                             | `settings.two-factor.pending.destroy` | Auth, JSON, throttle 30/menit. Membatalkan setup yang belum dikonfirmasi tanpa mengubah metode aktif. |
+| POST   | `/settings/two-factor/email-code`                          | `settings.two-factor.email-code` | Auth, JSON, throttle 30/menit. Mengirim OTP email untuk setup email yang tertunda (`setup_email`) atau verifikasi keamanan (`verify`) bila metode aktif email. Cooldown 60 detik + batas 5/jam; respons `{masked_email, resend_after_seconds, message}`; gagal → error `code` + log `two_factor_email_failed`. |
+| POST   | `/settings/two-factor/disable`                             | `settings.two-factor.disable` | Auth, JSON, throttle 30/menit. Body `{current_password, code}` (kode aktif atau recovery code). Menonaktifkan 2FA untuk role opsional; role Admin/Manager ditolak error `two_factor`. Log `two_factor_disabled`. |
+| POST   | `/settings/two-factor/recovery-codes`                      | `settings.two-factor.recovery-codes` | Auth, JSON, throttle 30/menit. Body `{current_password, code}`; verifikasi faktor aktif lalu membuat ulang 8 recovery code (menggantikan lama), log `two_factor_recovery_regenerated`; respons `{recovery_codes}`. |
 
 Halaman login memakai halaman starter kit yang disesuaikan tanpa tautan registrasi. User nonaktif gagal login dengan pesan umum `"Akun Anda dinonaktifkan. Hubungi Admin."` dan sesi lamanya ditolak middleware. Undangan baru dikirim lewat email SMTP/queue berisi tautan `/invitation/{token}` (berlaku 72 jam, sekali pakai); token mentah tidak disimpan di DB/log dan hanya hash SHA-256 (`user_invitations.token_hash`) yang tersimpan.
+
+**Alur login 2FA**: `POST /login` yang kredensialnya valid memakai `TwoFactorLoginResponse`. Jika user memiliki 2FA aktif, sesi login penuh belum dibuat: user di-logout sementara, session menyimpan `two_factor_pending` (10 menit), lalu redirect `/two-factor/challenge` (JSON: `{two_factor:true, method, redirect}`); metode email otomatis mengirim OTP. Jika role wajib 2FA (Admin/Manager) belum mengaktifkan 2FA, login redirect `/settings/security` dengan `flash.info = "Role Anda wajib menggunakan autentikasi dua langkah. Aktifkan sekarang."` (JSON: `{two_factor:false, setup_required:true, message, redirect}`). Middleware `EnsureTwoFactorIsConfigured` juga mengalihkan semua request halaman pengguna wajib yang belum aktivasi ke `/settings/security` (JSON 403 `{message, setup_required:true, redirect}`), kecuali logout, halaman/endpoint `/settings/two-factor/*`, `user-password.update`, dan konfirmasi password. Secret TOTP, kode email, recovery code, dan hash tidak pernah dikirim ke log/activity metadata.
 
 ## 3. Region (JSON)
 
@@ -709,6 +721,9 @@ props = {
         invitation_status: 'active' | 'invited' | 'expired' | 'not_invited';
         invitation_expires_at: string | null; // hanya saat status invited
         can_resend_invitation: boolean; // password_set_at null dan is_active true
+        two_factor_enabled: boolean;
+        two_factor_method: 'totp' | 'email' | null; // hanya saat enabled
+        two_factor_required: boolean; // role Admin/Manager
         created_at: string;
     }>,
     roles: Array<{
@@ -746,6 +761,14 @@ Inertia. Permission: `users.manage`.
 
 - Hanya untuk user `is_active=true` dan `password_set_at=null`; menghapus undangan lama yang belum diterima, membuat token baru 72 jam, mengirim email, activity log `user_invitation_resent`. Sukses redirect back `flash.success = "Undangan dikirim ulang ke email pengguna."`.
 - Jika user sudah punya password → redirect back `flash.error`; jika user nonaktif → redirect back `flash.error`; tidak ada email terkirim.
+
+### `POST /admin/users/{user}/two-factor/reset` — `admin.users.two-factor.reset`
+
+Inertia. Permission: `users.manage` (Policy `update` user).
+
+- Menghapus seluruh state 2FA pengguna lain (metode aktif, secret, setup tertunda, recovery code, kode email) dan mencatat activity log `two_factor_reset` (metadata `user_id`, `previous_method` bila ada; tanpa secret/kode/email). Pengguna dengan role wajib harus mengaktifkan ulang 2FA pada login berikutnya.
+- Mereset diri sendiri lewat route ini ditolak: redirect back `flash.error = "Gunakan menu Keamanan untuk mengubah autentikasi dua langkah akun Anda sendiri."` Pengguna tanpa `users.manage` → 403.
+- Sukses → redirect back `flash.success = "Autentikasi dua langkah pengguna berhasil direset."`; bila pengguna belum mengaktifkan 2FA → redirect back `flash.info = "Pengguna belum mengaktifkan autentikasi dua langkah."`.
 
 ### `GET /admin/roles` — `admin.roles.index`
 
@@ -827,7 +850,7 @@ props = {
 };
 ```
 
-Log yang ditampilkan mencakup aksi form (`form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`), template (`template_created`, `template_used`, `template_updated`, `template_deleted`), submission (`submission_submitted`, `submission_edited`, `submission_deleted`, `submission_restored`, `submission_exported`), pengguna/undangan, role, email konfirmasi, dan sinkronisasi Google Sheets. `subject_url` hanya diisi jika viewer punya permission untuk membuka objek tersebut (`forms.manage`, `submissions.view`/`submissions.delete`, `users.manage`, `roles.manage`, `forms.templates.manage`). Migration backfill menambahkan log `form_created` untuk form lama yang belum punya log tersebut dengan waktu pembuatan asli dan `metadata.backfilled=true`.
+Log yang ditampilkan mencakup aksi form (`form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`), template (`template_created`, `template_used`, `template_updated`, `template_deleted`), submission (`submission_submitted`, `submission_edited`, `submission_deleted`, `submission_restored`, `submission_exported`), pengguna/undangan, role, email konfirmasi, sinkronisasi Google Sheets, dan 2FA (`two_factor_enabled`, `two_factor_switched`, `two_factor_disabled`, `two_factor_recovery_used`, `two_factor_recovery_regenerated`, `two_factor_reset`, `two_factor_email_failed`). `subject_url` hanya diisi jika viewer punya permission untuk membuka objek tersebut (`forms.manage`, `submissions.view`/`submissions.delete`, `users.manage`, `roles.manage`, `forms.templates.manage`). Migration backfill menambahkan log `form_created` untuk form lama yang belum punya log tersebut dengan waktu pembuatan asli dan `metadata.backfilled=true`.
 
 ## 8. Ringkasan route name
 
@@ -891,6 +914,7 @@ admin.users.index
 admin.users.store
 admin.users.update
 admin.users.invitation.resend
+admin.users.two-factor.reset
 admin.roles.index
 admin.roles.store
 admin.roles.update
@@ -898,4 +922,15 @@ admin.roles.destroy
 admin.history.index
 invitation.accept
 invitation.store
+two-factor.challenge
+two-factor.challenge.store
+two-factor.challenge.resend
+security.edit
+user-password.update
+settings.two-factor.setup
+settings.two-factor.confirm
+settings.two-factor.pending.destroy
+settings.two-factor.email-code
+settings.two-factor.disable
+settings.two-factor.recovery-codes
 ```

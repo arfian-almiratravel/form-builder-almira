@@ -84,6 +84,13 @@ final class ActivityHistoryService
         'form_sheet_sync_started' => 'Mulai sinkronisasi Google Sheets',
         'form_sheet_sync_completed' => 'Sinkronisasi Google Sheets selesai',
         'form_sheet_sync_failed' => 'Sinkronisasi Google Sheets gagal',
+        'two_factor_enabled' => 'Mengaktifkan 2FA',
+        'two_factor_switched' => 'Mengganti metode 2FA',
+        'two_factor_disabled' => 'Menonaktifkan 2FA',
+        'two_factor_recovery_used' => 'Memakai recovery code 2FA',
+        'two_factor_recovery_regenerated' => 'Membuat ulang recovery code 2FA',
+        'two_factor_reset' => 'Mereset 2FA pengguna',
+        'two_factor_email_failed' => 'Email kode 2FA gagal',
     ];
 
     /**
@@ -394,6 +401,13 @@ final class ActivityHistoryService
                 : 'Sinkronisasi semua submission dimulai.',
             'form_sheet_sync_completed' => $this->sheetSyncCompletedSummary($metadata),
             'form_sheet_sync_failed' => 'Sinkronisasi Google Sheets gagal.',
+            'two_factor_enabled' => $this->twoFactorSummary('2FA diaktifkan', $metadata),
+            'two_factor_switched' => $this->twoFactorSummary('Metode 2FA diganti ke', $metadata, true),
+            'two_factor_disabled' => '2FA dinonaktifkan.',
+            'two_factor_recovery_used' => 'Recovery code 2FA digunakan untuk verifikasi.',
+            'two_factor_recovery_regenerated' => 'Kode pemulihan 2FA dibuat ulang.',
+            'two_factor_reset' => '2FA pengguna direset oleh Admin.',
+            'two_factor_email_failed' => 'Email kode verifikasi 2FA gagal dijadwalkan.',
             default => $this->actionLabel($action).'.',
         };
     }
@@ -560,6 +574,27 @@ final class ActivityHistoryService
         }
 
         return 'Sinkronisasi Google Sheets selesai.';
+    }
+
+    /**
+     * @param  array<string, mixed>  $metadata
+     */
+    private function twoFactorSummary(string $prefix, array $metadata, bool $suffixOnly = false): string
+    {
+        $method = $this->metadataString($metadata, 'method');
+        $label = match ($method) {
+            'totp' => 'Google Authenticator',
+            'email' => 'OTP Email',
+            default => null,
+        };
+
+        if ($label === null) {
+            return $prefix.'.';
+        }
+
+        return $suffixOnly
+            ? "{$prefix} {$label}."
+            : "{$prefix} dengan metode {$label}.";
     }
 
     /**

@@ -17,6 +17,7 @@ class UserManagementAccessAndRouteTest extends T05TestCase
             'admin.users.store' => ['POST', 'admin/users'],
             'admin.users.update' => ['PUT', 'admin/users/{user}'],
             'admin.users.invitation.resend' => ['POST', 'admin/users/{user}/invitation'],
+            'admin.users.two-factor.reset' => ['POST', 'admin/users/{user}/two-factor/reset'],
         ];
 
         $router = app('router');
@@ -42,6 +43,7 @@ class UserManagementAccessAndRouteTest extends T05TestCase
             'admin.users.index',
             'admin.users.invitation.resend',
             'admin.users.store',
+            'admin.users.two-factor.reset',
             'admin.users.update',
         ], $userRouteNames);
 
@@ -81,12 +83,16 @@ class UserManagementAccessAndRouteTest extends T05TestCase
             ->assertRedirect(route('login'));
         $this->post(route('admin.users.invitation.resend', $target))
             ->assertRedirect(route('login'));
+        $this->post(route('admin.users.two-factor.reset', $target))
+            ->assertRedirect(route('login'));
 
         $this->getJson(route('admin.users.index'))->assertUnauthorized();
         $this->postJson(route('admin.users.store'), $this->storePayload())->assertUnauthorized();
         $this->putJson(route('admin.users.update', $target), $this->updatePayload($target))
             ->assertUnauthorized();
         $this->postJson(route('admin.users.invitation.resend', $target))
+            ->assertUnauthorized();
+        $this->postJson(route('admin.users.two-factor.reset', $target))
             ->assertUnauthorized();
     }
 
@@ -120,6 +126,11 @@ class UserManagementAccessAndRouteTest extends T05TestCase
         $this->actingAs($cs)
             ->from(route('admin.users.index'))
             ->post(route('admin.users.invitation.resend', $target))
+            ->assertForbidden();
+
+        $this->actingAs($cs)
+            ->from(route('admin.users.index'))
+            ->post(route('admin.users.two-factor.reset', $target))
             ->assertForbidden();
 
         $target->refresh();

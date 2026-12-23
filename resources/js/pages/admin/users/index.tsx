@@ -1,7 +1,15 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Pencil, Send, UserPlus, Users } from 'lucide-react';
+import {
+    Pencil,
+    RotateCcw,
+    Send,
+    ShieldCheck,
+    UserPlus,
+    Users,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { ConfirmDialog } from '@/components/app/confirm-dialog';
 import { DataTable } from '@/components/app/data-table';
 import type { DataTableColumn } from '@/components/app/data-table';
 import { EmptyState } from '@/components/app/empty-state';
@@ -11,6 +19,7 @@ import {
     InvitationStatusBadge,
     RoleBadge,
 } from '@/components/app/status-badge';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { UserFormDialog } from '@/components/users/user-form-dialog';
 import { formatDate, formatDateTime } from '@/lib/format';
@@ -39,6 +48,10 @@ export default function AdminUsersIndex({
     const [loading, setLoading] = useState(false);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [resendingId, setResendingId] = useState<number | null>(null);
+    const [resetTarget, setResetTarget] = useState<AdminUserListItem | null>(
+        null,
+    );
+    const [resetting, setResetting] = useState(false);
     const lastRequestMethod = useRef<string>('get');
 
     useEffect(() => {
@@ -117,6 +130,39 @@ export default function AdminUsersIndex({
         );
     };
 
+    const confirmResetTwoFactor = (): void => {
+        if (resetTarget === null || resetting) {
+            return;
+        }
+
+        setResetting(true);
+
+        router.post(
+            `/admin/users/${resetTarget.id}/two-factor/reset`,
+            {},
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: () => {
+                    setResetTarget(null);
+                },
+                onFinish: () => {
+                    setResetting(false);
+                },
+                onHttpException: (response) => {
+                    toast.error(friendlyHttpStatusMessage(response.status));
+
+                    return false;
+                },
+                onNetworkError: () => {
+                    toast.error(NETWORK_ERROR_MESSAGE);
+
+                    return false;
+                },
+            },
+        );
+    };
+
     const columns: DataTableColumn<AdminUserListItem>[] = [
         {
             key: 'name',
@@ -141,6 +187,29 @@ export default function AdminUsersIndex({
             key: 'role',
             header: 'Role',
             render: (row) => <RoleBadge role={row.role} />,
+        },
+        {
+            key: 'two_factor',
+            header: '2FA',
+            render: (row) =>
+                row.two_factor_enabled ? (
+                    <Badge variant="success">
+                        <ShieldCheck aria-hidden="true" />
+                        {row.two_factor_method === 'totp'
+                            ? 'Authenticator'
+                            : 'OTP Email'}
+                    </Badge>
+                ) : (
+                    <Badge
+                        variant={
+                            row.two_factor_required ? 'destructive' : 'outline'
+                        }
+                    >
+                        {row.two_factor_required
+                            ? 'Wajib diatur'
+                            : 'Belum aktif'}
+                    </Badge>
+                ),
         },
         {
             key: 'status',
@@ -199,6 +268,20 @@ export default function AdminUsersIndex({
                             {resendingId === row.id
                                 ? 'Mengirim...'
                                 : 'Kirim ulang undangan'}
+                        </Button>
+                    )}
+                    {row.two_factor_enabled && row.id !== currentUserId && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-9 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                            disabled={resetting}
+                            aria-label={`Reset 2FA pengguna ${row.name}`}
+                            onClick={() => setResetTarget(row)}
+                        >
+                            <RotateCcw aria-hidden="true" />
+                            Reset 2FA
                         </Button>
                     )}
                 </div>
@@ -276,6 +359,26 @@ export default function AdminUsersIndex({
                     }}
                 />
             )}
+
+            <ConfirmDialog
+                open={resetTarget !== null}
+                onOpenChange={(open) => {
+                    if (!resetting && !open) {
+                        setResetTarget(null);
+                    }
+                }}
+                title="Reset autentikasi dua langkah?"
+                description={
+                    resetTarget
+                        ? `2FA pengguna ${resetTarget.name} akan dihapus. Pengguna perlu mengaktifkan ulang 2FA saat login berikutnya (wajib untuk Admin/Manager).`
+                        : undefined
+                }
+                confirmLabel={resetting ? 'Mereset...' : 'Ya, reset 2FA'}
+                cancelLabel="Batal"
+                destructive
+                processing={resetting}
+                onConfirm={confirmResetTwoFactor}
+            />
         </>
     );
 }

@@ -43,6 +43,16 @@ provinces 1──* regencies 1──* districts 1──* villages
 | `role_id`                      | FK `roles.id`      | wajib; restrict on delete                                                     |
 | `password_set_at`              | timestamp nullable | `null` = belum membuat password (masih diundang); backfill user lama          |
 | `is_active`                    | boolean            | default `true`                                                                |
+| `two_factor_method`            | varchar(20) nullable | metode 2FA aktif: `totp` (Google Authenticator) atau `email` (OTP Email); `null` = belum aktif |
+| `two_factor_secret`            | text nullable      | secret TOTP aktif, terenkripsi (cast `encrypted`)                             |
+| `two_factor_pending_method`    | varchar(20) nullable | metode yang sedang diaktivasi/diganti sebelum konfirmasi kode               |
+| `two_factor_pending_secret`    | text nullable      | secret TOTP sementara, terenkripsi                                            |
+| `two_factor_confirmed_at`      | timestamp nullable | terisi saat aktivasi 2FA terkonfirmasi                                        |
+| `two_factor_recovery_codes`    | text nullable      | JSON array hash bcrypt 8 recovery code sekali pakai, terenkripsi (cast `encrypted:array`) |
+| `two_factor_email_code_hash`   | varchar(255) nullable | hash bcrypt OTP email 6 digit yang sedang berlaku                          |
+| `two_factor_email_code_expires_at` | timestamp nullable | kedaluwarsa kode email (5 menit)                                          |
+| `two_factor_email_code_sent_at` | timestamp nullable | waktu kirim terakhir untuk cooldown kirim ulang 60 detik                     |
+| `two_factor_email_code_attempts` | unsigned tinyint default 0 | jumlah percobaan salah; kode ditolak setelah 5 percobaan            |
 | `remember_token`, `timestamps` |                    | standar Laravel                                                               |
 
 Aturan:
@@ -54,6 +64,7 @@ Aturan:
 - Email unik case-insensitive (normalisasi lowercase saat simpan).
 - User dengan `password_set_at=null` yang masih aktif dianggap `invited`/`expired` sesuai undangan; mengganti email/role atau mengaktifkan kembali mengirim undangan baru; menonaktifkan membatalkan undangan yang belum diterima.
 - Reset password setelah akun aktif memakai alur lupa password yang sudah ada.
+- **2FA**: role Admin dan Manager wajib mengaktifkan 2FA (`two_factor_confirmed_at` + metode valid); role lain opsional. Satu metode aktif per user (`totp` atau `email`); pengguna dapat berganti metode dengan verifikasi password saat ini + kode metode aktif (atau recovery code), dan metode email mengirim OTP ke email terdaftar. 8 recovery code dibuat saat aktivasi/penggantian/regenerasi dan hanya ditampilkan sekali. Role wajib tidak dapat menonaktifkan 2FA. Admin dengan `users.manage` dapat mereset 2FA pengguna lain (bukan diri sendiri lewat menu Pengguna). Secret, kode OTP, recovery code, dan hash tidak pernah masuk log/metadata aktivitas.
 
 ### 2.1b `roles`, `permissions`, `permission_role`
 
@@ -377,7 +388,7 @@ Aturan:
 
 Index: `action`, `(subject_type, subject_id)`, `created_at`.
 
-Action minimum: `form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`, `template_created`, `template_used`, `template_updated`, `template_deleted`, `submission_submitted`, `submission_edited`, `submission_deleted`, `submission_restored`, `submission_exported`, `email_queued`, `email_sent`, `email_failed`, `user_created`, `user_updated`, `user_deactivated`, `user_invitation_sent`, `user_invitation_resent`, `user_invitation_accepted`, `user_invitation_cancelled`, `user_invitation_email_failed`, `role_created`, `role_updated`, `role_deleted`. Riwayat aktivitas (`GET /admin/history`, permission `history.view`) menampilkan aktor, waktu, aksi, objek, dan ringkasan aman; seluruhnya internal dan tidak pernah tampil di halaman form publik.
+Action minimum: `form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`, `template_created`, `template_used`, `template_updated`, `template_deleted`, `submission_submitted`, `submission_edited`, `submission_deleted`, `submission_restored`, `submission_exported`, `email_queued`, `email_sent`, `email_failed`, `user_created`, `user_updated`, `user_deactivated`, `user_invitation_sent`, `user_invitation_resent`, `user_invitation_accepted`, `user_invitation_cancelled`, `user_invitation_email_failed`, `role_created`, `role_updated`, `role_deleted`, `two_factor_enabled`, `two_factor_switched`, `two_factor_disabled`, `two_factor_recovery_used`, `two_factor_recovery_regenerated`, `two_factor_reset`, `two_factor_email_failed`. Riwayat aktivitas (`GET /admin/history`, permission `history.view`) menampilkan aktor, waktu, aksi, objek, dan ringkasan aman; seluruhnya internal dan tidak pernah tampil di halaman form publik. Metadata aksi 2FA hanya berisi `user_id`, `method`/`previous_method` (`totp`/`email`), tanpa secret, kode, recovery code, atau email pengguna.
 
 Metadata aman contoh: `form_id`, `submission_id`, `revision_no`, `format`, `filters_count`, `exported_rows`, `email_to_user_id`. Jangan pernah menaruh jawaban, nama file asli berisi PII? Nama file bisa PII; cukup file ID.
 

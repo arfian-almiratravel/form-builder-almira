@@ -17,6 +17,7 @@ use App\Http\Controllers\FormFillController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\RegionController;
 use App\Http\Controllers\SubmissionController;
+use App\Http\Controllers\TwoFactorChallengeController;
 use App\Http\Middleware\NoStoreResponse;
 use App\Models\Form;
 use Illuminate\Http\Request;
@@ -28,11 +29,23 @@ Route::get('/', function (Request $request) {
         : redirect()->route('login');
 })->name('home');
 
-Route::middleware(['throttle:60,1', NoStoreResponse::class])->group(function () {
-    Route::get('/invitation/{token}', [InvitationController::class, 'show'])->name('invitation.accept');
+Route::middleware([NoStoreResponse::class])->group(function () {
+    Route::middleware('throttle:60,1')->group(function () {
+        Route::get('/invitation/{token}', [InvitationController::class, 'show'])->name('invitation.accept');
+        Route::get('/two-factor/challenge', [TwoFactorChallengeController::class, 'show'])
+            ->name('two-factor.challenge');
+    });
+
     Route::post('/invitation/{token}', [InvitationController::class, 'store'])
         ->middleware('throttle:10,1')
         ->name('invitation.store');
+
+    Route::post('/two-factor/challenge', [TwoFactorChallengeController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('two-factor.challenge.store');
+    Route::post('/two-factor/challenge/resend', [TwoFactorChallengeController::class, 'resend'])
+        ->middleware('throttle:6,1')
+        ->name('two-factor.challenge.resend');
 });
 
 // Halaman isi form publik (tanpa login) untuk jamaah maupun CS.
@@ -190,6 +203,9 @@ Route::middleware(['auth', 'can:access-admin'])->prefix('admin')->group(function
         Route::post('/users/{user}/invitation', [UserController::class, 'resendInvitation'])
             ->whereNumber('user')
             ->name('admin.users.invitation.resend');
+        Route::post('/users/{user}/two-factor/reset', [UserController::class, 'resetTwoFactor'])
+            ->whereNumber('user')
+            ->name('admin.users.two-factor.reset');
     });
 
     Route::middleware('can:roles.manage')->group(function () {

@@ -43,6 +43,8 @@ class ActivityHistoryTest extends T04TestCase
             'email' => $email,
             'role_id' => $this->roleId($slug),
             'password_set_at' => now(),
+            'two_factor_method' => 'email',
+            'two_factor_confirmed_at' => now(),
         ]);
     }
 

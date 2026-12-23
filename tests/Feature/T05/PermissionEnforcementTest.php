@@ -47,6 +47,8 @@ class PermissionEnforcementTest extends T05TestCase
             'email' => $email,
             'role_id' => $roleId,
             'password_set_at' => now(),
+            'two_factor_method' => 'email',
+            'two_factor_confirmed_at' => now(),
         ]);
     }
 

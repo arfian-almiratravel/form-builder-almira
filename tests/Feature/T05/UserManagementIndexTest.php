@@ -85,6 +85,9 @@ class UserManagementIndexTest extends T05TestCase
                         'is_active',
                         'name',
                         'role',
+                        'two_factor_enabled',
+                        'two_factor_method',
+                        'two_factor_required',
                     ];
 
                     foreach ($users as $user) {
@@ -116,6 +119,12 @@ class UserManagementIndexTest extends T05TestCase
                         && $first['invitation_status'] === 'active'
                         && $first['invitation_expires_at'] === null
                         && $first['can_resend_invitation'] === false
+                        && $first['two_factor_enabled'] === true
+                        && $first['two_factor_method'] === 'email'
+                        && $first['two_factor_required'] === true
+                        && $byId[$ani->id]['two_factor_enabled'] === false
+                        && $byId[$ani->id]['two_factor_method'] === null
+                        && $byId[$ani->id]['two_factor_required'] === false
                         && $byId[$ani->id]['invitation_status'] === 'active'
                         && $byId[$ani->id]['is_active'] === false
                         && $byId[$ani->id]['can_resend_invitation'] === false

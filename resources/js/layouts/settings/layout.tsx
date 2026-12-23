@@ -16,7 +16,7 @@ const sidebarNavItems: NavItem[] = [
         icon: null,
     },
     {
-        title: 'Ubah Password',
+        title: 'Keamanan',
         href: editSecurity(),
         icon: null,
     },

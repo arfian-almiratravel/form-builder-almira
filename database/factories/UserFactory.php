@@ -51,6 +51,11 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'role_id' => fn (): int => (int) Role::query()->where('slug', Role::SLUG_ADMIN)->value('id'),
+            // Factory admin dianggap sudah mengaktifkan 2FA agar test fitur
+            // lain bisa fokus pada fitur yang diuji. Test 2FA membuat user
+            // tanpa state ini secara eksplisit.
+            'two_factor_method' => 'email',
+            'two_factor_confirmed_at' => now(),
         ]);
     }
 

@@ -66,7 +66,9 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
 
 - Halaman login bersih dengan brand; tanpa tautan registrasi. Menampilkan `flash.success` (mis. setelah membuat password dari undangan) dan `flash.error` (mis. akun nonaktif) secara jelas.
 - Halaman publik `/invitation/{token}` (`auth/accept-invitation`): jika token valid menampilkan nama/email/role, form password + konfirmasi password (min 8 karakter), tombol buat password; jika token tidak valid/kedaluwarsa/terpakai menampilkan alert aman dan tautan ke login.
-- Settings: profil (nama, email) dan ubah password. Hapus bagian hapus akun; appearance dihapus/tidak ditautkan.
+- Settings: profil (nama, email), **Keamanan** (`/settings/security`) berisi panel Autentikasi Dua Langkah (2FA) dan ubah password. Hapus bagian hapus akun; appearance dihapus/tidak ditautkan.
+- Halaman tantangan 2FA (`/two-factor/challenge`, `auth/two-factor-challenge`): kartu metode aktif (Google Authenticator atau OTP Email + email ter-mask), input kode 6 digit atau recovery code (`XXXXX-XXXXX`), tombol **Verifikasi & Masuk**, tombol **Kirim ulang kode** dengan hitung mundur cooldown untuk metode email, serta tautan kembali ke login. Menampilkan `flash.error`/`flash.success` dan error validasi `code`.
+- Panel 2FA di halaman Keamanan: badge Aktif/Belum aktif, alert wajib untuk role Admin/Manager yang belum aktif, ringkasan metode aktif + jumlah recovery code tersisa, tombol **Aktifkan 2FA** / **Ganti Metode**, **Buat Ulang Kode Pemulihan**, dan **Nonaktifkan 2FA** (hanya role opsional). Dialog aktivasi/ganti metode menampilkan pilihan Google Authenticator (QR code SVG + secret manual, lalu input kode 6 digit) atau OTP Email (kode dikirim ke email ter-mask, input kode, kirim ulang dengan cooldown); saat 2FA sudah aktif, ganti metode meminta password saat ini + kode metode aktif. Dialog verifikasi untuk nonaktifkan/buat ulang meminta password saat ini + kode aktif/recovery code (metode email menyediakan tombol kirim kode ke email). Setelah aktivasi/ganti/regenerasi berhasil, dialog **Kode Pemulihan 2FA** menampilkan 8 kode sekali saja dengan tombol Salin Semua dan konfirmasi "Saya Sudah Menyimpan".
 
 ### 3.2 `/forms` — Daftar form (CS & Admin)
 
@@ -188,7 +190,7 @@ Layout 3 panel (desktop):
 
 ### 3.11 `/admin/users` — Pengguna (permission `users.manage`)
 
-- Tabel: Nama, Email, Role (badge dinamis), Status (Aktif/Nonaktif + badge undangan `Diundang`/`Undangan kedaluwarsa`/`Belum diundang` dan waktu berlaku undangan), Dibuat, Aksi Edit + "Kirim ulang undangan" (hanya jika `can_resend_invitation`).
+- Tabel: Nama, Email, Role (badge dinamis), 2FA (badge metode `Authenticator`/`OTP Email` bila aktif, atau `Wajib diatur` untuk role wajib yang belum aktif / `Belum aktif`), Status (Aktif/Nonaktif + badge undangan `Diundang`/`Undangan kedaluwarsa`/`Belum diundang` dan waktu berlaku undangan), Dibuat, Aksi Edit + "Kirim ulang undangan" (hanya jika `can_resend_invitation`) + "Reset 2FA" (hanya bila pengguna lain memiliki 2FA aktif; memakai ConfirmDialog dan mencatat riwayat).
 - Tombol "Tambah Pengguna" → Dialog: nama, email, role (Select dari daftar role), aktif; **tanpa input password**. Saat buat/edit tampil keterangan bahwa pengguna aktif menerima email undangan untuk membuat password sendiri; perubahan email/role atau aktivasi ulang pada pengguna yang belum membuat password akan mengirim undangan baru; menonaktifkan membatalkan undangan.
 - Error validasi server tampil di field; proteksi self/last-admin tampil jelas. Tidak ada tombol hapus.
 

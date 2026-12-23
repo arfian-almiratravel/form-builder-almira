@@ -23,14 +23,48 @@ use Illuminate\Support\Carbon;
  * @property int $role_id
  * @property Carbon|null $password_set_at
  * @property bool $is_active
+ * @property string|null $two_factor_method
+ * @property string|null $two_factor_secret
+ * @property string|null $two_factor_pending_method
+ * @property string|null $two_factor_pending_secret
+ * @property Carbon|null $two_factor_confirmed_at
+ * @property array<int, string>|null $two_factor_recovery_codes
+ * @property string|null $two_factor_email_code_hash
+ * @property Carbon|null $two_factor_email_code_expires_at
+ * @property Carbon|null $two_factor_email_code_sent_at
+ * @property int $two_factor_email_code_attempts
  * @property string|null $remember_token
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Role $role
  * @property-read Collection<int, UserInvitation> $invitations
  */
-#[Fillable(['name', 'email', 'password', 'role_id', 'password_set_at', 'is_active'])]
-#[Hidden(['password', 'remember_token'])]
+#[Fillable([
+    'name',
+    'email',
+    'password',
+    'role_id',
+    'password_set_at',
+    'is_active',
+    'two_factor_method',
+    'two_factor_secret',
+    'two_factor_pending_method',
+    'two_factor_pending_secret',
+    'two_factor_confirmed_at',
+    'two_factor_recovery_codes',
+    'two_factor_email_code_hash',
+    'two_factor_email_code_expires_at',
+    'two_factor_email_code_sent_at',
+    'two_factor_email_code_attempts',
+])]
+#[Hidden([
+    'password',
+    'remember_token',
+    'two_factor_secret',
+    'two_factor_pending_secret',
+    'two_factor_recovery_codes',
+    'two_factor_email_code_hash',
+])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -54,6 +88,13 @@ class User extends Authenticatable
             'role_id' => 'integer',
             'password_set_at' => 'datetime',
             'is_active' => 'boolean',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_pending_secret' => 'encrypted',
+            'two_factor_confirmed_at' => 'datetime',
+            'two_factor_recovery_codes' => 'encrypted:array',
+            'two_factor_email_code_expires_at' => 'datetime',
+            'two_factor_email_code_sent_at' => 'datetime',
+            'two_factor_email_code_attempts' => 'integer',
         ];
     }
 
@@ -122,5 +163,33 @@ class User extends Authenticatable
     public function hasSetPassword(): bool
     {
         return $this->password_set_at !== null;
+    }
+
+    public function hasEnabledTwoFactor(): bool
+    {
+        if ($this->two_factor_confirmed_at === null) {
+            return false;
+        }
+
+        if ($this->two_factor_method === 'totp') {
+            return is_string($this->two_factor_secret) && $this->two_factor_secret !== '';
+        }
+
+        return $this->two_factor_method === 'email';
+    }
+
+    public function hasPendingTwoFactorSetup(): bool
+    {
+        return in_array($this->two_factor_pending_method, ['totp', 'email'], true);
+    }
+
+    public function requiresTwoFactor(): bool
+    {
+        return $this->role->requiresTwoFactor();
+    }
+
+    public function requiresTwoFactorSetup(): bool
+    {
+        return $this->requiresTwoFactor() && ! $this->hasEnabledTwoFactor();
     }
 }
