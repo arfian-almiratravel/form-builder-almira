@@ -12,6 +12,8 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $form_id
  * @property string|null $name
+ * @property string $auth_type
+ * @property int|null $google_account_id
  * @property string $spreadsheet_id
  * @property string $sheet_name
  * @property bool $is_active
@@ -34,10 +36,15 @@ use Illuminate\Support\Carbon;
  * @property-read Form $form
  * @property-read User $creator
  * @property-read User|null $updater
+ * @property-read GoogleAccount|null $googleAccount
  * @property-read Collection<int, FormSheetSyncLog> $logs
  */
 class FormSheetIntegration extends Model
 {
+    public const AUTH_SERVICE_ACCOUNT = 'service_account';
+
+    public const AUTH_OAUTH = 'oauth';
+
     public const STATUS_IDLE = 'idle';
 
     public const STATUS_QUEUED = 'queued';
@@ -54,6 +61,8 @@ class FormSheetIntegration extends Model
     protected $fillable = [
         'form_id',
         'name',
+        'auth_type',
+        'google_account_id',
         'spreadsheet_id',
         'sheet_name',
         'is_active',
@@ -80,6 +89,7 @@ class FormSheetIntegration extends Model
     {
         return [
             'form_id' => 'integer',
+            'google_account_id' => 'integer',
             'is_active' => 'boolean',
             'export_existing' => 'boolean',
             'sheet_id' => 'integer',
@@ -121,11 +131,24 @@ class FormSheetIntegration extends Model
     }
 
     /**
+     * @return BelongsTo<GoogleAccount, $this>
+     */
+    public function googleAccount(): BelongsTo
+    {
+        return $this->belongsTo(GoogleAccount::class);
+    }
+
+    /**
      * @return HasMany<FormSheetSyncLog, $this>
      */
     public function logs(): HasMany
     {
         return $this->hasMany(FormSheetSyncLog::class);
+    }
+
+    public function isOAuth(): bool
+    {
+        return $this->auth_type === self::AUTH_OAUTH;
     }
 
     public function displayName(): string

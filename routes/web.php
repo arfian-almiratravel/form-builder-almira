@@ -6,6 +6,8 @@ use App\Http\Controllers\Admin\FormCategoryController;
 use App\Http\Controllers\Admin\FormController;
 use App\Http\Controllers\Admin\FormGoogleSheetController;
 use App\Http\Controllers\Admin\FormTemplateController;
+use App\Http\Controllers\Admin\GoogleOAuthController;
+use App\Http\Controllers\Admin\GooglePickerController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\FormAssetShowController;
@@ -110,6 +112,23 @@ Route::middleware(['auth', 'can:access-admin'])->prefix('admin')->group(function
         ->name('admin.forms.google-sheet.sync');
     Route::post('/forms/{form}/integrations/google-sheets/{integration}/logs/{log}/resend', [FormGoogleSheetController::class, 'resend'])
         ->name('admin.forms.google-sheet.resend');
+
+    Route::get('/forms/{form}/integrations/google/connect', [GoogleOAuthController::class, 'connect'])
+        ->name('admin.forms.google-sheet.connect');
+    Route::get('/integrations/google/callback', [GoogleOAuthController::class, 'callback'])
+        ->name('admin.google.callback');
+    Route::delete('/integrations/google/accounts/{account}', [GoogleOAuthController::class, 'disconnect'])
+        ->whereNumber('account')
+        ->name('admin.google.accounts.disconnect');
+    Route::post('/integrations/google/accounts/{account}/picker-token', [GooglePickerController::class, 'token'])
+        ->whereNumber('account')
+        ->name('admin.google.picker-token');
+    Route::get('/integrations/google/accounts/{account}/spreadsheets/{spreadsheetId}/sheets', [GooglePickerController::class, 'sheets'])
+        ->whereNumber('account')
+        ->name('admin.google.spreadsheets.sheets');
+    Route::post('/integrations/google/accounts/{account}/spreadsheets', [GooglePickerController::class, 'storeSpreadsheet'])
+        ->whereNumber('account')
+        ->name('admin.google.spreadsheets.store');
 
     Route::get('/categories', [FormCategoryController::class, 'index'])->name('admin.categories.index');
     Route::post('/categories', [FormCategoryController::class, 'store'])->name('admin.categories.store');

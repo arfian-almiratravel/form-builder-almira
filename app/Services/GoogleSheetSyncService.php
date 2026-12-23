@@ -7,6 +7,7 @@ use App\Mail\FormSheetSyncFailedMail;
 use App\Models\Form;
 use App\Models\FormSheetIntegration;
 use App\Models\FormSheetSyncLog;
+use App\Models\GoogleAccount;
 use App\Models\Submission;
 use App\Services\GoogleSheets\GoogleSheetsException;
 use App\Services\GoogleSheets\GoogleSheetsGateway;
@@ -60,8 +61,12 @@ final class GoogleSheetSyncService
     /**
      * @return array{ok: true, spreadsheet_id: string, sheet_name: string, sheet_id: int, message: string}
      */
-    public function testConnection(string $spreadsheetId, string $sheetName, ?Form $form = null): array
-    {
+    public function testConnection(
+        string $spreadsheetId,
+        string $sheetName,
+        ?Form $form = null,
+        ?GoogleAccount $account = null,
+    ): array {
         $normalizedId = self::normalizeSpreadsheetId($spreadsheetId);
 
         if ($normalizedId === null) {
@@ -74,7 +79,8 @@ final class GoogleSheetSyncService
             throw new GoogleSheetsException('Nama tab wajib diisi.');
         }
 
-        [$sheetId, $created] = $this->resolveSheetId($normalizedId, $sheetName);
+        $gateway = $this->gateway->forAccount($account);
+        [$sheetId, $created] = $this->resolveSheetId($gateway, $normalizedId, $sheetName);
 
         $message = $created
             ? "Koneksi berhasil. Tab \"{$sheetName}\" dibuat di spreadsheet."
@@ -82,11 +88,12 @@ final class GoogleSheetSyncService
 
         if ($form !== null) {
             $model = $this->exporter->columnsForForm($form->id);
-            $headerRow = $this->readHeaderRow($normalizedId, $sheetName);
+            $headerRow = $this->readHeaderRow($gateway, $normalizedId, $sheetName);
 
             if ($this->allBlank($headerRow)) {
                 $lastCol = $this->columnLetter(count($model['headings']));
                 $this->writeRange(
+                    $gateway,
                     $normalizedId,
                     $sheetName,
                     'A1:'.$lastCol.'1',
@@ -104,8 +111,9 @@ final class GoogleSheetSyncService
                     );
                 }
 
-                // Pastikan Service Account punya izin tulis (Editor), bukan hanya baca.
+                // Pastikan akun punya izin tulis (Editor), bukan hanya baca.
                 $this->writeRange(
+                    $gateway,
                     $normalizedId,
                     $sheetName,
                     $this->columnLetter($headerMap['submission_id']).'1',
@@ -133,17 +141,19 @@ final class GoogleSheetSyncService
     {
         $spreadsheetId = $integration->spreadsheet_id;
         $sheetName = $integration->sheet_name;
-        [$sheetId] = $this->resolveSheetId($spreadsheetId, $sheetName);
+        $gateway = $this->gatewayForIntegration($integration);
+        [$sheetId] = $this->resolveSheetId($gateway, $spreadsheetId, $sheetName);
 
         $model = $this->exporter->columnsForForm($form->id);
         $desiredHeadings = $model['headings'];
         $desiredFields = $model['fields'];
-        $headerRow = $this->readHeaderRow($spreadsheetId, $sheetName);
+        $headerRow = $this->readHeaderRow($gateway, $spreadsheetId, $sheetName);
         $storedFields = $this->normalizeFieldColumns($integration->field_columns);
 
         if ($this->allBlank($headerRow)) {
             $lastCol = $this->columnLetter(count($desiredHeadings));
             $this->writeRange(
+                $gateway,
                 $spreadsheetId,
                 $sheetName,
                 'A1:'.$lastCol.'1',
@@ -238,7 +248,7 @@ final class GoogleSheetSyncService
             }
 
             if ($headerRanges !== []) {
-                $this->gateway->batchUpdateValues($spreadsheetId, $headerRanges);
+                $gateway->batchUpdateValues($spreadsheetId, $headerRanges);
             }
         }
 
@@ -528,8 +538,9 @@ final class GoogleSheetSyncService
             return;
         }
 
+        $gateway = $this->gatewayForIntegration($integration);
         $headerMap = $this->buildHeaderMap(
-            $this->readHeaderRow($integration->spreadsheet_id, $integration->sheet_name),
+            $this->readHeaderRow($gateway, $integration->spreadsheet_id, $integration->sheet_name),
         );
         $idColumn = $headerMap['submission_id'] ?? null;
 
@@ -539,7 +550,7 @@ final class GoogleSheetSyncService
             );
         }
 
-        $idRows = $this->columnValues($integration, $idColumn);
+        $idRows = $this->columnValues($gateway, $integration, $idColumn);
         $rowBySubmissionId = [];
 
         foreach ($idRows as $index => $row) {
@@ -661,20 +672,21 @@ final class GoogleSheetSyncService
             ];
         }
 
-        $this->gateway->batchUpdateValues($integration->spreadsheet_id, $ranges);
+        $gateway->batchUpdateValues($integration->spreadsheet_id, $ranges);
     }
 
     private function deleteRowsForSubmission(FormSheetIntegration $integration, int $submissionId): void
     {
+        $gateway = $this->gatewayForIntegration($integration);
         $sheetId = $integration->sheet_id;
 
         if ($sheetId === null) {
-            [$sheetId] = $this->resolveSheetId($integration->spreadsheet_id, $integration->sheet_name);
+            [$sheetId] = $this->resolveSheetId($gateway, $integration->spreadsheet_id, $integration->sheet_name);
             $integration->forceFill(['sheet_id' => $sheetId])->save();
         }
 
         $headerMap = $this->buildHeaderMap(
-            $this->readHeaderRow($integration->spreadsheet_id, $integration->sheet_name),
+            $this->readHeaderRow($gateway, $integration->spreadsheet_id, $integration->sheet_name),
         );
         $idColumn = $headerMap['submission_id'] ?? null;
 
@@ -684,7 +696,7 @@ final class GoogleSheetSyncService
             );
         }
 
-        $idRows = $this->columnValues($integration, $idColumn);
+        $idRows = $this->columnValues($gateway, $integration, $idColumn);
         $rowIndexes = [];
 
         foreach ($idRows as $index => $row) {
@@ -698,12 +710,13 @@ final class GoogleSheetSyncService
         }
 
         if ($rowIndexes !== []) {
-            $this->gateway->deleteRows($integration->spreadsheet_id, $sheetId, $rowIndexes);
+            $gateway->deleteRows($integration->spreadsheet_id, $sheetId, $rowIndexes);
         }
     }
 
     private function reconcileAndComplete(FormSheetIntegration $integration, Form $form): void
     {
+        $gateway = $this->gatewayForIntegration($integration);
         $activeIds = Submission::query()
             ->where('form_id', $form->id)
             ->pluck('id')
@@ -718,11 +731,11 @@ final class GoogleSheetSyncService
         $sheetId = $integration->sheet_id;
 
         if ($sheetId === null) {
-            [$sheetId] = $this->resolveSheetId($integration->spreadsheet_id, $integration->sheet_name);
+            [$sheetId] = $this->resolveSheetId($gateway, $integration->spreadsheet_id, $integration->sheet_name);
         }
 
         $headerMap = $this->buildHeaderMap(
-            $this->readHeaderRow($integration->spreadsheet_id, $integration->sheet_name),
+            $this->readHeaderRow($gateway, $integration->spreadsheet_id, $integration->sheet_name),
         );
         $idColumn = $headerMap['submission_id'] ?? null;
 
@@ -732,7 +745,7 @@ final class GoogleSheetSyncService
             );
         }
 
-        $idRows = $this->columnValues($integration, $idColumn);
+        $idRows = $this->columnValues($gateway, $integration, $idColumn);
         $staleRowIndexes = [];
         $staleSubmissionIds = [];
 
@@ -750,7 +763,7 @@ final class GoogleSheetSyncService
         }
 
         if ($staleRowIndexes !== []) {
-            $this->gateway->deleteRows($integration->spreadsheet_id, $sheetId, $staleRowIndexes);
+            $gateway->deleteRows($integration->spreadsheet_id, $sheetId, $staleRowIndexes);
         }
 
         $now = Carbon::now('UTC');
@@ -811,23 +824,23 @@ final class GoogleSheetSyncService
     /**
      * @return array{0: int, 1: bool}
      */
-    private function resolveSheetId(string $spreadsheetId, string $sheetName): array
+    private function resolveSheetId(GoogleSheetsGateway $gateway, string $spreadsheetId, string $sheetName): array
     {
-        $sheetId = $this->gateway->getSheetId($spreadsheetId, $sheetName);
+        $sheetId = $gateway->getSheetId($spreadsheetId, $sheetName);
 
         if ($sheetId !== null) {
             return [$sheetId, false];
         }
 
-        return [$this->gateway->createSheet($spreadsheetId, $sheetName), true];
+        return [$gateway->createSheet($spreadsheetId, $sheetName), true];
     }
 
     /**
      * @return list<string>
      */
-    private function readHeaderRow(string $spreadsheetId, string $sheetName): array
+    private function readHeaderRow(GoogleSheetsGateway $gateway, string $spreadsheetId, string $sheetName): array
     {
-        $rows = $this->gateway->getValues(
+        $rows = $gateway->getValues(
             $spreadsheetId,
             $this->sheetRange($sheetName, 'A1:ZZ1'),
         );
@@ -928,11 +941,11 @@ final class GoogleSheetSyncService
     /**
      * @return list<list<mixed>>
      */
-    private function columnValues(FormSheetIntegration $integration, int $columnIndex): array
+    private function columnValues(GoogleSheetsGateway $gateway, FormSheetIntegration $integration, int $columnIndex): array
     {
         $letter = $this->columnLetter($columnIndex);
 
-        return $this->gateway->getValues(
+        return $gateway->getValues(
             $integration->spreadsheet_id,
             $this->sheetRange($integration->sheet_name, $letter.':'.$letter),
         );
@@ -941,9 +954,14 @@ final class GoogleSheetSyncService
     /**
      * @param  list<list<int|float|string|null>>  $values
      */
-    private function writeRange(string $spreadsheetId, string $sheetName, string $a1, array $values): void
-    {
-        $this->gateway->batchUpdateValues($spreadsheetId, [
+    private function writeRange(
+        GoogleSheetsGateway $gateway,
+        string $spreadsheetId,
+        string $sheetName,
+        string $a1,
+        array $values,
+    ): void {
+        $gateway->batchUpdateValues($spreadsheetId, [
             [
                 'range' => $this->sheetRange($sheetName, $a1),
                 'values' => $values,
@@ -986,6 +1004,23 @@ final class GoogleSheetSyncService
         }
 
         return $letter === '' ? 'A' : $letter;
+    }
+
+    private function gatewayForIntegration(FormSheetIntegration $integration): GoogleSheetsGateway
+    {
+        if ($integration->auth_type !== FormSheetIntegration::AUTH_OAUTH) {
+            return $this->gateway->forAccount(null);
+        }
+
+        $account = $integration->googleAccount;
+
+        if ($account === null) {
+            throw new GoogleSheetsException(
+                'Akun Google untuk koneksi ini belum terhubung. Pilih akun Google yang terhubung atau hubungkan ulang akun Google.',
+            );
+        }
+
+        return $this->gateway->forAccount($account);
     }
 
     private function markLogPending(FormSheetIntegration $integration, int $submissionId): FormSheetSyncLog

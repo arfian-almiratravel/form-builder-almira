@@ -10,7 +10,9 @@ use App\Jobs\SyncFormSheetSubmissionJob;
 use App\Models\Form;
 use App\Models\FormSheetIntegration;
 use App\Models\FormSheetSyncLog;
+use App\Models\GoogleAccount;
 use App\Models\User;
+use App\Services\Google\GoogleOAuthService;
 use App\Services\GoogleSheets\GoogleSheetsException;
 use App\Services\GoogleSheetSyncService;
 use App\Support\Iso8601;
@@ -25,11 +27,15 @@ use Throwable;
 
 class FormGoogleSheetController extends Controller
 {
-    public function __construct(private readonly GoogleSheetSyncService $service) {}
+    public function __construct(
+        private readonly GoogleSheetSyncService $service,
+        private readonly GoogleOAuthService $oauthService,
+    ) {}
 
     public function edit(Request $request, Form $form): Response
     {
         $integrations = FormSheetIntegration::query()
+            ->with('googleAccount')
             ->where('form_id', $form->id)
             ->orderBy('id')
             ->get();
@@ -59,6 +65,25 @@ class FormGoogleSheetController extends Controller
                 ->all();
         }
 
+        $currentUserId = $request->user()?->id;
+        $googleAccounts = GoogleAccount::query()
+            ->with('user')
+            ->whereHas('user', static function ($query): void {
+                $query->where('is_active', true);
+            })
+            ->orderBy('id')
+            ->get()
+            ->map(fn (GoogleAccount $account): array => [
+                'id' => $account->id,
+                'email' => $account->email,
+                'name' => $account->name,
+                'owner_name' => $account->user->name,
+                'needs_reconnect' => $account->needsReconnect(),
+                'can_disconnect' => $account->user_id === $currentUserId,
+                'connected_at' => Iso8601::utc($account->created_at),
+            ])
+            ->all();
+
         return Inertia::render('admin/forms/google-sheet', [
             'form' => [
                 'id' => $form->id,
@@ -71,7 +96,10 @@ class FormGoogleSheetController extends Controller
                 ->all(),
             'selectedConnectionId' => $selected?->id,
             'logs' => $logs,
+            'googleAccounts' => $googleAccounts,
             'credentialsConfigured' => $this->service->gatewayConfigured(),
+            'oauthConfigured' => $this->oauthService->isConfigured(),
+            'pickerConfigured' => $this->oauthService->isPickerConfigured(),
         ]);
     }
 
@@ -88,12 +116,14 @@ class FormGoogleSheetController extends Controller
         $sheetName = $validated['sheet_name'];
         $isActive = (bool) ($validated['is_active'] ?? false);
         $exportExisting = (bool) ($validated['export_existing'] ?? true);
+        $authType = (string) ($validated['auth_type'] ?? FormSheetIntegration::AUTH_SERVICE_ACCOUNT);
+        $googleAccount = $this->resolveGoogleAccount($authType, $validated['google_account_id'] ?? null);
 
         $this->ensureUniqueConnection($form, null, $spreadsheetId, $sheetName);
 
         if ($isActive) {
             try {
-                $this->service->testConnection($spreadsheetId, $sheetName, $form);
+                $this->service->testConnection($spreadsheetId, $sheetName, $form, $googleAccount);
             } catch (Throwable $exception) {
                 throw ValidationException::withMessages([
                     'spreadsheet_id' => [$this->safeMessage($exception)],
@@ -104,6 +134,8 @@ class FormGoogleSheetController extends Controller
         $integration = new FormSheetIntegration([
             'form_id' => $form->id,
             'name' => $name,
+            'auth_type' => $authType,
+            'google_account_id' => $googleAccount?->id,
             'spreadsheet_id' => $spreadsheetId,
             'sheet_name' => $sheetName,
             'is_active' => false,
@@ -165,16 +197,20 @@ class FormGoogleSheetController extends Controller
         $sheetName = $validated['sheet_name'];
         $isActive = (bool) ($validated['is_active'] ?? false);
         $exportExisting = (bool) ($validated['export_existing'] ?? true);
+        $authType = (string) ($validated['auth_type'] ?? $integration->auth_type);
+        $googleAccount = $this->resolveGoogleAccount($authType, $validated['google_account_id'] ?? null);
 
         $this->ensureUniqueConnection($form, $integration->id, $spreadsheetId, $sheetName);
 
         $wasActive = $integration->is_active;
         $configChanged = $integration->spreadsheet_id !== $spreadsheetId
-            || $integration->sheet_name !== $sheetName;
+            || $integration->sheet_name !== $sheetName
+            || $integration->auth_type !== $authType
+            || $integration->google_account_id !== $googleAccount?->id;
 
         if ($isActive) {
             try {
-                $this->service->testConnection($spreadsheetId, $sheetName, $form);
+                $this->service->testConnection($spreadsheetId, $sheetName, $form, $googleAccount);
             } catch (Throwable $exception) {
                 throw ValidationException::withMessages([
                     'spreadsheet_id' => [$this->safeMessage($exception)],
@@ -184,6 +220,8 @@ class FormGoogleSheetController extends Controller
 
         $attributes = [
             'name' => $name,
+            'auth_type' => $authType,
+            'google_account_id' => $googleAccount?->id,
             'spreadsheet_id' => $spreadsheetId,
             'sheet_name' => $sheetName,
             'export_existing' => $exportExisting,
@@ -258,12 +296,15 @@ class FormGoogleSheetController extends Controller
     public function test(TestFormSheetConnectionRequest $request, Form $form): JsonResponse
     {
         $validated = $request->validated();
+        $authType = (string) ($validated['auth_type'] ?? FormSheetIntegration::AUTH_SERVICE_ACCOUNT);
+        $googleAccount = $this->resolveGoogleAccount($authType, $validated['google_account_id'] ?? null);
 
         try {
             $result = $this->service->testConnection(
                 (string) $validated['spreadsheet_id'],
                 (string) $validated['sheet_name'],
                 $form,
+                $googleAccount,
             );
         } catch (Throwable $exception) {
             throw ValidationException::withMessages([
@@ -352,6 +393,31 @@ class FormGoogleSheetController extends Controller
         }
     }
 
+    private function resolveGoogleAccount(string $authType, mixed $accountId): ?GoogleAccount
+    {
+        if ($authType !== FormSheetIntegration::AUTH_OAUTH) {
+            return null;
+        }
+
+        if (! is_numeric($accountId)) {
+            throw ValidationException::withMessages([
+                'google_account_id' => ['Pilih akun Google untuk koneksi OAuth.'],
+            ]);
+        }
+
+        $account = GoogleAccount::query()
+            ->with('user')
+            ->find((int) $accountId);
+
+        if ($account === null || ! $account->user->is_active || ! $account->user->isAdmin()) {
+            throw ValidationException::withMessages([
+                'google_account_id' => ['Akun Google tidak ditemukan atau bukan milik Admin aktif.'],
+            ]);
+        }
+
+        return $account;
+    }
+
     private function ensureUniqueConnection(
         Form $form,
         ?int $ignoreId,
@@ -400,6 +466,9 @@ class FormGoogleSheetController extends Controller
         return [
             'id' => $integration->id,
             'name' => $integration->displayName(),
+            'auth_type' => $integration->auth_type,
+            'google_account_id' => $integration->google_account_id,
+            'google_account_email' => $integration->googleAccount?->email,
             'spreadsheet_id' => $integration->spreadsheet_id,
             'spreadsheet_url' => 'https://docs.google.com/spreadsheets/d/'.$integration->spreadsheet_id.'/edit',
             'sheet_name' => $integration->sheet_name,

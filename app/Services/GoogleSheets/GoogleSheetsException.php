@@ -28,7 +28,7 @@ final class GoogleSheetsException extends RuntimeException
             || str_contains($lower, 'insufficient')
         ) {
             return new self(
-                'Akses ke spreadsheet ditolak. Pastikan spreadsheet sudah dibagikan ke email Service Account sebagai Editor.',
+                'Akses ke spreadsheet ditolak. Pastikan spreadsheet sudah dibagikan ke akun Google/Service Account yang dipakai sebagai Editor.',
                 0,
                 $exception,
             );
@@ -40,7 +40,11 @@ final class GoogleSheetsException extends RuntimeException
             || str_contains($lower, 'unauthorized_client')
             || str_contains($lower, 'invalid_request')
         ) {
-            return new self('Kredensial Google Service Account tidak valid atau sudah kedaluwarsa.', 0, $exception);
+            return new self(
+                'Kredensial Google tidak valid atau izin sudah dicabut. Hubungkan ulang akun Google atau periksa Service Account.',
+                0,
+                $exception,
+            );
         }
 
         return new self($fallback, 0, $exception);

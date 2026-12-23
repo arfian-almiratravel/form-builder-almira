@@ -143,6 +143,9 @@ export type AdminTemplatesIndexProps = {
 export type AdminFormGoogleSheetIntegration = {
     id: number;
     name: string;
+    auth_type: 'service_account' | 'oauth';
+    google_account_id: number | null;
+    google_account_email: string | null;
     spreadsheet_id: string;
     spreadsheet_url: string;
     sheet_name: string;
@@ -158,6 +161,16 @@ export type AdminFormGoogleSheetIntegration = {
     last_error: string | null;
     last_error_at: string | null;
     updated_at: string;
+};
+
+export type AdminFormGoogleAccount = {
+    id: number;
+    email: string;
+    name: string | null;
+    owner_name: string;
+    needs_reconnect: boolean;
+    can_disconnect: boolean;
+    connected_at: string | null;
 };
 
 export type AdminFormGoogleSheetSyncLog = {
@@ -184,7 +197,10 @@ export type AdminFormGoogleSheetProps = {
     integrations: AdminFormGoogleSheetIntegration[];
     selectedConnectionId: number | null;
     logs: AdminFormGoogleSheetSyncLog[];
+    googleAccounts: AdminFormGoogleAccount[];
     credentialsConfigured: boolean;
+    oauthConfigured: boolean;
+    pickerConfigured: boolean;
 };
 
 /** Props `GET /submissions` — docs/04-contracts.md §6 */

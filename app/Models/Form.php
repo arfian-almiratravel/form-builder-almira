@@ -146,4 +146,12 @@ class Form extends Model
     {
         return $this->hasMany(FormSheetIntegration::class)->orderBy('id');
     }
+
+    /**
+     * @return HasMany<GoogleAccount, $this>
+     */
+    public function googleAccounts(): HasMany
+    {
+        return $this->hasMany(GoogleAccount::class)->orderBy('id');
+    }
 }

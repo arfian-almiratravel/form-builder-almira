@@ -5,6 +5,7 @@ namespace App\Http\Requests\Admin;
 use App\Services\GoogleSheetSyncService;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 abstract class FormSheetConfigRequest extends FormRequest
 {
@@ -62,6 +63,17 @@ abstract class FormSheetConfigRequest extends FormRequest
     {
         return array_merge($this->connectionRules(), [
             'name' => ['required', 'string', 'max:100'],
+            'auth_type' => [
+                'sometimes',
+                'string',
+                Rule::in(['service_account', 'oauth']),
+            ],
+            'google_account_id' => [
+                'nullable',
+                'integer',
+                'required_if:auth_type,oauth',
+                Rule::exists('google_accounts', 'id'),
+            ],
         ]);
     }
 
@@ -73,6 +85,9 @@ abstract class FormSheetConfigRequest extends FormRequest
         return [
             'name.required' => 'Nama koneksi wajib diisi.',
             'name.max' => 'Nama koneksi maksimal 100 karakter.',
+            'auth_type.in' => 'Jenis autentikasi tidak valid.',
+            'google_account_id.required_if' => 'Pilih akun Google untuk koneksi OAuth.',
+            'google_account_id.exists' => 'Akun Google tidak ditemukan.',
             'spreadsheet_id.required' => 'Link atau ID spreadsheet wajib diisi.',
             'spreadsheet_id.regex' => 'Link atau ID spreadsheet tidak valid.',
             'spreadsheet_id.max' => 'Link atau ID spreadsheet terlalu panjang.',

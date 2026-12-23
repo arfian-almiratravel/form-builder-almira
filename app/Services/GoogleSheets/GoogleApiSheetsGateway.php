@@ -2,6 +2,8 @@
 
 namespace App\Services\GoogleSheets;
 
+use App\Models\GoogleAccount;
+use App\Services\Google\GoogleOAuthService;
 use Google\Client;
 use Google\Service\Sheets;
 use Google\Service\Sheets\AddSheetRequest;
@@ -12,16 +14,74 @@ use Google\Service\Sheets\DimensionRange;
 use Google\Service\Sheets\InsertDimensionRequest;
 use Google\Service\Sheets\Request as SheetsRequest;
 use Google\Service\Sheets\SheetProperties;
+use Google\Service\Sheets\Spreadsheet;
+use Google\Service\Sheets\SpreadsheetProperties;
 use Google\Service\Sheets\ValueRange;
 use Throwable;
 
 final class GoogleApiSheetsGateway implements GoogleSheetsGateway
 {
+    public function __construct(
+        private readonly ?GoogleAccount $account = null,
+        private readonly ?GoogleOAuthService $oauth = null,
+    ) {}
+
+    public function forAccount(?GoogleAccount $account): GoogleSheetsGateway
+    {
+        return new self($account, $this->oauth ?? app(GoogleOAuthService::class));
+    }
+
     public function isConfigured(): bool
     {
+        if ($this->account !== null) {
+            return ($this->account->access_token !== null && $this->account->access_token !== '')
+                || $this->account->hasRefreshToken();
+        }
+
         $path = config('services.google_sheets.service_account_path');
 
         return is_string($path) && $path !== '' && is_file($path) && is_readable($path);
+    }
+
+    public function listSheets(string $spreadsheetId): array
+    {
+        try {
+            $spreadsheet = $this->sheets()->spreadsheets->get($spreadsheetId, [
+                'fields' => 'sheets.properties(sheetId,title)',
+            ]);
+
+            return $this->mapSheets($spreadsheet->getSheets() ?? []);
+        } catch (Throwable $exception) {
+            throw GoogleSheetsException::fromThrowable($exception, 'Gagal membaca daftar tab Google Sheets.');
+        }
+    }
+
+    public function createSpreadsheet(string $title): array
+    {
+        try {
+            $properties = new SpreadsheetProperties;
+            $properties->setTitle($title);
+
+            $spreadsheet = new Spreadsheet;
+            $spreadsheet->setProperties($properties);
+
+            $created = $this->sheets()->spreadsheets->create($spreadsheet, [
+                'fields' => 'spreadsheetId,sheets.properties(sheetId,title)',
+            ]);
+
+            $spreadsheetId = (string) $created->getSpreadsheetId();
+
+            if ($spreadsheetId === '') {
+                throw new GoogleSheetsException('Google Sheets tidak mengembalikan ID spreadsheet baru.');
+            }
+
+            return [
+                'spreadsheet_id' => $spreadsheetId,
+                'sheets' => $this->mapSheets($created->getSheets() ?? []),
+            ];
+        } catch (Throwable $exception) {
+            throw GoogleSheetsException::fromThrowable($exception, 'Gagal membuat spreadsheet baru di Google Sheets.');
+        }
     }
 
     public function getSheetId(string $spreadsheetId, string $sheetName): ?int
@@ -190,8 +250,51 @@ final class GoogleApiSheetsGateway implements GoogleSheetsGateway
         }
     }
 
+    /**
+     * @param  array<int, mixed>  $sheets
+     * @return list<array{sheet_id: int, title: string}>
+     */
+    private function mapSheets(array $sheets): array
+    {
+        $result = [];
+
+        foreach ($sheets as $sheet) {
+            if (! is_object($sheet) || ! method_exists($sheet, 'getProperties')) {
+                continue;
+            }
+
+            $properties = $sheet->getProperties();
+
+            if ($properties === null) {
+                continue;
+            }
+
+            $result[] = [
+                'sheet_id' => (int) $properties->getSheetId(),
+                'title' => (string) $properties->getTitle(),
+            ];
+        }
+
+        return $result;
+    }
+
     private function sheets(): Sheets
     {
+        if ($this->account !== null) {
+            $oauth = $this->oauth ?? app(GoogleOAuthService::class);
+            $accessToken = $oauth->validAccessToken($this->account);
+
+            try {
+                $client = new Client;
+                $client->setAccessToken($accessToken);
+                $client->setApplicationName((string) config('app.name', 'Form Builder Almira'));
+
+                return new Sheets($client);
+            } catch (Throwable $exception) {
+                throw GoogleSheetsException::fromThrowable($exception, 'Gagal menyiapkan koneksi Google Sheets untuk akun Google.');
+            }
+        }
+
         $path = config('services.google_sheets.service_account_path');
 
         if (! is_string($path) || $path === '' || ! is_file($path) || ! is_readable($path)) {

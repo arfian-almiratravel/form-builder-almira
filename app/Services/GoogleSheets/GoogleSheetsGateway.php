@@ -2,9 +2,23 @@
 
 namespace App\Services\GoogleSheets;
 
+use App\Models\GoogleAccount;
+
 interface GoogleSheetsGateway
 {
+    public function forAccount(?GoogleAccount $account): GoogleSheetsGateway;
+
     public function isConfigured(): bool;
+
+    /**
+     * @return list<array{sheet_id: int, title: string}>
+     */
+    public function listSheets(string $spreadsheetId): array;
+
+    /**
+     * @return array{spreadsheet_id: string, sheets: list<array{sheet_id: int, title: string}>}
+     */
+    public function createSpreadsheet(string $title): array;
 
     public function getSheetId(string $spreadsheetId, string $sheetName): ?int;
 

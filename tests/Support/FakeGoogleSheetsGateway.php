@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use App\Models\GoogleAccount;
 use App\Services\GoogleSheets\GoogleSheetsException;
 use App\Services\GoogleSheets\GoogleSheetsGateway;
 
@@ -10,6 +11,8 @@ final class FakeGoogleSheetsGateway implements GoogleSheetsGateway
     public bool $configured = true;
 
     public ?GoogleSheetsException $exception = null;
+
+    public ?int $lastAccountId = null;
 
     /**
      * @var array<string, array<string, array{sheet_id: int, rows: list<list<mixed>>}>>
@@ -26,6 +29,47 @@ final class FakeGoogleSheetsGateway implements GoogleSheetsGateway
     public function isConfigured(): bool
     {
         return $this->configured;
+    }
+
+    public function forAccount(?GoogleAccount $account): GoogleSheetsGateway
+    {
+        $this->lastAccountId = $account?->id;
+
+        return $this;
+    }
+
+    public function listSheets(string $spreadsheetId): array
+    {
+        $this->guard();
+        $this->calls[] = ['method' => 'listSheets', 'args' => [$spreadsheetId]];
+
+        if (! isset($this->spreadsheets[$spreadsheetId])) {
+            throw new GoogleSheetsException('Spreadsheet tidak ditemukan. Periksa link/ID spreadsheet.');
+        }
+
+        $result = [];
+
+        foreach ($this->spreadsheets[$spreadsheetId] as $sheetName => $sheet) {
+            $result[] = ['sheet_id' => $sheet['sheet_id'], 'title' => $sheetName];
+        }
+
+        return $result;
+    }
+
+    public function createSpreadsheet(string $title): array
+    {
+        $this->guard();
+        $this->calls[] = ['method' => 'createSpreadsheet', 'args' => [$title]];
+
+        $index = count($this->spreadsheets) + 1;
+        $spreadsheetId = '1FakeCreatedSpreadsheet'.str_pad((string) $index, 8, '0', STR_PAD_LEFT);
+        $this->seedSpreadsheet($spreadsheetId);
+        $sheetId = $this->seedSheet($spreadsheetId, 'Sheet1');
+
+        return [
+            'spreadsheet_id' => $spreadsheetId,
+            'sheets' => [['sheet_id' => $sheetId, 'title' => 'Sheet1']],
+        ];
     }
 
     public function seedSpreadsheet(string $spreadsheetId): void

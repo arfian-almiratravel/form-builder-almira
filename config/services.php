@@ -40,4 +40,15 @@ return [
         'service_account_path' => env('GOOGLE_SHEETS_SERVICE_ACCOUNT_PATH'),
     ],
 
+    'google_oauth' => [
+        'client_id' => env('GOOGLE_OAUTH_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_OAUTH_CLIENT_SECRET'),
+        'redirect_uri' => env('GOOGLE_OAUTH_REDIRECT_URI'),
+    ],
+
+    'google_picker' => [
+        'api_key' => env('GOOGLE_PICKER_API_KEY'),
+        'app_id' => env('GOOGLE_PICKER_APP_ID'),
+    ],
+
 ];

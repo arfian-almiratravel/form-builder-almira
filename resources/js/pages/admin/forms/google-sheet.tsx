@@ -4,7 +4,9 @@ import {
     ArrowLeft,
     CheckCircle2,
     ExternalLink,
+    FilePlus2,
     FileSpreadsheet,
+    FolderOpen,
     History,
     Info,
     Loader2,
@@ -14,6 +16,8 @@ import {
     RotateCcw,
     Save,
     Trash2,
+    Unplug,
+    UserRound,
     X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -24,12 +28,29 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { formatDateTime } from '@/lib/format';
+import { openSpreadsheetPicker } from '@/lib/google-picker';
 import { ApiError, apiJson, flattenApiErrors } from '@/lib/http';
 import type {
+    AdminFormGoogleAccount,
     AdminFormGoogleSheetIntegration,
     AdminFormGoogleSheetProps,
     AdminFormGoogleSheetSyncLog,
@@ -44,21 +65,49 @@ type TestConnectionResponse = {
     };
 };
 
+type PickerTokenResponse = {
+    data: {
+        access_token: string;
+        api_key: string;
+        app_id: string;
+    };
+};
+
+type SheetsResponse = {
+    data: {
+        sheets: Array<{ sheet_id: number; title: string }>;
+    };
+};
+
+type CreateSpreadsheetResponse = {
+    data: {
+        spreadsheet_id: string;
+        spreadsheet_url: string;
+        sheets: Array<{ sheet_id: number; title: string }>;
+    };
+};
+
 type ConfigFormData = {
     name: string;
+    auth_type: 'oauth' | 'service_account';
+    google_account_id: number | null;
     spreadsheet_id: string;
     sheet_name: string;
     is_active: boolean;
     export_existing: boolean;
 };
 
-const DEFAULT_FORM: ConfigFormData = {
-    name: '',
-    spreadsheet_id: '',
-    sheet_name: 'Submission',
-    is_active: true,
-    export_existing: true,
-};
+function emptyForm(firstAccountId: number | null): ConfigFormData {
+    return {
+        name: '',
+        auth_type: 'oauth',
+        google_account_id: firstAccountId,
+        spreadsheet_id: '',
+        sheet_name: 'Submission',
+        is_active: true,
+        export_existing: true,
+    };
+}
 
 function syncStatusLabel(
     status: AdminFormGoogleSheetIntegration['sync_status'],
@@ -131,8 +180,13 @@ export default function AdminFormGoogleSheet({
     integrations,
     selectedConnectionId,
     logs,
+    googleAccounts,
     credentialsConfigured,
+    oauthConfigured,
+    pickerConfigured,
 }: AdminFormGoogleSheetProps) {
+    const firstAccountId = googleAccounts[0]?.id ?? null;
+
     const [editingId, setEditingId] = useState<number | null>(null);
     const [testing, setTesting] = useState(false);
     const [testError, setTestError] = useState<string | null>(null);
@@ -142,8 +196,17 @@ export default function AdminFormGoogleSheet({
     const [deleting, setDeleting] = useState(false);
     const [deleteTarget, setDeleteTarget] =
         useState<AdminFormGoogleSheetIntegration | null>(null);
+    const [disconnectTarget, setDisconnectTarget] =
+        useState<AdminFormGoogleAccount | null>(null);
+    const [disconnecting, setDisconnecting] = useState(false);
+    const [pickerLoading, setPickerLoading] = useState(false);
+    const [availableSheets, setAvailableSheets] = useState<string[]>([]);
+    const [createDialogOpen, setCreateDialogOpen] = useState(false);
+    const [createTitle, setCreateTitle] = useState('');
+    const [createError, setCreateError] = useState<string | null>(null);
+    const [creatingSpreadsheet, setCreatingSpreadsheet] = useState(false);
 
-    const configForm = useForm<ConfigFormData>({ ...DEFAULT_FORM });
+    const configForm = useForm<ConfigFormData>(emptyForm(firstAccountId));
 
     const selectedIntegration = useMemo(
         () =>
@@ -174,16 +237,19 @@ export default function AdminFormGoogleSheet({
 
     const resetForm = (): void => {
         setEditingId(null);
-        configForm.setData({ ...DEFAULT_FORM });
+        configForm.setData(emptyForm(firstAccountId));
         configForm.clearErrors();
         setTestError(null);
         setTestSuccess(null);
+        setAvailableSheets([]);
     };
 
     const startEdit = (integration: AdminFormGoogleSheetIntegration): void => {
         setEditingId(integration.id);
         configForm.setData({
             name: integration.name,
+            auth_type: integration.auth_type,
+            google_account_id: integration.google_account_id,
             spreadsheet_id: integration.spreadsheet_id,
             sheet_name: integration.sheet_name,
             is_active: integration.is_active,
@@ -192,6 +258,7 @@ export default function AdminFormGoogleSheet({
         configForm.clearErrors();
         setTestError(null);
         setTestSuccess(null);
+        setAvailableSheets([]);
         document
             .getElementById('google-sheet-form')
             ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -234,6 +301,11 @@ export default function AdminFormGoogleSheet({
                 `/admin/forms/${formSummary.slug}/integrations/google-sheets/test`,
                 'POST',
                 {
+                    auth_type: configForm.data.auth_type,
+                    google_account_id:
+                        configForm.data.auth_type === 'oauth'
+                            ? configForm.data.google_account_id
+                            : null,
                     spreadsheet_id: configForm.data.spreadsheet_id,
                     sheet_name: configForm.data.sheet_name,
                 },
@@ -252,6 +324,142 @@ export default function AdminFormGoogleSheet({
             toast.error('Test koneksi gagal.');
         } finally {
             setTesting(false);
+        }
+    };
+
+    const loadSheets = async (
+        accountId: number,
+        spreadsheetId: string,
+        baseData: ConfigFormData,
+    ): Promise<void> => {
+        try {
+            const response = await apiJson<SheetsResponse>(
+                `/admin/integrations/google/accounts/${accountId}/spreadsheets/${spreadsheetId}/sheets`,
+                'GET',
+            );
+            const titles = response.data.sheets.map((sheet) => sheet.title);
+            setAvailableSheets(titles);
+
+            const nextSheetName =
+                titles.length > 0 && !titles.includes(baseData.sheet_name)
+                    ? titles[0]
+                    : baseData.sheet_name;
+
+            configForm.setData({
+                ...baseData,
+                spreadsheet_id: spreadsheetId,
+                sheet_name: nextSheetName,
+            });
+        } catch (error) {
+            setAvailableSheets([]);
+            configForm.setData({
+                ...baseData,
+                spreadsheet_id: spreadsheetId,
+            });
+            const messages = flattenApiErrors(error);
+            toast.error(
+                messages[0] ??
+                    'Spreadsheet dipilih, tetapi daftar tab gagal dibaca.',
+            );
+        }
+    };
+
+    const handlePickSpreadsheet = async (): Promise<void> => {
+        if (pickerLoading || configForm.processing) {
+            return;
+        }
+
+        const accountId = configForm.data.google_account_id;
+
+        if (accountId === null) {
+            toast.error('Pilih akun Google terlebih dahulu.');
+            return;
+        }
+
+        if (!pickerConfigured) {
+            toast.error('Google Picker belum dikonfigurasi di server.');
+            return;
+        }
+
+        setPickerLoading(true);
+
+        try {
+            const tokenResponse = await apiJson<PickerTokenResponse>(
+                `/admin/integrations/google/accounts/${accountId}/picker-token`,
+                'POST',
+            );
+
+            const baseData = { ...configForm.data };
+
+            await openSpreadsheetPicker({
+                accessToken: tokenResponse.data.access_token,
+                apiKey: tokenResponse.data.api_key,
+                appId: tokenResponse.data.app_id,
+                onPicked: (document) => {
+                    void loadSheets(accountId, document.id, baseData);
+                },
+            });
+        } catch (error) {
+            const messages = flattenApiErrors(error);
+            toast.error(
+                messages[0] ??
+                    (error instanceof Error
+                        ? error.message
+                        : 'Gagal membuka Google Picker.'),
+            );
+        } finally {
+            setPickerLoading(false);
+        }
+    };
+
+    const handleCreateSpreadsheet = async (): Promise<void> => {
+        if (creatingSpreadsheet) {
+            return;
+        }
+
+        const accountId = configForm.data.google_account_id;
+
+        if (accountId === null) {
+            setCreateError('Pilih akun Google terlebih dahulu.');
+            return;
+        }
+
+        const title = createTitle.trim();
+
+        if (title === '') {
+            setCreateError('Nama spreadsheet wajib diisi.');
+            return;
+        }
+
+        setCreatingSpreadsheet(true);
+        setCreateError(null);
+
+        try {
+            const response = await apiJson<CreateSpreadsheetResponse>(
+                `/admin/integrations/google/accounts/${accountId}/spreadsheets`,
+                'POST',
+                { title },
+            );
+            const titles = response.data.sheets.map((sheet) => sheet.title);
+            setAvailableSheets(titles);
+            configForm.setData({
+                ...configForm.data,
+                spreadsheet_id: response.data.spreadsheet_id,
+                sheet_name: titles[0] ?? 'Sheet1',
+            });
+            setCreateDialogOpen(false);
+            setCreateTitle('');
+            toast.success('Spreadsheet baru berhasil dibuat.');
+        } catch (error) {
+            const messages = flattenApiErrors(error);
+            setCreateError(
+                messages[0] ??
+                    (error instanceof ApiError
+                        ? error.message
+                        : 'Gagal membuat spreadsheet baru.'),
+            );
+        } finally {
+            setCreatingSpreadsheet(false);
         }
     };
 
@@ -323,6 +531,27 @@ export default function AdminFormGoogleSheet({
         );
     };
 
+    const confirmDisconnect = (): void => {
+        if (disconnectTarget === null || disconnecting) {
+            return;
+        }
+
+        const targetId = disconnectTarget.id;
+        setDisconnecting(true);
+
+        router.delete(`/admin/integrations/google/accounts/${targetId}`, {
+            preserveScroll: true,
+            onSuccess: () => setDisconnectTarget(null),
+            onFinish: () => setDisconnecting(false),
+        });
+    };
+
+    const connectUrl = `/admin/forms/${formSummary.slug}/integrations/google/connect`;
+    const isOAuth = configForm.data.auth_type === 'oauth';
+    const selectedGoogleAccount = googleAccounts.find(
+        (account) => account.id === configForm.data.google_account_id,
+    );
+
     return (
         <>
             <Head title={`Integrasi Google Sheets — ${formSummary.name}`} />
@@ -341,25 +570,29 @@ export default function AdminFormGoogleSheet({
                     }
                 />
 
-                {!credentialsConfigured && (
-                    <Alert className="border-brand-accent/40 bg-brand-accent/10">
-                        <AlertCircle aria-hidden="true" />
-                        <AlertTitle>
-                            Kredensial Google Service Account belum
-                            dikonfigurasi
-                        </AlertTitle>
-                        <AlertDescription>
-                            Letakkan file JSON Service Account di server (di
-                            luar webroot publik, permission 600), lalu isi
-                            environment{' '}
-                            <code className="rounded bg-muted px-1 py-0.5 text-xs">
-                                GOOGLE_SHEETS_SERVICE_ACCOUNT_PATH
-                            </code>{' '}
-                            dengan path absolut file tersebut. Setelah itu
-                            jalankan Test Koneksi.
-                        </AlertDescription>
-                    </Alert>
-                )}
+                {!credentialsConfigured &&
+                    (!oauthConfigured ||
+                        integrations.some(
+                            (integration) =>
+                                integration.auth_type === 'service_account',
+                        )) && (
+                        <Alert className="border-brand-accent/40 bg-brand-accent/10">
+                            <AlertCircle aria-hidden="true" />
+                            <AlertTitle>
+                                Kredensial Google Service Account belum
+                                dikonfigurasi
+                            </AlertTitle>
+                            <AlertDescription>
+                                Koneksi lama bertipe Service Account memerlukan
+                                file JSON Service Account di server dan env{' '}
+                                <code className="rounded bg-muted px-1 py-0.5 text-xs">
+                                    GOOGLE_SHEETS_SERVICE_ACCOUNT_PATH
+                                </code>
+                                . Untuk koneksi baru, gunakan akun Google
+                                (OAuth) di bawah.
+                            </AlertDescription>
+                        </Alert>
+                    )}
 
                 <Alert className="border-primary/25 bg-primary/5">
                     <Info aria-hidden="true" />
@@ -368,9 +601,10 @@ export default function AdminFormGoogleSheet({
                         <ul className="list-disc space-y-1 pl-4 text-xs">
                             <li>
                                 Satu form dapat memiliki beberapa koneksi ke
-                                spreadsheet/tab berbeda. Spreadsheet milik
-                                Admin; bagikan ke email Service Account sebagai{' '}
-                                <strong>Editor</strong>.
+                                spreadsheet/tab berbeda. Koneksi baru dapat
+                                memakai <strong>akun Google (OAuth)</strong> dan
+                                Google Picker untuk memilih atau membuat
+                                spreadsheet.
                             </li>
                             <li>
                                 Kolom aplikasi dikenali dari nama header-nya.
@@ -400,6 +634,101 @@ export default function AdminFormGoogleSheet({
                         </ul>
                     </AlertDescription>
                 </Alert>
+
+                <section className="rounded-xl border border-border bg-card p-4 shadow-xs">
+                    <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+                        <div className="space-y-1">
+                            <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
+                                <UserRound
+                                    className="size-4 text-muted-foreground"
+                                    aria-hidden="true"
+                                />
+                                Akun Google Terhubung
+                            </h2>
+                            <p className="text-sm text-muted-foreground">
+                                Hubungkan akun Google Admin untuk memilih dan
+                                membuat spreadsheet langsung dari Google Drive.
+                            </p>
+                        </div>
+                        <Button asChild variant="outline">
+                            <a href={connectUrl}>
+                                <ExternalLink aria-hidden="true" />
+                                Hubungkan Akun Google
+                            </a>
+                        </Button>
+                    </div>
+
+                    {!oauthConfigured && (
+                        <Alert className="mb-4">
+                            <AlertCircle aria-hidden="true" />
+                            <AlertTitle>
+                                OAuth Google belum dikonfigurasi
+                            </AlertTitle>
+                            <AlertDescription>
+                                Isi env `GOOGLE_OAUTH_CLIENT_ID`,
+                                `GOOGLE_OAUTH_CLIENT_SECRET`, dan
+                                `GOOGLE_OAUTH_REDIRECT_URI` di server, lalu muat
+                                ulang halaman ini.
+                            </AlertDescription>
+                        </Alert>
+                    )}
+
+                    {googleAccounts.length === 0 ? (
+                        <div className="rounded-lg border border-dashed border-border p-5 text-center">
+                            <p className="text-sm font-medium text-foreground">
+                                Belum ada akun Google terhubung
+                            </p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                Klik “Hubungkan Akun Google” untuk memberi izin
+                                akses Google Sheets dan Google Drive.
+                            </p>
+                        </div>
+                    ) : (
+                        <div className="space-y-2">
+                            {googleAccounts.map((account) => (
+                                <div
+                                    key={account.id}
+                                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3"
+                                >
+                                    <div className="min-w-0 space-y-1">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <p className="text-sm font-medium text-foreground">
+                                                {account.email}
+                                            </p>
+                                            {account.needs_reconnect && (
+                                                <Badge variant="destructive">
+                                                    Perlu hubungkan ulang
+                                                </Badge>
+                                            )}
+                                        </div>
+                                        <p className="text-xs text-muted-foreground">
+                                            {account.name
+                                                ? `${account.name} · `
+                                                : ''}
+                                            Terhubung oleh {account.owner_name}
+                                            {account.connected_at
+                                                ? ` · ${formatDateTime(account.connected_at)}`
+                                                : ''}
+                                        </p>
+                                    </div>
+                                    {account.can_disconnect && (
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() =>
+                                                setDisconnectTarget(account)
+                                            }
+                                        >
+                                            <Unplug aria-hidden="true" />
+                                            Putuskan
+                                        </Button>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </section>
 
                 <section className="rounded-xl border border-border bg-card p-4 shadow-xs">
                     <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
@@ -500,6 +829,12 @@ export default function AdminFormGoogleSheet({
                                                         {syncStatusLabel(
                                                             integration.sync_status,
                                                         )}
+                                                    </Badge>
+                                                    <Badge variant="outline">
+                                                        {integration.auth_type ===
+                                                        'oauth'
+                                                            ? `Akun Google: ${integration.google_account_email ?? 'tidak terhubung'}`
+                                                            : 'Service Account'}
                                                     </Badge>
                                                 </div>
                                                 <p className="text-xs text-muted-foreground">
@@ -795,6 +1130,149 @@ export default function AdminFormGoogleSheet({
 
                         <div className="grid gap-4 md:grid-cols-2">
                             <div className="space-y-1.5">
+                                <Label htmlFor="google-sheet-auth-type">
+                                    Jenis autentikasi
+                                </Label>
+                                <Select
+                                    value={configForm.data.auth_type}
+                                    onValueChange={(value) => {
+                                        const authType =
+                                            value === 'service_account'
+                                                ? 'service_account'
+                                                : 'oauth';
+                                        configForm.setData({
+                                            ...configForm.data,
+                                            auth_type: authType,
+                                            google_account_id:
+                                                authType === 'oauth'
+                                                    ? (configForm.data
+                                                          .google_account_id ??
+                                                      firstAccountId)
+                                                    : null,
+                                        });
+                                    }}
+                                    disabled={configForm.processing || testing}
+                                >
+                                    <SelectTrigger
+                                        id="google-sheet-auth-type"
+                                        className="w-full"
+                                    >
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="oauth">
+                                            Akun Google (OAuth)
+                                        </SelectItem>
+                                        <SelectItem value="service_account">
+                                            Service Account (legacy)
+                                        </SelectItem>
+                                    </SelectContent>
+                                </Select>
+                                <p className="text-xs text-muted-foreground">
+                                    Gunakan OAuth agar Admin dapat memilih
+                                    spreadsheet lewat Google Picker.
+                                </p>
+                                {configForm.errors.auth_type && (
+                                    <p
+                                        role="alert"
+                                        className="text-sm text-destructive"
+                                    >
+                                        {configForm.errors.auth_type}
+                                    </p>
+                                )}
+                            </div>
+
+                            {isOAuth && (
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="google-sheet-account">
+                                        Akun Google
+                                        <span
+                                            className="ml-0.5 text-destructive"
+                                            aria-hidden="true"
+                                        >
+                                            *
+                                        </span>
+                                    </Label>
+                                    {googleAccounts.length === 0 ? (
+                                        <Alert>
+                                            <AlertCircle aria-hidden="true" />
+                                            <AlertTitle>
+                                                Belum ada akun Google
+                                            </AlertTitle>
+                                            <AlertDescription>
+                                                <a
+                                                    href={connectUrl}
+                                                    className="font-medium underline underline-offset-4"
+                                                >
+                                                    Hubungkan Akun Google
+                                                </a>{' '}
+                                                terlebih dahulu untuk memakai
+                                                koneksi OAuth.
+                                            </AlertDescription>
+                                        </Alert>
+                                    ) : (
+                                        <Select
+                                            value={
+                                                configForm.data
+                                                    .google_account_id !== null
+                                                    ? String(
+                                                          configForm.data
+                                                              .google_account_id,
+                                                      )
+                                                    : undefined
+                                            }
+                                            onValueChange={(value) =>
+                                                configForm.setData(
+                                                    'google_account_id',
+                                                    Number(value),
+                                                )
+                                            }
+                                            disabled={
+                                                configForm.processing || testing
+                                            }
+                                        >
+                                            <SelectTrigger
+                                                id="google-sheet-account"
+                                                className="w-full"
+                                            >
+                                                <SelectValue placeholder="Pilih akun Google" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {googleAccounts.map(
+                                                    (account) => (
+                                                        <SelectItem
+                                                            key={account.id}
+                                                            value={String(
+                                                                account.id,
+                                                            )}
+                                                        >
+                                                            {account.email}
+                                                            {account.needs_reconnect
+                                                                ? ' (perlu hubungkan ulang)'
+                                                                : ''}
+                                                        </SelectItem>
+                                                    ),
+                                                )}
+                                            </SelectContent>
+                                        </Select>
+                                    )}
+                                    {configForm.errors.google_account_id && (
+                                        <p
+                                            role="alert"
+                                            className="text-sm text-destructive"
+                                        >
+                                            {
+                                                configForm.errors
+                                                    .google_account_id
+                                            }
+                                        </p>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="grid gap-4 md:grid-cols-2">
+                            <div className="space-y-1.5">
                                 <Label htmlFor="google-sheet-spreadsheet">
                                     Link atau ID spreadsheet
                                     <span
@@ -832,9 +1310,9 @@ export default function AdminFormGoogleSheet({
                                     id="google-sheet-spreadsheet-hint"
                                     className="text-xs text-muted-foreground"
                                 >
-                                    Bisa berupa link lengkap Google Sheets atau
-                                    ID spreadsheet. Spreadsheet harus dapat
-                                    diedit oleh Service Account.
+                                    {isOAuth
+                                        ? 'Pilih lewat Google Picker, buat spreadsheet baru, atau tempel link/ID secara manual.'
+                                        : 'Bisa berupa link lengkap Google Sheets atau ID spreadsheet. Spreadsheet harus dapat diedit oleh Service Account.'}
                                 </p>
                                 {configForm.errors.spreadsheet_id && (
                                     <p
@@ -843,6 +1321,65 @@ export default function AdminFormGoogleSheet({
                                         className="text-sm text-destructive"
                                     >
                                         {configForm.errors.spreadsheet_id}
+                                    </p>
+                                )}
+                                {isOAuth && (
+                                    <div className="flex flex-wrap gap-2 pt-1">
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() =>
+                                                void handlePickSpreadsheet()
+                                            }
+                                            disabled={
+                                                configForm.processing ||
+                                                testing ||
+                                                pickerLoading ||
+                                                configForm.data
+                                                    .google_account_id ===
+                                                    null ||
+                                                !pickerConfigured
+                                            }
+                                        >
+                                            {pickerLoading ? (
+                                                <Loader2
+                                                    className="animate-spin"
+                                                    aria-hidden="true"
+                                                />
+                                            ) : (
+                                                <FolderOpen aria-hidden="true" />
+                                            )}
+                                            {pickerLoading
+                                                ? 'Membuka Picker…'
+                                                : 'Pilih Spreadsheet'}
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => {
+                                                setCreateError(null);
+                                                setCreateTitle('');
+                                                setCreateDialogOpen(true);
+                                            }}
+                                            disabled={
+                                                configForm.processing ||
+                                                testing ||
+                                                configForm.data
+                                                    .google_account_id === null
+                                            }
+                                        >
+                                            <FilePlus2 aria-hidden="true" />
+                                            Buat Spreadsheet Baru
+                                        </Button>
+                                    </div>
+                                )}
+                                {isOAuth && !pickerConfigured && (
+                                    <p className="text-xs text-muted-foreground">
+                                        Google Picker belum dikonfigurasi; Anda
+                                        tetap bisa membuat spreadsheet baru atau
+                                        menempel link/ID manual.
                                     </p>
                                 )}
                             </div>
@@ -868,6 +1405,11 @@ export default function AdminFormGoogleSheet({
                                     }
                                     placeholder="Submission"
                                     maxLength={100}
+                                    list={
+                                        availableSheets.length > 0
+                                            ? 'google-sheet-tabs'
+                                            : undefined
+                                    }
                                     disabled={configForm.processing || testing}
                                     aria-invalid={
                                         configForm.errors.sheet_name
@@ -880,12 +1422,20 @@ export default function AdminFormGoogleSheet({
                                             : 'google-sheet-name-hint'
                                     }
                                 />
+                                {availableSheets.length > 0 && (
+                                    <datalist id="google-sheet-tabs">
+                                        {availableSheets.map((title) => (
+                                            <option key={title} value={title} />
+                                        ))}
+                                    </datalist>
+                                )}
                                 <p
                                     id="google-sheet-name-hint"
                                     className="text-xs text-muted-foreground"
                                 >
-                                    Jika tab belum ada, aplikasi dapat
-                                    membuatnya saat Test Koneksi atau aktivasi.
+                                    {availableSheets.length > 0
+                                        ? `Tab terdeteksi: ${availableSheets.join(', ')}. Anda juga dapat mengetik nama tab baru.`
+                                        : 'Jika tab belum ada, aplikasi dapat membuatnya saat Test Koneksi atau aktivasi.'}
                                 </p>
                                 {configForm.errors.sheet_name && (
                                     <p
@@ -898,6 +1448,20 @@ export default function AdminFormGoogleSheet({
                                 )}
                             </div>
                         </div>
+
+                        {isOAuth && selectedGoogleAccount?.needs_reconnect && (
+                            <Alert variant="destructive">
+                                <AlertCircle aria-hidden="true" />
+                                <AlertTitle>
+                                    Akun Google perlu dihubungkan ulang
+                                </AlertTitle>
+                                <AlertDescription>
+                                    Klik “Hubungkan Akun Google” di bagian atas
+                                    halaman, lalu pilih akun yang sama sebelum
+                                    mengaktifkan koneksi ini.
+                                </AlertDescription>
+                            </Alert>
+                        )}
 
                         <div className="grid gap-3 md:grid-cols-2">
                             <div className="flex items-start gap-2.5 rounded-lg border border-border p-3">
@@ -1044,7 +1608,10 @@ export default function AdminFormGoogleSheet({
                                     testing ||
                                     configForm.data.spreadsheet_id.trim() ===
                                         '' ||
-                                    configForm.data.sheet_name.trim() === ''
+                                    configForm.data.sheet_name.trim() === '' ||
+                                    (isOAuth &&
+                                        configForm.data.google_account_id ===
+                                            null)
                                 }
                             >
                                 {testing ? (
@@ -1216,6 +1783,88 @@ export default function AdminFormGoogleSheet({
                 )}
             </div>
 
+            <Dialog
+                open={createDialogOpen}
+                onOpenChange={(open) => {
+                    if (creatingSpreadsheet) {
+                        return;
+                    }
+
+                    setCreateDialogOpen(open);
+
+                    if (!open) {
+                        setCreateError(null);
+                    }
+                }}
+            >
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Buat Spreadsheet Baru</DialogTitle>
+                        <DialogDescription>
+                            Spreadsheet baru akan dibuat di Google Drive akun
+                            Google yang dipilih, lalu otomatis terisi ke form
+                            ini.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-1.5">
+                        <Label htmlFor="new-spreadsheet-title">
+                            Nama spreadsheet
+                        </Label>
+                        <Input
+                            id="new-spreadsheet-title"
+                            value={createTitle}
+                            onChange={(event) =>
+                                setCreateTitle(event.target.value)
+                            }
+                            placeholder="Contoh: Submission Test Form 1"
+                            maxLength={150}
+                            disabled={creatingSpreadsheet}
+                            onKeyDown={(event) => {
+                                if (event.key === 'Enter') {
+                                    event.preventDefault();
+                                    void handleCreateSpreadsheet();
+                                }
+                            }}
+                        />
+                        {createError && (
+                            <p
+                                role="alert"
+                                className="text-sm text-destructive"
+                            >
+                                {createError}
+                            </p>
+                        )}
+                    </div>
+                    <DialogFooter>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setCreateDialogOpen(false)}
+                            disabled={creatingSpreadsheet}
+                        >
+                            Batal
+                        </Button>
+                        <Button
+                            type="button"
+                            onClick={() => void handleCreateSpreadsheet()}
+                            disabled={
+                                creatingSpreadsheet || createTitle.trim() === ''
+                            }
+                        >
+                            {creatingSpreadsheet ? (
+                                <Loader2
+                                    className="animate-spin"
+                                    aria-hidden="true"
+                                />
+                            ) : (
+                                <FilePlus2 aria-hidden="true" />
+                            )}
+                            {creatingSpreadsheet ? 'Membuat…' : 'Buat'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
             <ConfirmDialog
                 open={deleteTarget !== null}
                 onOpenChange={(open) => {
@@ -1229,6 +1878,21 @@ export default function AdminFormGoogleSheet({
                 destructive
                 processing={deleting}
                 onConfirm={confirmDelete}
+            />
+
+            <ConfirmDialog
+                open={disconnectTarget !== null}
+                onOpenChange={(open) => {
+                    if (!disconnecting && !open) {
+                        setDisconnectTarget(null);
+                    }
+                }}
+                title="Putuskan akun Google?"
+                description={`Akun Google "${disconnectTarget?.email ?? ''}" akan diputuskan. Semua koneksi Google Sheets yang memakai akun ini akan dinonaktifkan sampai Anda menghubungkan ulang akun Google.`}
+                confirmLabel="Ya, putuskan"
+                destructive
+                processing={disconnecting}
+                onConfirm={confirmDisconnect}
             />
         </>
     );

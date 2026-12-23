@@ -131,23 +131,29 @@ function toApiError(status: number, payload: unknown): ApiError {
 
 export async function apiJson<T>(
     url: string,
-    method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     body?: unknown,
 ): Promise<T> {
-    const headers = {
-        ...baseHeaders(),
-        'Content-Type': 'application/json',
+    const headers: Record<string, string> = baseHeaders();
+
+    if (method !== 'GET') {
+        headers['Content-Type'] = 'application/json';
+    }
+
+    const requestInit: RequestInit = {
+        method,
+        headers,
+        credentials: 'same-origin',
     };
+
+    if (method !== 'GET' && body !== undefined) {
+        requestInit.body = JSON.stringify(body);
+    }
 
     let response: Response;
 
     try {
-        response = await fetch(url, {
-            method,
-            headers,
-            credentials: 'same-origin',
-            body: body === undefined ? undefined : JSON.stringify(body),
-        });
+        response = await fetch(url, requestInit);
     } catch {
         throw new ApiError(
             'Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.',
