@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Models\User;
 use App\Services\GoogleSheetSyncService;
+use App\Support\PermissionCatalog;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -11,7 +13,9 @@ abstract class FormSheetConfigRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->isAdmin() === true;
+        $user = $this->user();
+
+        return $user instanceof User && $user->hasPermission(PermissionCatalog::GOOGLE_SHEETS_MANAGE);
     }
 
     protected function prepareForValidation(): void

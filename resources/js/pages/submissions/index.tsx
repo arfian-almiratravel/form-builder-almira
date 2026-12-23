@@ -104,8 +104,8 @@ export default function SubmissionsIndex({
 
     const page = usePage();
     const { auth } = page.props;
-    const isAdmin =
-        auth.can.deleteSubmissions === true || auth.user?.role === 'admin';
+    const canDelete = auth.can.deleteSubmissions === true;
+    const canExport = auth.can.exportSubmissions === true;
 
     const serverErrors = useMemo(
         () =>
@@ -227,12 +227,12 @@ export default function SubmissionsIndex({
             params.date_to = dateTo;
         }
 
-        if (isAdmin && trashed !== '') {
+        if (canDelete && trashed !== '') {
             params.trashed = trashed;
         }
 
         return params;
-    }, [formId, createdBy, dateFrom, dateTo, isAdmin, trashed]);
+    }, [formId, createdBy, dateFrom, dateTo, canDelete, trashed]);
 
     const handleApply = useCallback((): void => {
         if (dateRangeError) {
@@ -290,11 +290,11 @@ export default function SubmissionsIndex({
             date_from: dateFrom !== '' ? dateFrom : null,
             date_to: dateTo !== '' ? dateTo : null,
             trashed:
-                isAdmin && (trashed === 'only' || trashed === 'with')
+                canDelete && (trashed === 'only' || trashed === 'with')
                     ? trashed
                     : null,
         }),
-        [createdBy, dateFrom, dateTo, isAdmin, trashed],
+        [createdBy, dateFrom, dateTo, canDelete, trashed],
     );
 
     const formErrors = {
@@ -349,12 +349,14 @@ export default function SubmissionsIndex({
                     title="Semua Submission"
                     description="Lihat, filter, dan ekspor submission dari seluruh form. Untuk tampilan per form, buka menu Respons pada form terkait."
                     actions={
-                        <ExportButtons
-                            formId={selectedFormId}
-                            filters={exportFilters}
-                            isAdmin={isAdmin}
-                            disabledReason={dateRangeError}
-                        />
+                        canExport ? (
+                            <ExportButtons
+                                formId={selectedFormId}
+                                filters={exportFilters}
+                                canDelete={canDelete}
+                                disabledReason={dateRangeError}
+                            />
+                        ) : undefined
                     }
                 />
 
@@ -501,7 +503,7 @@ export default function SubmissionsIndex({
                         />
                     </div>
 
-                    {isAdmin && (
+                    {canDelete && (
                         <div className="space-y-1.5">
                             <Label htmlFor="filter-trashed">Status</Label>
                             <select
@@ -560,7 +562,7 @@ export default function SubmissionsIndex({
                     loading={loading}
                     error={loadError}
                     onRetry={handleRetry}
-                    isAdmin={isAdmin}
+                    canDelete={canDelete}
                     emptyTitle={emptyTitle}
                     emptyDescription={emptyDescription}
                 />

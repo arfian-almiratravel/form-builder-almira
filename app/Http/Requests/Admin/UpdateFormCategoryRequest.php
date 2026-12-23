@@ -3,6 +3,8 @@
 namespace App\Http\Requests\Admin;
 
 use App\Models\FormCategory;
+use App\Models\User;
+use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -10,7 +12,9 @@ class UpdateFormCategoryRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->isAdmin() === true;
+        $user = $this->user();
+
+        return $user instanceof User && $user->hasPermission(PermissionCatalog::FORMS_CATEGORIES_MANAGE);
     }
 
     protected function prepareForValidation(): void

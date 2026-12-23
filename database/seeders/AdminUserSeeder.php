@@ -2,7 +2,7 @@
 
 namespace Database\Seeders;
 
-use App\Enums\Role;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -28,17 +28,22 @@ class AdminUserSeeder extends Seeder
             return;
         }
 
+        $adminRole = Role::query()->where('slug', Role::SLUG_ADMIN)->firstOrFail();
+
         $user = User::query()->updateOrCreate(
             ['email' => $email],
             [
                 'name' => $name,
                 'password' => Hash::make($password),
-                'role' => Role::Admin,
+                'role_id' => $adminRole->id,
+                'password_set_at' => now(),
                 'is_active' => true,
                 'email_verified_at' => now(),
             ],
         );
 
-        $this->command?->info("AdminUserSeeder selesai untuk {$user->email} (role={$user->role->value}, active=".($user->is_active ? 'ya' : 'tidak').').');
+        $user->loadMissing('role');
+
+        $this->command?->info("AdminUserSeeder selesai untuk {$user->email} (role={$user->role->slug}, active=".($user->is_active ? 'ya' : 'tidak').').');
     }
 }

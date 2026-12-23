@@ -13,7 +13,7 @@ import type {
     DragStartEvent,
 } from '@dnd-kit/core';
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     AlertCircle,
     Archive,
@@ -182,6 +182,9 @@ export default function AdminFormBuilder({
     assets: initialAssets,
     categories: initialCategories,
 }: AdminFormBuilderProps) {
+    const { auth } = usePage().props;
+    const canPublishForms = auth.can.publishForms === true;
+
     const categories = initialCategories ?? [];
     const [form, setForm] = useState(initialForm);
     const [categorySaving, setCategorySaving] = useState(false);
@@ -1213,30 +1216,32 @@ export default function AdminFormBuilder({
                             <Eye aria-hidden="true" />
                             Preview
                         </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            onClick={() => {
-                                setPublishErrors([]);
-                                setPublishOpen(true);
-                            }}
-                            disabled={saving || publishing || disabled}
-                            title={
-                                archived
-                                    ? 'Form diarsipkan (read-only)'
-                                    : 'Simpan perubahan lalu publikasikan form'
-                            }
-                        >
-                            {publishing ? (
-                                <Loader2
-                                    className="animate-spin"
-                                    aria-hidden="true"
-                                />
-                            ) : (
-                                <Send aria-hidden="true" />
-                            )}
-                            Publish
-                        </Button>
+                        {canPublishForms && (
+                            <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => {
+                                    setPublishErrors([]);
+                                    setPublishOpen(true);
+                                }}
+                                disabled={saving || publishing || disabled}
+                                title={
+                                    archived
+                                        ? 'Form diarsipkan (read-only)'
+                                        : 'Simpan perubahan lalu publikasikan form'
+                                }
+                            >
+                                {publishing ? (
+                                    <Loader2
+                                        className="animate-spin"
+                                        aria-hidden="true"
+                                    />
+                                ) : (
+                                    <Send aria-hidden="true" />
+                                )}
+                                Publish
+                            </Button>
+                        )}
                     </div>
                 </header>
 

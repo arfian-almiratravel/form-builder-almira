@@ -18,6 +18,7 @@ use App\Services\FormPublisher;
 use App\Services\FormTemplateService;
 use App\Services\FormVersionService;
 use App\Support\Iso8601;
+use App\Support\PermissionCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,8 +33,9 @@ class FormController extends Controller
         private readonly FormTemplateService $templateService,
     ) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $user = $request->user();
         $forms = Form::query()
             ->with(['currentVersion', 'category'])
             ->withCount('submissions')
@@ -59,7 +61,9 @@ class FormController extends Controller
         return Inertia::render('admin/forms/index', [
             'forms' => $payload,
             'categories' => $this->categoryOptions(),
-            'templates' => $this->templateOptions(),
+            'templates' => $user instanceof User && $user->hasPermission(PermissionCatalog::FORMS_TEMPLATES_MANAGE)
+                ? $this->templateOptions()
+                : [],
         ]);
     }
 
@@ -74,6 +78,10 @@ class FormController extends Controller
             ? (int) $validated['template_id']
             : null;
         $actor = $this->actor($request);
+
+        if ($templateId !== null && ! $actor->hasPermission(PermissionCatalog::FORMS_TEMPLATES_MANAGE)) {
+            abort(403);
+        }
 
         if ($templateId !== null) {
             $template = FormTemplate::query()->findOrFail($templateId);

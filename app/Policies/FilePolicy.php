@@ -5,13 +5,14 @@ namespace App\Policies;
 use App\Models\File;
 use App\Models\Submission;
 use App\Models\User;
+use App\Support\PermissionCatalog;
 
 final class FilePolicy
 {
     /**
      * Draft files (submission_id null) are visible only to their uploader.
-     * Submission files are visible to all active authenticated users while
-     * the submission is active; when soft deleted, only Admin may access.
+     * Submission files are visible to users with submission view permission
+     * while active; trashed submission files require delete/trash permission.
      */
     public function view(User $user, File $file): bool
     {
@@ -26,14 +27,15 @@ final class FilePolicy
         $submission = Submission::withTrashed()->find($file->submission_id);
 
         if ($submission === null) {
-            return $user->isAdmin();
+            return $user->hasPermission(PermissionCatalog::SUBMISSIONS_DELETE);
         }
 
         if ($submission->trashed()) {
-            return $user->isAdmin();
+            return $user->hasPermission(PermissionCatalog::SUBMISSIONS_DELETE);
         }
 
-        return true;
+        return $user->hasPermission(PermissionCatalog::SUBMISSIONS_VIEW)
+            || $user->hasPermission(PermissionCatalog::SUBMISSIONS_DELETE);
     }
 
     public function download(User $user, File $file): bool

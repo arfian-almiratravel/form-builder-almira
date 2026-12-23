@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\User;
 use App\Rules\DateYmd;
+use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -13,13 +14,17 @@ abstract class SubmissionFilterRequest extends FormRequest
     {
         $user = $this->user();
 
-        if (! $user instanceof User) {
+        if (! $user instanceof User || ! $user->is_active) {
             return false;
         }
 
         $trashedParam = $this->query->get('trashed');
 
-        if ($trashedParam !== null && $trashedParam !== '' && ! $user->isAdmin()) {
+        if (
+            $trashedParam !== null
+            && $trashedParam !== ''
+            && ! $user->hasPermission(PermissionCatalog::SUBMISSIONS_DELETE)
+        ) {
             abort(403);
         }
 

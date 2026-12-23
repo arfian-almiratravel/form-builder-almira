@@ -1,5 +1,5 @@
-import { Form, Head, usePage } from '@inertiajs/react';
-import { AlertCircle } from 'lucide-react';
+import { Head, Form, usePage } from '@inertiajs/react';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
 import TextLink from '@/components/text-link';
@@ -22,6 +22,19 @@ export default function Login({ status, canResetPassword }: Props) {
     return (
         <>
             <Head title="Masuk" />
+
+            {flash?.success && (
+                <div
+                    role="status"
+                    className="mb-4 flex items-start gap-2 rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-sm text-success"
+                >
+                    <CheckCircle2
+                        className="mt-0.5 size-4 shrink-0"
+                        aria-hidden="true"
+                    />
+                    <span>{flash.success}</span>
+                </div>
+            )}
 
             {flash?.error && (
                 <div

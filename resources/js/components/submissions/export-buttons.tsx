@@ -21,7 +21,7 @@ export type ExportFilterValues = {
 type ExportButtonsProps = {
     formId: number | null;
     filters: ExportFilterValues;
-    isAdmin: boolean;
+    canDelete: boolean;
     disabledReason?: string | null;
     className?: string;
 };
@@ -30,7 +30,7 @@ export function buildExportUrl(
     format: ExportFormat,
     formId: number,
     filters: ExportFilterValues,
-    isAdmin: boolean,
+    canDelete: boolean,
 ): string {
     const params = new URLSearchParams();
     params.set('form_id', String(formId));
@@ -48,7 +48,10 @@ export function buildExportUrl(
         params.set('date_to', filters.date_to);
     }
 
-    if (isAdmin && (filters.trashed === 'only' || filters.trashed === 'with')) {
+    if (
+        canDelete &&
+        (filters.trashed === 'only' || filters.trashed === 'with')
+    ) {
         params.set('trashed', filters.trashed);
     }
 
@@ -58,7 +61,7 @@ export function buildExportUrl(
 export function ExportButtons({
     formId,
     filters,
-    isAdmin,
+    canDelete,
     disabledReason = null,
     className,
 }: ExportButtonsProps) {
@@ -84,7 +87,7 @@ export function ExportButtons({
             return;
         }
 
-        const url = buildExportUrl(format, formId, filters, isAdmin);
+        const url = buildExportUrl(format, formId, filters, canDelete);
         setExporting(format);
 
         // Unduhan dipicu langsung oleh browser (bukan navigasi Inertia).

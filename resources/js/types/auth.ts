@@ -1,21 +1,41 @@
-export type Role = 'admin' | 'cs';
+export type RoleSummary = {
+    id: number;
+    slug: string;
+    name: string;
+};
+
+export type RoleOption = {
+    id: number;
+    slug: string;
+    name: string;
+    is_system?: boolean;
+};
 
 export type User = {
     id: number;
     name: string;
     email: string;
-    role: Role;
+    role: RoleSummary;
     avatar?: string;
 };
 
 export type AuthCan = {
     manageForms: boolean;
-    manageUsers: boolean;
+    publishForms: boolean;
+    manageCategories: boolean;
+    manageTemplates: boolean;
+    viewSubmissions: boolean;
+    exportSubmissions: boolean;
+    editSubmissions: boolean;
     deleteSubmissions: boolean;
+    manageUsers: boolean;
+    manageRoles: boolean;
+    manageGoogleSheets: boolean;
 };
 
 export type Auth = {
     user: User | null;
+    permissions: string[];
     can: AuthCan;
 };
 

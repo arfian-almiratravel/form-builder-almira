@@ -2,7 +2,7 @@
 
 namespace Database\Factories;
 
-use App\Enums\Role;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -30,7 +30,8 @@ class UserFactory extends Factory
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
-            'role' => Role::Cs,
+            'role_id' => fn (): int => (int) Role::query()->where('slug', Role::SLUG_CS)->value('id'),
+            'password_set_at' => now(),
             'is_active' => true,
             'remember_token' => Str::random(10),
         ];
@@ -49,7 +50,7 @@ class UserFactory extends Factory
     public function admin(): static
     {
         return $this->state(fn (array $attributes) => [
-            'role' => Role::Admin,
+            'role_id' => fn (): int => (int) Role::query()->where('slug', Role::SLUG_ADMIN)->value('id'),
         ]);
     }
 

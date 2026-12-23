@@ -22,6 +22,9 @@ users 1──* submissions (created_by, last_edited_by)
 users 1──* submission_revisions (edited_by)
 users 1──* files (uploaded_by)
 users 1──* activity_logs
+roles 1──* users (role_id)
+roles *──* permissions (permission_role)
+users 1──* user_invitations
 
 provinces 1──* regencies 1──* districts 1──* villages
 ```
@@ -30,23 +33,53 @@ provinces 1──* regencies 1──* districts 1──* villages
 
 ### 2.1 `users`
 
-| Kolom                          | Tipe               | Aturan                                                   |
-| ------------------------------ | ------------------ | -------------------------------------------------------- |
-| `id`                           | bigint unsigned PK |                                                          |
-| `name`                         | varchar(255)       | wajib                                                    |
-| `email`                        | varchar(255)       | unique, wajib                                            |
-| `email_verified_at`            | timestamp nullable | mengikuti starter kit; verifikasi email tidak diwajibkan |
-| `password`                     | varchar(255)       | hashed                                                   |
-| `role`                         | enum/varchar       | `admin` atau `cs`; default `cs`                          |
-| `is_active`                    | boolean            | default `true`                                           |
-| `remember_token`, `timestamps` |                    | standar Laravel                                          |
+| Kolom                          | Tipe               | Aturan                                                                        |
+| ------------------------------ | ------------------ | ----------------------------------------------------------------------------- |
+| `id`                           | bigint unsigned PK |                                                                               |
+| `name`                         | varchar(255)       | wajib                                                                         |
+| `email`                        | varchar(255)       | unique, wajib                                                                 |
+| `email_verified_at`            | timestamp nullable | terisi saat undangan diterima (verifikasi email tidak diwajibkan untuk login) |
+| `password`                     | varchar(255)       | hashed; untuk user undangan berisi nilai acak sampai password dibuat          |
+| `role_id`                      | FK `roles.id`      | wajib; restrict on delete                                                     |
+| `password_set_at`              | timestamp nullable | `null` = belum membuat password (masih diundang); backfill user lama          |
+| `is_active`                    | boolean            | default `true`                                                                |
+| `remember_token`, `timestamps` |                    | standar Laravel                                                               |
 
 Aturan:
 
-- Registrasi publik tidak tersedia. User dibuat Admin di `/admin/users` (atau seeder lokal).
+- Registrasi publik tidak tersedia. User dibuat Admin di `/admin/users` (atau seeder lokal) tanpa input password; user aktif menerima email undangan membuat password sendiri.
 - Akun `is_active=false` tidak dapat login; sesi aktif ditolak di route berikutnya.
-- Admin tidak dapat menonaktifkan/menurunkan dirinya sendiri, dan tidak dapat menonaktifkan/menurunkan admin aktif terakhir.
+- Role Admin adalah role sistem (`is_system=true`) dengan semua permission; role lain dinamis dari tabel `roles`/`permissions`.
+- Admin tidak dapat menonaktifkan atau mengubah role dirinya sendiri, dan perubahan yang menghilangkan Admin aktif terakhir ditolak.
 - Email unik case-insensitive (normalisasi lowercase saat simpan).
+- User dengan `password_set_at=null` yang masih aktif dianggap `invited`/`expired` sesuai undangan; mengganti email/role atau mengaktifkan kembali mengirim undangan baru; menonaktifkan membatalkan undangan yang belum diterima.
+- Reset password setelah akun aktif memakai alur lupa password yang sudah ada.
+
+### 2.1b `roles`, `permissions`, `permission_role`
+
+| Tabel             | Kolom                                                                                                | Aturan                                                                              |
+| ----------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `permissions`     | `id`, `key` unique (100), `group` (50), `label` (100), `description` nullable, timestamps            | katalog permission tetap di `App\Support\PermissionCatalog`                         |
+| `roles`           | `id`, `name` unique (100), `slug` unique (100), `description` nullable, `is_system` bool, timestamps | role Admin sistem tidak dapat diubah/dihapus; role dipakai user tidak dapat dihapus |
+| `permission_role` | `role_id` FK cascade, `permission_id` FK cascade, primary key gabungan                               | pemetaan permission per role                                                        |
+
+Permission default: `forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `submissions.view`, `submissions.export`, `submissions.edit`, `submissions.delete`, `users.manage`, `roles.manage`, `google_sheets.manage`.
+
+Role seed: Admin (sistem, semua permission), CS (`submissions.view`, `submissions.export`, `submissions.edit`), Operasional (`forms.manage`, `forms.publish`, `submissions.view`, `submissions.export`, `submissions.edit`, `submissions.delete`), Manager (permission Operasional + `forms.categories.manage`, `forms.templates.manage`). User lama dipetakan `admin` → Admin dan `cs` → CS tanpa kehilangan data.
+
+### 2.1c `user_invitations`
+
+| Kolom                      | Tipe                   | Aturan                                              |
+| -------------------------- | ---------------------- | --------------------------------------------------- |
+| `id`                       | bigint unsigned PK     |                                                     |
+| `user_id`                  | FK `users.id` cascade  | pengguna yang diundang                              |
+| `token_hash`               | char(64) unique        | SHA-256 token; token mentah hanya dikirim via email |
+| `expires_at`               | timestamp, index       | kedaluwarsa 72 jam sejak dibuat                     |
+| `accepted_at`              | timestamp nullable     | terisi saat password berhasil dibuat (single-use)   |
+| `created_by`               | FK `users.id` nullable | Admin pengirim undangan                             |
+| `created_at`, `updated_at` | timestamp              |                                                     |
+
+Aturan: pengiriman ulang/perubahan email/role membuat token baru dan menghapus undangan lama yang belum diterima; undangan kedaluwarsa/diterima tidak dapat dipakai lagi; token mentah tidak pernah disimpan di DB/log/activity metadata.
 
 ### 2.1a `form_categories`
 
@@ -344,13 +377,14 @@ Aturan:
 
 Index: `action`, `(subject_type, subject_id)`, `created_at`.
 
-Action minimum: `form_published`, `form_archived`, `submission_submitted`, `submission_edited`, `submission_deleted`, `submission_restored`, `submission_exported`, `email_queued`, `email_sent`, `email_failed`, `user_created`, `user_updated`, `user_deactivated`.
+Action minimum: `form_published`, `form_archived`, `submission_submitted`, `submission_edited`, `submission_deleted`, `submission_restored`, `submission_exported`, `email_queued`, `email_sent`, `email_failed`, `user_created`, `user_updated`, `user_deactivated`, `user_invitation_sent`, `user_invitation_resent`, `user_invitation_accepted`, `user_invitation_cancelled`, `user_invitation_email_failed`, `role_created`, `role_updated`, `role_deleted`.
 
 Metadata aman contoh: `form_id`, `submission_id`, `revision_no`, `format`, `filters_count`, `exported_rows`, `email_to_user_id`. Jangan pernah menaruh jawaban, nama file asli berisi PII? Nama file bisa PII; cukup file ID.
 
 ## 3. Relasi dan penghapusan
 
 - User tidak dihapus di MVP; hanya dinonaktifkan. FK user memakai restrict/nullOnDelete sesuai konteks.
+- Role tidak dapat dihapus selama masih dipakai `users.role_id` (restrict); `permission_role` cascade saat role/permission dihapus; `user_invitations` cascade saat user dihapus secara teknis.
 - Form tidak dihapus; hanya diarsipkan. `form_versions` cascade saat form dihapus secara teknis (tidak ada UI hapus).
 - Template tidak memiliki FK ke form; `created_by` restrict. Menghapus template tidak mengubah form yang pernah dibuat darinya.
 - Submission soft delete; `submission_revisions` dan `files` tidak ikut terhapus.
@@ -370,3 +404,4 @@ Metadata aman contoh: `form_id`, `submission_id`, `revision_no`, `format`, `filt
 9. Region child yang tersimpan harus punya rantai induk yang valid sampai provinsi.
 10. Published schema tidak boleh diubah; perubahan hanya lewat publish versi draft baru.
 11. Template adalah snapshot mandiri; form yang dibuat dari template memiliki aset gambar sendiri (bukan berbagi `assetId` dengan form sumber).
+12. Setiap user memiliki tepat satu `role_id` valid; role Admin sistem selalu memiliki semua permission; maksimal satu undangan belum diterima (`accepted_at=null`) per user dan hanya untuk user dengan `password_set_at=null`.

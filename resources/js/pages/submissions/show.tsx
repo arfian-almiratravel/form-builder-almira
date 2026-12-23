@@ -266,8 +266,8 @@ export default function SubmissionShow({
     revisions,
 }: SubmissionShowProps) {
     const { auth } = usePage().props;
-    const isAdmin =
-        auth.can.deleteSubmissions === true || auth.user?.role === 'admin';
+    const canDelete = auth.can.deleteSubmissions === true;
+    const canEdit = auth.can.editSubmissions === true;
 
     const isDeleted =
         submission.deleted_at !== null && submission.deleted_at !== undefined;
@@ -408,7 +408,7 @@ export default function SubmissionShow({
                     }
                     actions={
                         <>
-                            {!isDeleted && (
+                            {!isDeleted && canEdit && (
                                 <Button asChild>
                                     <Link
                                         href={`/submissions/${submission.id}/edit`}
@@ -418,7 +418,7 @@ export default function SubmissionShow({
                                     </Link>
                                 </Button>
                             )}
-                            {isAdmin && !isDeleted && (
+                            {canDelete && !isDeleted && (
                                 <Button
                                     type="button"
                                     variant="outline"
@@ -432,7 +432,7 @@ export default function SubmissionShow({
                                     Hapus
                                 </Button>
                             )}
-                            {isAdmin && isDeleted && (
+                            {canDelete && isDeleted && (
                                 <Button
                                     type="button"
                                     variant="outline"
@@ -455,7 +455,7 @@ export default function SubmissionShow({
                     }
                 />
 
-                {isDeleted && isAdmin && (
+                {isDeleted && canDelete && (
                     <Alert variant="destructive">
                         <AlertTriangle aria-hidden="true" />
                         <AlertTitle>Submission ini ada di sampah</AlertTitle>

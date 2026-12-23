@@ -112,8 +112,9 @@ export default function FormSubmissionsIndex({
 
     const page = usePage();
     const { auth } = page.props;
-    const isAdmin =
-        auth.can.deleteSubmissions === true || auth.user?.role === 'admin';
+    const canDelete = auth.can.deleteSubmissions === true;
+    const canExport = auth.can.exportSubmissions === true;
+    const canEdit = auth.can.editSubmissions === true;
 
     const serverErrors = useMemo(
         () =>
@@ -227,12 +228,12 @@ export default function FormSubmissionsIndex({
             params.date_to = dateTo;
         }
 
-        if (isAdmin && trashed !== '') {
+        if (canDelete && trashed !== '') {
             params.trashed = trashed;
         }
 
         return params;
-    }, [createdBy, dateFrom, dateTo, isAdmin, trashed]);
+    }, [createdBy, dateFrom, dateTo, canDelete, trashed]);
 
     const handleApply = useCallback((): void => {
         if (dateRangeError) {
@@ -278,11 +279,11 @@ export default function FormSubmissionsIndex({
             date_from: dateFrom !== '' ? dateFrom : null,
             date_to: dateTo !== '' ? dateTo : null,
             trashed:
-                isAdmin && (trashed === 'only' || trashed === 'with')
+                canDelete && (trashed === 'only' || trashed === 'with')
                     ? trashed
                     : null,
         }),
-        [createdBy, dateFrom, dateTo, isAdmin, trashed],
+        [createdBy, dateFrom, dateTo, canDelete, trashed],
     );
 
     const fieldErrors = {
@@ -399,7 +400,7 @@ export default function FormSubmissionsIndex({
                             Lihat
                         </Link>
                     </Button>
-                    {!row.is_deleted && (
+                    {canEdit && !row.is_deleted && (
                         <Button asChild variant="outline" size="sm">
                             <Link href={`/submissions/${row.id}/edit`}>
                                 <Pencil aria-hidden="true" />
@@ -429,12 +430,14 @@ export default function FormSubmissionsIndex({
                     title={`Respons: ${form.name}`}
                     description={`Kategori: ${form.category?.name ?? '—'} · Submission yang dikirim melalui form ini.`}
                     actions={
-                        <ExportButtons
-                            formId={form.id}
-                            filters={exportFilters}
-                            isAdmin={isAdmin}
-                            disabledReason={dateRangeError}
-                        />
+                        canExport ? (
+                            <ExportButtons
+                                formId={form.id}
+                                filters={exportFilters}
+                                canDelete={canDelete}
+                                disabledReason={dateRangeError}
+                            />
+                        ) : undefined
                     }
                 />
 
@@ -546,7 +549,7 @@ export default function FormSubmissionsIndex({
                         />
                     </div>
 
-                    {isAdmin && (
+                    {canDelete && (
                         <div className="space-y-1.5">
                             <Label htmlFor="response-filter-trashed">
                                 Status

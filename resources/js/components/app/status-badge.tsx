@@ -1,7 +1,7 @@
 import { Archive, CheckCircle2, CircleDashed, FileEdit } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
-import type { Role } from '@/types';
+import type { RoleSummary } from '@/types';
 
 type FormStatus = 'draft' | 'published' | 'archived';
 
@@ -62,15 +62,52 @@ export function RoleBadge({
     role,
     className,
 }: {
-    role: Role;
+    role: RoleSummary;
     className?: string;
 }) {
     return (
         <Badge
-            variant={role === 'admin' ? 'default' : 'secondary'}
+            variant={
+                role.slug === 'admin'
+                    ? 'default'
+                    : role.slug === 'cs'
+                      ? 'secondary'
+                      : 'outline'
+            }
             className={cn(className)}
         >
-            {role === 'admin' ? 'Admin' : 'CS'}
+            {role.name}
+        </Badge>
+    );
+}
+
+export function InvitationStatusBadge({
+    status,
+    className,
+}: {
+    status: 'active' | 'invited' | 'expired' | 'not_invited';
+    className?: string;
+}) {
+    if (status === 'active') {
+        return null;
+    }
+
+    const label =
+        status === 'invited'
+            ? 'Diundang'
+            : status === 'expired'
+              ? 'Undangan kedaluwarsa'
+              : 'Belum diundang';
+    const variant =
+        status === 'invited'
+            ? 'secondary'
+            : status === 'expired'
+              ? 'destructive'
+              : 'outline';
+
+    return (
+        <Badge variant={variant} className={cn(className)}>
+            {label}
         </Badge>
     );
 }

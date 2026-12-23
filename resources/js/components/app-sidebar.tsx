@@ -4,6 +4,7 @@ import {
     FileText,
     LayoutGrid,
     Settings2,
+    ShieldCheck,
     Tags,
     Users,
 } from 'lucide-react';
@@ -19,21 +20,24 @@ import {
 } from '@/components/ui/sidebar';
 import type { NavItem } from '@/types';
 
-const mainNavItems: NavItem[] = [
-    {
-        title: 'Form',
-        href: '/forms',
-        icon: LayoutGrid,
-    },
-    {
-        title: 'Semua Submission',
-        href: '/submissions',
-        icon: FileText,
-    },
-];
-
 export function AppSidebar() {
     const { auth } = usePage().props;
+
+    const mainNavItems: NavItem[] = [
+        {
+            title: 'Form',
+            href: '/forms',
+            icon: LayoutGrid,
+        },
+    ];
+
+    if (auth.can.viewSubmissions) {
+        mainNavItems.push({
+            title: 'Semua Submission',
+            href: '/submissions',
+            icon: FileText,
+        });
+    }
 
     const adminNavItems: NavItem[] = [];
 
@@ -43,11 +47,17 @@ export function AppSidebar() {
             href: '/admin/forms',
             icon: Settings2,
         });
+    }
+
+    if (auth.can.manageCategories) {
         adminNavItems.push({
             title: 'Kategori',
             href: '/admin/categories',
             icon: Tags,
         });
+    }
+
+    if (auth.can.manageTemplates) {
         adminNavItems.push({
             title: 'Template',
             href: '/admin/templates',
@@ -60,6 +70,14 @@ export function AppSidebar() {
             title: 'Pengguna',
             href: '/admin/users',
             icon: Users,
+        });
+    }
+
+    if (auth.can.manageRoles) {
+        adminNavItems.push({
+            title: 'Role & Akses',
+            href: '/admin/roles',
+            icon: ShieldCheck,
         });
     }
 

@@ -48,11 +48,12 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
     - Brand teks "Form Builder Almira".
     - Navigasi:
         - **Form** → `/forms` (semua user)
-        - **Submission** → `/submissions` (semua user)
+        - **Submission** → `/submissions` (hanya jika `auth.can.viewSubmissions`)
         - **Kelola Form** → `/admin/forms` (hanya jika `auth.can.manageForms`)
-        - **Kategori** → `/admin/categories` (hanya jika `auth.can.manageForms`)
-        - **Template** → `/admin/templates` (hanya jika `auth.can.manageForms`)
+        - **Kategori** → `/admin/categories` (hanya jika `auth.can.manageCategories`)
+        - **Template** → `/admin/templates` (hanya jika `auth.can.manageTemplates`)
         - **Pengguna** → `/admin/users` (hanya jika `auth.can.manageUsers`)
+        - **Role & Akses** → `/admin/roles` (hanya jika `auth.can.manageRoles`)
     - Item aktif ditandai jelas (background/aksen).
 - Topbar: breadcrumb/judul halaman, menu pengguna (nama, email, role; tautan Settings profil/password; Logout).
 - Konten halaman memakai `PageHeader` (judul, deskripsi, actions), `Card`, `Button`, `Badge`, `Table`, `Dialog`, `Sheet`, `DropdownMenu`, `Tabs`, `Accordion`, `Select`, `Combobox` (Popover + Command), `Input`, `Textarea`, `RadioGroup`, `Checkbox`, `Switch`, `Progress`, `Alert`, `Skeleton`, `Sonner` toast, `EmptyState`.
@@ -60,10 +61,10 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
 
 ## 3. Halaman
 
-### 3.1 Login & settings akun (starter kit, disesuaikan)
+### 3.1 Login, undangan & settings akun (starter kit, disesuaikan)
 
-- Halaman login bersih dengan brand; tanpa tautan registrasi.
-- Pesan akun nonaktif dari server ditampilkan jelas di form.
+- Halaman login bersih dengan brand; tanpa tautan registrasi. Menampilkan `flash.success` (mis. setelah membuat password dari undangan) dan `flash.error` (mis. akun nonaktif) secara jelas.
+- Halaman publik `/invitation/{token}` (`auth/accept-invitation`): jika token valid menampilkan nama/email/role, form password + konfirmasi password (min 8 karakter), tombol buat password; jika token tidak valid/kedaluwarsa/terpakai menampilkan alert aman dan tautan ke login.
 - Settings: profil (nama, email) dan ubah password. Hapus bagian hapus akun; appearance dihapus/tidak ditautkan.
 
 ### 3.2 `/forms` — Daftar form (CS & Admin)
@@ -131,12 +132,13 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
 - Tabel/kartu: nama, kategori, status badge (`Draft`/`Published`/`Archived`), versi published, jumlah submission, terakhir diperbarui, aksi: "Respons", "Buka Builder" (atau "Lihat" jika archived), "Jadikan Template", "Spreadsheet" (membuka pengaturan integrasi Google Sheets), "Arsipkan" (konfirmasi; untuk form published/draft) — aksi arsip tidak wajib untuk archived.
 - Aksi "Jadikan Template" membuka dialog nama template (prefill nama form, wajib, unik, maks 150) + deskripsi opsional (maks 500); menyimpan draft kerja terbaru form sebagai snapshot template lalu redirect ke `/admin/templates`.
 - Form baru → redirect builder.
+- Aksi per baris mengikuti permission: "Respons" hanya `auth.can.viewSubmissions`, "Jadikan Template" hanya `auth.can.manageTemplates`, "Spreadsheet" hanya `auth.can.manageGoogleSheets`, "Arsipkan" hanya `auth.can.publishForms`; pilihan Template di dialog Buat Form hanya tampil jika `auth.can.manageTemplates`.
 
 ### 3.8 `/admin/forms/{form}/builder` — Builder
 
 Layout 3 panel (desktop):
 
-1. **Topbar**: tombol kembali, nama form, badge versi draft (`Draft vN`), status publikasi, tombol **Simpan Draft**, **Preview**, **Publish** (primary; konfirmasi).
+1. **Topbar**: tombol kembali, nama form, badge versi draft (`Draft vN`), status publikasi, tombol **Simpan Draft**, **Preview**, **Publish** (primary; konfirmasi; hanya tampil jika `auth.can.publishForms`).
 2. **Panel kiri — Palette** (lebar ~260px, scroll): field dikelompokkan:
     - Input: Teks, Teks Panjang, Email, Telepon, Angka, Currency (Rp), Counter, Tanggal (hari/bulan/tahun)
     - Pilihan: Dropdown, Radio
@@ -182,16 +184,22 @@ Layout 3 panel (desktop):
 - Dialog konfirmasi **Hapus** (destructive): menjelaskan template dihapus permanen dan form yang pernah dibuat tidak terpengaruh.
 - Error validasi server tampil di field; flash sukses tampil sebagai toast. Hanya Admin.
 
-### 3.11 `/admin/users` — Pengguna (Admin)
+### 3.11 `/admin/users` — Pengguna (permission `users.manage`)
 
-- Tabel: Nama, Email, Role (badge), Status (Aktif/Nonaktif), Dibuat, Aksi Edit.
-- Tombol "Tambah Pengguna" → Dialog/Sheet: nama, email, role, aktif, password + konfirmasi (required saat buat; opsional saat edit).
-- Error validasi server tampil di field; proteksi self/last-admin tampil jelas.
-- Tidak ada tombol hapus.
+- Tabel: Nama, Email, Role (badge dinamis), Status (Aktif/Nonaktif + badge undangan `Diundang`/`Undangan kedaluwarsa`/`Belum diundang` dan waktu berlaku undangan), Dibuat, Aksi Edit + "Kirim ulang undangan" (hanya jika `can_resend_invitation`).
+- Tombol "Tambah Pengguna" → Dialog: nama, email, role (Select dari daftar role), aktif; **tanpa input password**. Saat buat/edit tampil keterangan bahwa pengguna aktif menerima email undangan untuk membuat password sendiri; perubahan email/role atau aktivasi ulang pada pengguna yang belum membuat password akan mengirim undangan baru; menonaktifkan membatalkan undangan.
+- Error validasi server tampil di field; proteksi self/last-admin tampil jelas. Tidak ada tombol hapus.
+
+### 3.11a `/admin/roles` — Role & Akses (permission `roles.manage`)
+
+- Alert aturan: role Admin adalah role sistem dengan semua permission dan tidak dapat diubah/dihapus; perubahan permission role langsung berlaku ke pengguna role tersebut; role yang masih dipakai tidak dapat dihapus.
+- Tabel: Role (nama + badge Sistem, slug, deskripsi), Pengguna (`users_count`), Permission (badge daftar permission; role Admin menampilkan semua), Aksi Edit/Hapus (role sistem menampilkan "Terkunci").
+- Dialog Tambah/Edit Role: Nama (wajib, unik), Deskripsi opsional, checkbox permission dikelompokkan per grup (Form/Submission/Administrasi/Integrasi) dengan label + deskripsi.
+- Hapus role memakai ConfirmDialog; error role masih dipakai tampil di dialog.
 
 ### 3.12 `/admin/forms/{form}/integrations/google-sheets` — Integrasi Google Sheets (Admin)
 
-- Diakses dari aksi **Spreadsheet** di baris Kelola Form (khusus Admin; CS/guest ditolak).
+- Diakses dari aksi **Spreadsheet** di baris Kelola Form (butuh permission `google_sheets.manage`; tanpa permission ditolak 403 dan aksi tidak tampil).
 - Header + tombol kembali; Alert peringatan kredensial Service Account bila diperlukan; Alert aturan sinkronisasi (multi-koneksi, OAuth/Google Picker, mapping header, kolom `submission_id` wajib ada, `RAW`, log + kirim ulang, email kegagalan pertama).
 - **Akun Google Terhubung**: daftar akun Google Admin (email, nama, pemilik, waktu terhubung, badge “Perlu hubungkan ulang”), tombol **Hubungkan Akun Google** (redirect OAuth), dan **Putuskan** (ConfirmDialog; menonaktifkan koneksi OAuth terkait). Bila OAuth belum dikonfigurasi tampil Alert.
 - **Daftar Koneksi**: nama, badge Aktif/Nonaktif, status sync, badge autentikasi (`Akun Google: email` atau `Service Account`), nama tab, jumlah kolom aplikasi, ID spreadsheet, terakhir sinkron, progres, error terakhir, tombol **Buka**, **Log**, **Edit**, **Sync semua**, **Hapus**. Polling ringan props `integrations` dan `logs` setiap 2 detik saat ada sync berjalan/log pending.
@@ -217,7 +225,7 @@ Layout 3 panel (desktop):
 ## 5. State wajib di setiap halaman
 
 - Loading (skeleton/spinner), empty state dengan penjelasan + aksi, error state (pesan + retry bila relevan), success toast, disabled/processing state, permission-denied (403) tidak menampilkan aksi terlarang.
-- Jangan menampilkan tombol Hapus untuk CS. Jangan menampilkan menu admin untuk CS.
+- Aksi mengikuti `auth.can`: Hapus/Pulihkan/filter sampah hanya `deleteSubmissions`; Edit hanya `editSubmissions`; Export hanya `exportSubmissions`; menu dan aksi admin sesuai permission masing-masing (`manageForms`, `publishForms`, `manageCategories`, `manageTemplates`, `manageUsers`, `manageRoles`, `manageGoogleSheets`). Backend tetap menolak 403 meski UI dilewati.
 - Jangan menampilkan data/server error mentah (stack trace) ke pengguna; gunakan pesan yang ramah.
 
 ## 6. Aksesibilitas

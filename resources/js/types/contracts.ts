@@ -1,4 +1,4 @@
-import type { Role } from './auth';
+import type { RoleOption, RoleSummary } from './auth';
 import type { FileMeta, FormSchema } from './form-schema';
 
 /** Props `GET /forms` — docs/04-contracts.md §5 */
@@ -321,15 +321,48 @@ export type FormSubmissionsIndexProps = {
 };
 
 /** Props `GET /admin/users` — docs/04-contracts.md §7 */
+export type UserInvitationStatus =
+    | 'active'
+    | 'invited'
+    | 'expired'
+    | 'not_invited';
+
 export type AdminUserListItem = {
     id: number;
     name: string;
     email: string;
-    role: Role;
+    role: RoleSummary;
     is_active: boolean;
+    invitation_status: UserInvitationStatus;
+    invitation_expires_at: string | null;
+    can_resend_invitation: boolean;
     created_at: string;
 };
 
 export type AdminUsersIndexProps = {
     users: AdminUserListItem[];
+    roles: RoleOption[];
+};
+
+export type AdminRoleItem = {
+    id: number;
+    name: string;
+    slug: string;
+    description: string | null;
+    is_system: boolean;
+    users_count: number;
+    permissions: string[];
+    updated_at: string;
+};
+
+export type PermissionDefinition = {
+    key: string;
+    group: string;
+    label: string;
+    description: string;
+};
+
+export type AdminRolesIndexProps = {
+    roles: AdminRoleItem[];
+    permissions: PermissionDefinition[];
 };

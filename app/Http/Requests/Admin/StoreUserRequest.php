@@ -2,12 +2,11 @@
 
 namespace App\Http\Requests\Admin;
 
-use App\Enums\Role;
 use App\Models\User;
+use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
 
 class StoreUserRequest extends FormRequest
 {
@@ -15,7 +14,7 @@ class StoreUserRequest extends FormRequest
     {
         $user = $this->user();
 
-        return $user instanceof User && $user->is_active && $user->isAdmin();
+        return $user instanceof User && $user->hasPermission(PermissionCatalog::USERS_MANAGE);
     }
 
     protected function prepareForValidation(): void
@@ -41,9 +40,19 @@ class StoreUserRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique(User::class, 'email')],
-            'password' => ['required', 'string', Password::defaults(), 'confirmed'],
-            'role' => ['required', Rule::enum(Role::class)],
+            'role_id' => ['required', 'integer', Rule::exists('roles', 'id')],
             'is_active' => ['sometimes', 'boolean'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'role_id.required' => 'Role wajib dipilih.',
+            'role_id.exists' => 'Role tidak ditemukan.',
         ];
     }
 }

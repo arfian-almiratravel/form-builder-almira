@@ -16,6 +16,7 @@ use App\Services\Google\GoogleOAuthService;
 use App\Services\GoogleSheets\GoogleSheetsException;
 use App\Services\GoogleSheetSyncService;
 use App\Support\Iso8601;
+use App\Support\PermissionCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -409,7 +410,7 @@ class FormGoogleSheetController extends Controller
             ->with('user')
             ->find((int) $accountId);
 
-        if ($account === null || ! $account->user->is_active || ! $account->user->isAdmin()) {
+        if ($account === null || ! $account->user->is_active || ! $account->user->hasPermission(PermissionCatalog::GOOGLE_SHEETS_MANAGE)) {
             throw ValidationException::withMessages([
                 'google_account_id' => ['Akun Google tidak ditemukan atau bukan milik Admin aktif.'],
             ]);

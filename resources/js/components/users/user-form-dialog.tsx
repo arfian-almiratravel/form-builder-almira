@@ -3,7 +3,6 @@ import { AlertCircle, Info, Loader2 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { toast } from 'sonner';
 import InputError from '@/components/input-error';
-import PasswordInput from '@/components/password-input';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -29,17 +28,15 @@ import {
     NETWORK_ERROR_MESSAGE,
     friendlyHttpStatusMessage,
 } from '@/lib/inertia-errors';
-import type { AdminUserListItem, Role } from '@/types';
+import type { AdminUserListItem, RoleOption } from '@/types';
 
 export type UserFormMode = 'create' | 'edit';
 
 type UserFormPayload = {
     name: string;
     email: string;
-    role: Role;
+    role_id: string;
     is_active: boolean;
-    password: string;
-    password_confirmation: string;
 };
 
 type FieldName = keyof UserFormPayload;
@@ -48,26 +45,18 @@ type Props = {
     open: boolean;
     mode: UserFormMode;
     user: AdminUserListItem | null;
+    roles: RoleOption[];
     currentUserId: number | null;
     onOpenChange: (open: boolean) => void;
 };
 
-const FIELD_ORDER: FieldName[] = [
-    'name',
-    'email',
-    'role',
-    'is_active',
-    'password',
-    'password_confirmation',
-];
+const FIELD_ORDER: FieldName[] = ['name', 'email', 'role_id', 'is_active'];
 
 const FIELD_IDS: Record<FieldName, string> = {
     name: 'user-name',
     email: 'user-email',
-    role: 'user-role',
+    role_id: 'user-role',
     is_active: 'user-is-active',
-    password: 'user-password',
-    password_confirmation: 'user-password-confirmation',
 };
 
 const KNOWN_FIELDS = new Set<string>(FIELD_ORDER);
@@ -112,6 +101,7 @@ export function UserFormDialog({
     open,
     mode,
     user,
+    roles,
     currentUserId,
     onOpenChange,
 }: Props) {
@@ -122,13 +112,19 @@ export function UserFormDialog({
         currentUserId !== null &&
         user.id === currentUserId;
 
+    const defaultRoleId =
+        roles.find((role) => role.slug === 'cs')?.id ?? roles[0]?.id ?? null;
+
     const form = useForm<UserFormPayload>(() => ({
         name: user?.name ?? '',
         email: user?.email ?? '',
-        role: user?.role ?? 'cs',
+        role_id:
+            user?.role?.id !== undefined
+                ? String(user.role.id)
+                : defaultRoleId !== null
+                  ? String(defaultRoleId)
+                  : '',
         is_active: user?.is_active ?? true,
-        password: '',
-        password_confirmation: '',
     }));
 
     const clearFieldError = (field: FieldName): void => {
@@ -154,42 +150,11 @@ export function UserFormDialog({
             errors.email = 'Format email tidak valid.';
         }
 
-        if (!isEdit) {
-            if (form.data.password === '') {
-                errors.password = 'Password wajib diisi.';
-            }
-
-            if (form.data.password_confirmation === '') {
-                errors.password_confirmation =
-                    'Konfirmasi password wajib diisi.';
-            } else if (
-                form.data.password !== '' &&
-                form.data.password !== form.data.password_confirmation
-            ) {
-                errors.password_confirmation =
-                    'Konfirmasi password tidak cocok.';
-            }
-        } else {
-            const hasPassword = form.data.password !== '';
-            const hasConfirmation = form.data.password_confirmation !== '';
-
-            if (hasPassword || hasConfirmation) {
-                if (!hasPassword) {
-                    errors.password =
-                        'Password wajib diisi jika konfirmasi diisi.';
-                }
-
-                if (!hasConfirmation) {
-                    errors.password_confirmation =
-                        'Konfirmasi password wajib diisi.';
-                } else if (
-                    hasPassword &&
-                    form.data.password !== form.data.password_confirmation
-                ) {
-                    errors.password_confirmation =
-                        'Konfirmasi password tidak cocok.';
-                }
-            }
+        if (
+            form.data.role_id === '' ||
+            !roles.some((role) => String(role.id) === form.data.role_id)
+        ) {
+            errors.role_id = 'Role wajib dipilih.';
         }
 
         return errors;
@@ -250,34 +215,18 @@ export function UserFormDialog({
             },
         };
 
+        form.transform((data) => ({
+            name: data.name.trim(),
+            email: data.email.trim(),
+            role_id: Number(data.role_id),
+            is_active: data.is_active,
+        }));
+
         if (isEdit && user) {
-            form.transform((data) => {
-                if (data.password === '' && data.password_confirmation === '') {
-                    return {
-                        name: data.name.trim(),
-                        email: data.email.trim(),
-                        role: data.role,
-                        is_active: data.is_active,
-                    };
-                }
-
-                return {
-                    ...data,
-                    name: data.name.trim(),
-                    email: data.email.trim(),
-                };
-            });
-
             form.put(`/admin/users/${user.id}`, options);
 
             return;
         }
-
-        form.transform((data) => ({
-            ...data,
-            name: data.name.trim(),
-            email: data.email.trim(),
-        }));
 
         form.post('/admin/users', options);
     };
@@ -290,7 +239,7 @@ export function UserFormDialog({
         onOpenChange(nextOpen);
     };
 
-    const guardMessages = [form.errors.role, form.errors.is_active].filter(
+    const guardMessages = [form.errors.role_id, form.errors.is_active].filter(
         (message): message is string =>
             typeof message === 'string' && message.trim() !== '',
     );
@@ -309,6 +258,9 @@ export function UserFormDialog({
         [],
     );
     const alertMessages = [...guardMessages, ...extraErrors];
+
+    const pendingInvitation =
+        isEdit && user !== null && user.invitation_status !== 'active';
 
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -338,7 +290,7 @@ export function UserFormDialog({
                     <DialogDescription>
                         {isEdit && user
                             ? `Perbarui data akun ${user.name}.`
-                            : 'Buat akun staf internal baru. Semua kolom wajib diisi.'}
+                            : 'Buat akun staf internal baru. Pengguna akan membuat password sendiri melalui email undangan.'}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -352,7 +304,7 @@ export function UserFormDialog({
                         </AlertTitle>
                         <AlertDescription className="text-muted-foreground">
                             {isSelf
-                                ? 'Anda tidak dapat menonaktifkan atau menurunkan role akun sendiri. Minimal satu Admin aktif harus tersisa.'
+                                ? 'Anda tidak dapat menonaktifkan atau mengubah role akun sendiri. Minimal satu Admin aktif harus tersisa.'
                                 : 'Minimal satu Admin aktif harus tersisa. Admin tidak dapat menonaktifkan atau menurunkan role akun sendiri.'}
                         </AlertDescription>
                     </Alert>
@@ -464,7 +416,7 @@ export function UserFormDialog({
                     </div>
 
                     <div className="space-y-1.5">
-                        <Label htmlFor={FIELD_IDS.role}>
+                        <Label htmlFor={FIELD_IDS.role_id}>
                             Role
                             <span
                                 className="ml-0.5 text-destructive"
@@ -474,37 +426,45 @@ export function UserFormDialog({
                             </span>
                         </Label>
                         <Select
-                            value={form.data.role}
+                            value={form.data.role_id}
                             onValueChange={(value) => {
-                                if (value === 'admin' || value === 'cs') {
-                                    form.setData('role', value);
-                                    clearFieldError('role');
-                                }
+                                form.setData('role_id', value);
+                                clearFieldError('role_id');
                             }}
-                            disabled={form.processing}
+                            disabled={form.processing || roles.length === 0}
                         >
                             <SelectTrigger
-                                id={FIELD_IDS.role}
+                                id={FIELD_IDS.role_id}
                                 className="w-full"
                                 aria-invalid={
-                                    form.errors.role ? true : undefined
+                                    form.errors.role_id ? true : undefined
                                 }
                                 aria-describedby={
-                                    form.errors.role
-                                        ? `${FIELD_IDS.role}-error`
+                                    form.errors.role_id
+                                        ? `${FIELD_IDS.role_id}-error`
                                         : undefined
                                 }
                             >
-                                <SelectValue />
+                                <SelectValue placeholder="Pilih role" />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="cs">CS</SelectItem>
-                                <SelectItem value="admin">Admin</SelectItem>
+                                {roles.map((role) => (
+                                    <SelectItem
+                                        key={role.id}
+                                        value={String(role.id)}
+                                    >
+                                        {role.name}
+                                    </SelectItem>
+                                ))}
                             </SelectContent>
                         </Select>
+                        <p className="text-xs text-muted-foreground">
+                            Hak akses pengguna mengikuti permission role yang
+                            dipilih.
+                        </p>
                         <InputError
-                            id={`${FIELD_IDS.role}-error`}
-                            message={form.errors.role}
+                            id={`${FIELD_IDS.role_id}-error`}
+                            message={form.errors.role_id}
                         />
                     </div>
 
@@ -539,8 +499,9 @@ export function UserFormDialog({
                                     id={`${FIELD_IDS.is_active}-hint`}
                                     className="text-xs text-muted-foreground"
                                 >
-                                    Pengguna nonaktif tidak dapat masuk ke
-                                    aplikasi.
+                                    {form.data.is_active
+                                        ? 'Pengguna aktif dapat masuk setelah membuat password.'
+                                        : 'Pengguna nonaktif tidak dapat masuk dan tidak dikirimi undangan.'}
                                 </p>
                             </div>
                         </div>
@@ -550,104 +511,32 @@ export function UserFormDialog({
                         />
                     </div>
 
-                    <div className="space-y-1.5">
-                        <Label htmlFor={FIELD_IDS.password}>
-                            Password
-                            {!isEdit && (
-                                <span
-                                    className="ml-0.5 text-destructive"
-                                    aria-hidden="true"
-                                >
-                                    *
-                                </span>
-                            )}
-                        </Label>
-                        <PasswordInput
-                            id={FIELD_IDS.password}
-                            name="password"
-                            value={form.data.password}
-                            onChange={(event) => {
-                                form.setData('password', event.target.value);
-                                clearFieldError('password');
-                            }}
-                            placeholder={
-                                isEdit
-                                    ? 'Kosongkan jika tidak diubah'
-                                    : 'Password'
-                            }
-                            autoComplete="new-password"
-                            required={!isEdit}
-                            disabled={form.processing}
-                            aria-invalid={
-                                form.errors.password ? true : undefined
-                            }
-                            aria-describedby={`${
-                                form.errors.password
-                                    ? `${FIELD_IDS.password}-error `
-                                    : ''
-                            }${FIELD_IDS.password}-hint`}
-                        />
-                        <p
-                            id={`${FIELD_IDS.password}-hint`}
-                            className="text-xs text-muted-foreground"
-                        >
-                            {isEdit
-                                ? 'Kosongkan jika tidak diubah.'
-                                : 'Gunakan password yang kuat.'}
-                        </p>
-                        <InputError
-                            id={`${FIELD_IDS.password}-error`}
-                            message={form.errors.password}
-                        />
-                    </div>
+                    {!isEdit && (
+                        <Alert className="border-primary/25 bg-primary/5">
+                            <Info aria-hidden="true" />
+                            <AlertTitle>Undangan lewat email</AlertTitle>
+                            <AlertDescription className="text-muted-foreground">
+                                {form.data.is_active
+                                    ? 'Simpan untuk mengirim email undangan berisi tautan membuat password. Tautan berlaku 72 jam dan hanya dapat digunakan sekali.'
+                                    : 'Akun dibuat nonaktif tanpa email undangan. Aktifkan akun nanti untuk mengirim undangan.'}
+                            </AlertDescription>
+                        </Alert>
+                    )}
 
-                    <div className="space-y-1.5">
-                        <Label htmlFor={FIELD_IDS.password_confirmation}>
-                            Konfirmasi Password
-                            {!isEdit && (
-                                <span
-                                    className="ml-0.5 text-destructive"
-                                    aria-hidden="true"
-                                >
-                                    *
-                                </span>
-                            )}
-                        </Label>
-                        <PasswordInput
-                            id={FIELD_IDS.password_confirmation}
-                            name="password_confirmation"
-                            value={form.data.password_confirmation}
-                            onChange={(event) => {
-                                form.setData(
-                                    'password_confirmation',
-                                    event.target.value,
-                                );
-                                clearFieldError('password_confirmation');
-                            }}
-                            placeholder={
-                                isEdit
-                                    ? 'Kosongkan jika tidak diubah'
-                                    : 'Ulangi password'
-                            }
-                            autoComplete="new-password"
-                            required={!isEdit}
-                            disabled={form.processing}
-                            aria-invalid={
-                                form.errors.password_confirmation
-                                    ? true
-                                    : undefined
-                            }
-                            aria-describedby={
-                                form.errors.password_confirmation
-                                    ? `${FIELD_IDS.password_confirmation}-error`
-                                    : undefined
-                            }
-                        />
-                        <InputError
-                            id={`${FIELD_IDS.password_confirmation}-error`}
-                            message={form.errors.password_confirmation}
-                        />
-                    </div>
+                    {pendingInvitation && (
+                        <Alert className="border-primary/25 bg-primary/5">
+                            <Info aria-hidden="true" />
+                            <AlertTitle>
+                                Pengguna belum membuat password
+                            </AlertTitle>
+                            <AlertDescription className="text-muted-foreground">
+                                Mengubah email atau role, atau mengaktifkan
+                                kembali akun, akan mengirim undangan baru.
+                                Menonaktifkan akun membatalkan undangan yang
+                                masih berlaku.
+                            </AlertDescription>
+                        </Alert>
+                    )}
                 </form>
 
                 <DialogFooter>
@@ -663,7 +552,7 @@ export function UserFormDialog({
                     <Button
                         type="submit"
                         form="user-form"
-                        disabled={form.processing}
+                        disabled={form.processing || roles.length === 0}
                     >
                         {form.processing && (
                             <Loader2
@@ -671,7 +560,7 @@ export function UserFormDialog({
                                 aria-hidden="true"
                             />
                         )}
-                        {form.processing ? 'Menyimpan…' : 'Simpan'}
+                        {form.processing ? 'Menyimpan...' : 'Simpan'}
                     </Button>
                 </DialogFooter>
             </DialogContent>

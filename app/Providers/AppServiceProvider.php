@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Policies\UserPolicy;
 use App\Services\GoogleSheets\GoogleApiSheetsGateway;
 use App\Services\GoogleSheets\GoogleSheetsGateway;
+use App\Support\PermissionCatalog;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -26,7 +27,18 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Gate::define('access-admin', fn (User $user): bool => $user->isAdmin());
+        foreach (PermissionCatalog::keys() as $permission) {
+            Gate::define($permission, fn (User $user): bool => $user->hasPermission($permission));
+        }
+
+        Gate::define('access-admin', fn (User $user): bool => $user->hasAnyPermission(PermissionCatalog::adminAreaKeys()));
+        Gate::define(
+            'view-submissions',
+            fn (User $user): bool => $user->hasAnyPermission([
+                PermissionCatalog::SUBMISSIONS_VIEW,
+                PermissionCatalog::SUBMISSIONS_DELETE,
+            ]),
+        );
         Gate::policy(User::class, UserPolicy::class);
 
         Route::bind('submission', static function (string $value): Submission {

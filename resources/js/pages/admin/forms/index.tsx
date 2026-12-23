@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     BookOpen,
     FilePlus2,
@@ -64,6 +64,13 @@ export default function AdminFormsIndex({
     categories = [],
     templates = [],
 }: AdminFormsIndexProps) {
+    const { auth } = usePage().props;
+    const canPublishForms = auth.can.publishForms === true;
+    const canManageCategories = auth.can.manageCategories === true;
+    const canManageTemplates = auth.can.manageTemplates === true;
+    const canManageGoogleSheets = auth.can.manageGoogleSheets === true;
+    const canViewSubmissions = auth.can.viewSubmissions === true;
+
     const [createOpen, setCreateOpen] = useState(false);
     const [templateTarget, setTemplateTarget] =
         useState<AdminFormListItem | null>(null);
@@ -242,12 +249,14 @@ export default function AdminFormsIndex({
             header: 'Aksi',
             render: (row) => (
                 <div className="flex flex-wrap items-center gap-1.5">
-                    <Button asChild variant="outline" size="sm">
-                        <Link href={`/forms/${row.slug}/submissions`}>
-                            <FileText aria-hidden="true" />
-                            Respons ({row.submissions_count})
-                        </Link>
-                    </Button>
+                    {canViewSubmissions && (
+                        <Button asChild variant="outline" size="sm">
+                            <Link href={`/forms/${row.slug}/submissions`}>
+                                <FileText aria-hidden="true" />
+                                Respons ({row.submissions_count})
+                            </Link>
+                        </Button>
+                    )}
                     <Button asChild variant="outline" size="sm">
                         <Link href={`/admin/forms/${row.slug}/builder`}>
                             {row.status === 'archived'
@@ -255,25 +264,29 @@ export default function AdminFormsIndex({
                                 : 'Buka Builder'}
                         </Link>
                     </Button>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={refreshing || archiving}
-                        onClick={() => openTemplate(row)}
-                    >
-                        <BookOpen aria-hidden="true" />
-                        Jadikan Template
-                    </Button>
-                    <Button asChild variant="outline" size="sm">
-                        <Link
-                            href={`/admin/forms/${row.slug}/integrations/google-sheets`}
+                    {canManageTemplates && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={refreshing || archiving}
+                            onClick={() => openTemplate(row)}
                         >
-                            <FileSpreadsheet aria-hidden="true" />
-                            Spreadsheet
-                        </Link>
-                    </Button>
-                    {row.status !== 'archived' && (
+                            <BookOpen aria-hidden="true" />
+                            Jadikan Template
+                        </Button>
+                    )}
+                    {canManageGoogleSheets && (
+                        <Button asChild variant="outline" size="sm">
+                            <Link
+                                href={`/admin/forms/${row.slug}/integrations/google-sheets`}
+                            >
+                                <FileSpreadsheet aria-hidden="true" />
+                                Spreadsheet
+                            </Link>
+                        </Button>
+                    )}
+                    {canPublishForms && row.status !== 'archived' && (
                         <Button
                             type="button"
                             variant="ghost"
@@ -428,73 +441,81 @@ export default function AdminFormsIndex({
                                     Belum ada kategori aktif
                                 </AlertTitle>
                                 <AlertDescription>
-                                    Tambahkan atau aktifkan kategori terlebih
-                                    dahulu di{' '}
-                                    <Link
-                                        href="/admin/categories"
-                                        className="font-medium underline underline-offset-2"
-                                    >
-                                        Kategori Form
-                                    </Link>
-                                    .
+                                    {canManageCategories ? (
+                                        <>
+                                            Tambahkan atau aktifkan kategori
+                                            terlebih dahulu di{' '}
+                                            <Link
+                                                href="/admin/categories"
+                                                className="font-medium underline underline-offset-2"
+                                            >
+                                                Kategori Form
+                                            </Link>
+                                            .
+                                        </>
+                                    ) : (
+                                        'Minta pengguna dengan akses Kelola kategori untuk menambahkan atau mengaktifkan kategori terlebih dahulu.'
+                                    )}
                                 </AlertDescription>
                             </Alert>
                         )}
 
-                        <div className="space-y-1.5">
-                            <Label htmlFor="create-form-template">
-                                Template
-                            </Label>
-                            <select
-                                id="create-form-template"
-                                value={createForm.data.template_id}
-                                onChange={(event) =>
-                                    createForm.setData(
-                                        'template_id',
-                                        event.target.value,
-                                    )
-                                }
-                                disabled={createForm.processing}
-                                className={FILTER_SELECT_CLASS}
-                                aria-invalid={
-                                    createForm.errors.template_id
-                                        ? true
-                                        : undefined
-                                }
-                                aria-describedby={
-                                    createForm.errors.template_id
-                                        ? 'create-form-template-error'
-                                        : 'create-form-template-hint'
-                                }
-                            >
-                                <option value="">Form Kosong</option>
-                                {templates.map((template) => (
-                                    <option
-                                        key={template.id}
-                                        value={String(template.id)}
-                                    >
-                                        {template.name}
-                                    </option>
-                                ))}
-                            </select>
-                            <p
-                                id="create-form-template-hint"
-                                className="text-xs text-muted-foreground"
-                            >
-                                {createForm.data.template_id !== ''
-                                    ? 'Bagian, field, pengaturan, dan aset dari template akan disalin; judul header diganti dengan nama form baru.'
-                                    : 'Mulai dari form kosong atau gunakan template yang sudah tersimpan.'}
-                            </p>
-                            {createForm.errors.template_id && (
-                                <p
-                                    id="create-form-template-error"
-                                    role="alert"
-                                    className="text-sm text-destructive"
+                        {canManageTemplates && (
+                            <div className="space-y-1.5">
+                                <Label htmlFor="create-form-template">
+                                    Template
+                                </Label>
+                                <select
+                                    id="create-form-template"
+                                    value={createForm.data.template_id}
+                                    onChange={(event) =>
+                                        createForm.setData(
+                                            'template_id',
+                                            event.target.value,
+                                        )
+                                    }
+                                    disabled={createForm.processing}
+                                    className={FILTER_SELECT_CLASS}
+                                    aria-invalid={
+                                        createForm.errors.template_id
+                                            ? true
+                                            : undefined
+                                    }
+                                    aria-describedby={
+                                        createForm.errors.template_id
+                                            ? 'create-form-template-error'
+                                            : 'create-form-template-hint'
+                                    }
                                 >
-                                    {createForm.errors.template_id}
+                                    <option value="">Form Kosong</option>
+                                    {templates.map((template) => (
+                                        <option
+                                            key={template.id}
+                                            value={String(template.id)}
+                                        >
+                                            {template.name}
+                                        </option>
+                                    ))}
+                                </select>
+                                <p
+                                    id="create-form-template-hint"
+                                    className="text-xs text-muted-foreground"
+                                >
+                                    {createForm.data.template_id !== ''
+                                        ? 'Bagian, field, pengaturan, dan aset dari template akan disalin; judul header diganti dengan nama form baru.'
+                                        : 'Mulai dari form kosong atau gunakan template yang sudah tersimpan.'}
                                 </p>
-                            )}
-                        </div>
+                                {createForm.errors.template_id && (
+                                    <p
+                                        id="create-form-template-error"
+                                        role="alert"
+                                        className="text-sm text-destructive"
+                                    >
+                                        {createForm.errors.template_id}
+                                    </p>
+                                )}
+                            </div>
+                        )}
 
                         <div className="space-y-1.5">
                             <Label htmlFor="create-form-category">

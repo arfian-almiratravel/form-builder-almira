@@ -23,6 +23,7 @@ use App\Services\SubmissionExporter;
 use App\Services\SubmissionResponseTable;
 use App\Services\SubmissionRevisionService;
 use App\Support\Iso8601;
+use App\Support\PermissionCatalog;
 use App\Support\SubmissionFilters;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -180,7 +181,7 @@ class SubmissionController extends Controller
     {
         $user = $this->actor($request);
 
-        if ($form->status === FormStatus::Draft && ! $user->isAdmin()) {
+        if ($form->status === FormStatus::Draft && ! $user->hasPermission(PermissionCatalog::FORMS_MANAGE)) {
             abort(404);
         }
 
@@ -317,7 +318,7 @@ class SubmissionController extends Controller
     {
         $user = $this->actor($request);
 
-        if ($submission->trashed() && ! $user->isAdmin()) {
+        if ($submission->trashed() && ! $user->hasPermission(PermissionCatalog::SUBMISSIONS_DELETE)) {
             abort(404);
         }
 

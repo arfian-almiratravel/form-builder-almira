@@ -2,14 +2,18 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Models\User;
 use App\Services\FormAssetService;
+use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UploadFormAssetRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->isAdmin() === true;
+        $user = $this->user();
+
+        return $user instanceof User && $user->hasPermission(PermissionCatalog::FORMS_MANAGE);
     }
 
     /**

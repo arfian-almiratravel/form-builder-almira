@@ -22,7 +22,7 @@ type SubmissionTableProps = {
     loading?: boolean;
     error?: string | null;
     onRetry?: () => void;
-    isAdmin: boolean;
+    canDelete: boolean;
     emptyTitle?: string;
     emptyDescription?: string;
 };
@@ -32,7 +32,7 @@ export function SubmissionTable({
     loading = false,
     error = null,
     onRetry,
-    isAdmin,
+    canDelete,
     emptyTitle = 'Belum ada submission.',
     emptyDescription = 'Submission yang dikirim lewat form akan tampil di sini.',
 }: SubmissionTableProps) {
@@ -236,7 +236,7 @@ export function SubmissionTable({
                             </Button>
                         )}
 
-                        {isAdmin && row.is_deleted && (
+                        {canDelete && row.is_deleted && (
                             <Button
                                 type="button"
                                 variant="outline"
@@ -257,7 +257,7 @@ export function SubmissionTable({
                             </Button>
                         )}
 
-                        {isAdmin && !row.is_deleted && (
+                        {canDelete && !row.is_deleted && (
                             <Button
                                 type="button"
                                 variant="ghost"

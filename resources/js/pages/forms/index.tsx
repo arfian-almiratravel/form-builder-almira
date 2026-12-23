@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     AlertCircle,
     ArrowRight,
@@ -40,6 +40,9 @@ function friendlyStatusMessage(status: number): string {
 }
 
 export default function FormsIndex({ forms = [] }: FormsIndexProps) {
+    const { auth } = usePage().props;
+    const canViewSubmissions = auth.can.viewSubmissions === true;
+
     const [loading, setLoading] = useState(false);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [activeCategoryId, setActiveCategoryId] = useState<number | null>(
@@ -269,24 +272,26 @@ export default function FormsIndex({ forms = [] }: FormsIndexProps) {
                                                     />
                                                 </Link>
                                             </Button>
-                                            <Button
-                                                asChild
-                                                variant="outline"
-                                                className="w-full sm:w-auto"
-                                            >
-                                                <Link
-                                                    href={`/forms/${form.slug}/submissions`}
+                                            {canViewSubmissions && (
+                                                <Button
+                                                    asChild
+                                                    variant="outline"
+                                                    className="w-full sm:w-auto"
                                                 >
-                                                    <FileText
-                                                        className="size-4"
-                                                        aria-hidden="true"
-                                                    />
-                                                    Respons (
-                                                    {form.submissions_count ??
-                                                        0}
-                                                    )
-                                                </Link>
-                                            </Button>
+                                                    <Link
+                                                        href={`/forms/${form.slug}/submissions`}
+                                                    >
+                                                        <FileText
+                                                            className="size-4"
+                                                            aria-hidden="true"
+                                                        />
+                                                        Respons (
+                                                        {form.submissions_count ??
+                                                            0}
+                                                        )
+                                                    </Link>
+                                                </Button>
+                                            )}
                                         </div>
                                     </CardContent>
                                 </Card>

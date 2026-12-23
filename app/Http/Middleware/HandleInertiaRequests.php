@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\User;
+use App\Support\PermissionCatalog;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -41,12 +42,28 @@ class HandleInertiaRequests extends Middleware
                     'id' => $user->id,
                     'name' => $user->name,
                     'email' => $user->email,
-                    'role' => $user->role->value,
+                    'role' => [
+                        'id' => $user->role->id,
+                        'slug' => $user->role->slug,
+                        'name' => $user->role->name,
+                    ],
                 ] : null,
+                'permissions' => $user?->permissionKeys() ?? [],
                 'can' => [
-                    'manageForms' => $user?->isAdmin() ?? false,
-                    'manageUsers' => $user?->isAdmin() ?? false,
-                    'deleteSubmissions' => $user?->isAdmin() ?? false,
+                    'manageForms' => $user?->hasPermission(PermissionCatalog::FORMS_MANAGE) ?? false,
+                    'publishForms' => $user?->hasPermission(PermissionCatalog::FORMS_PUBLISH) ?? false,
+                    'manageCategories' => $user?->hasPermission(PermissionCatalog::FORMS_CATEGORIES_MANAGE) ?? false,
+                    'manageTemplates' => $user?->hasPermission(PermissionCatalog::FORMS_TEMPLATES_MANAGE) ?? false,
+                    'viewSubmissions' => $user?->hasAnyPermission([
+                        PermissionCatalog::SUBMISSIONS_VIEW,
+                        PermissionCatalog::SUBMISSIONS_DELETE,
+                    ]) ?? false,
+                    'exportSubmissions' => $user?->hasPermission(PermissionCatalog::SUBMISSIONS_EXPORT) ?? false,
+                    'editSubmissions' => $user?->hasPermission(PermissionCatalog::SUBMISSIONS_EDIT) ?? false,
+                    'deleteSubmissions' => $user?->hasPermission(PermissionCatalog::SUBMISSIONS_DELETE) ?? false,
+                    'manageUsers' => $user?->hasPermission(PermissionCatalog::USERS_MANAGE) ?? false,
+                    'manageRoles' => $user?->hasPermission(PermissionCatalog::ROLES_MANAGE) ?? false,
+                    'manageGoogleSheets' => $user?->hasPermission(PermissionCatalog::GOOGLE_SHEETS_MANAGE) ?? false,
                 ],
             ],
             'flash' => [

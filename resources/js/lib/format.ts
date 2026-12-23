@@ -1,4 +1,4 @@
-import type { Role } from '@/types/auth';
+import type { RoleSummary } from '@/types/auth';
 
 const JAKARTA_TIME_ZONE = 'Asia/Jakarta';
 const EMPTY_VALUE = '—';
@@ -81,6 +81,6 @@ export function formatFileSize(bytes: number): string {
     return `${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(size)} ${units[unitIndex]}`;
 }
 
-export function formatRole(role: Role): string {
-    return role === 'admin' ? 'Admin' : 'CS';
+export function formatRole(role: RoleSummary | null | undefined): string {
+    return role?.name ?? '-';
 }

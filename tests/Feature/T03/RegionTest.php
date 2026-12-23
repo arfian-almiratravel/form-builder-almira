@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\T03;
 
-use App\Enums\Role;
 use App\Models\User;
 use App\Services\FormSchemaValidator;
 use Illuminate\Support\Facades\DB;
@@ -238,7 +237,7 @@ class RegionTest extends T03TestCase
     public function test_admin_and_cs_can_access_region_endpoint(): void
     {
         $admin = User::factory()->admin()->create();
-        $cs = User::factory()->create(['role' => Role::Cs]);
+        $cs = User::factory()->create();
 
         $this->actingAs($admin)->getJson('/regions/province')->assertOk();
         $this->actingAs($cs)->getJson('/regions/province')->assertOk();

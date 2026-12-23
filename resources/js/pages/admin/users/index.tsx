@@ -1,14 +1,19 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Pencil, UserPlus, Users } from 'lucide-react';
+import { Pencil, Send, UserPlus, Users } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { DataTable } from '@/components/app/data-table';
 import type { DataTableColumn } from '@/components/app/data-table';
 import { EmptyState } from '@/components/app/empty-state';
 import { PageHeader } from '@/components/app/page-header';
-import { ActiveStatusBadge, RoleBadge } from '@/components/app/status-badge';
+import {
+    ActiveStatusBadge,
+    InvitationStatusBadge,
+    RoleBadge,
+} from '@/components/app/status-badge';
 import { Button } from '@/components/ui/button';
 import { UserFormDialog } from '@/components/users/user-form-dialog';
-import { formatDate } from '@/lib/format';
+import { formatDate, formatDateTime } from '@/lib/format';
 import {
     NETWORK_ERROR_MESSAGE,
     friendlyHttpStatusMessage,
@@ -22,15 +27,18 @@ type DialogState =
 
 export default function AdminUsersIndex({
     users: usersProp,
+    roles: rolesProp,
 }: AdminUsersIndexProps) {
     // Fallback defensif bila props belum tersedia saat backend paralel berjalan.
     const users = usersProp ?? [];
+    const roles = rolesProp ?? [];
     const { auth } = usePage().props;
     const currentUserId = auth.user?.id ?? null;
 
     const [dialogState, setDialogState] = useState<DialogState | null>(null);
     const [loading, setLoading] = useState(false);
     const [loadError, setLoadError] = useState<string | null>(null);
+    const [resendingId, setResendingId] = useState<number | null>(null);
     const lastRequestMethod = useRef<string>('get');
 
     useEffect(() => {
@@ -79,6 +87,36 @@ export default function AdminUsersIndex({
         };
     }, []);
 
+    const resendInvitation = (row: AdminUserListItem): void => {
+        if (resendingId !== null) {
+            return;
+        }
+
+        setResendingId(row.id);
+
+        router.post(
+            `/admin/users/${row.id}/invitation`,
+            {},
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onFinish: () => {
+                    setResendingId(null);
+                },
+                onHttpException: (response) => {
+                    toast.error(friendlyHttpStatusMessage(response.status));
+
+                    return false;
+                },
+                onNetworkError: () => {
+                    toast.error(NETWORK_ERROR_MESSAGE);
+
+                    return false;
+                },
+            },
+        );
+    };
+
     const columns: DataTableColumn<AdminUserListItem>[] = [
         {
             key: 'name',
@@ -107,7 +145,21 @@ export default function AdminUsersIndex({
         {
             key: 'status',
             header: 'Status',
-            render: (row) => <ActiveStatusBadge active={row.is_active} />,
+            render: (row) => (
+                <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        <ActiveStatusBadge active={row.is_active} />
+                        <InvitationStatusBadge status={row.invitation_status} />
+                    </div>
+                    {row.invitation_status === 'invited' &&
+                        row.invitation_expires_at && (
+                            <p className="text-xs whitespace-nowrap text-muted-foreground">
+                                Berlaku s/d{' '}
+                                {formatDateTime(row.invitation_expires_at)}
+                            </p>
+                        )}
+                </div>
+            ),
         },
         {
             key: 'created_at',
@@ -118,17 +170,38 @@ export default function AdminUsersIndex({
             key: 'actions',
             header: 'Aksi',
             render: (row) => (
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-9"
-                    aria-label={`Edit pengguna ${row.name}`}
-                    onClick={() => setDialogState({ mode: 'edit', user: row })}
-                >
-                    <Pencil aria-hidden="true" />
-                    Edit
-                </Button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-9"
+                        aria-label={`Edit pengguna ${row.name}`}
+                        onClick={() =>
+                            setDialogState({ mode: 'edit', user: row })
+                        }
+                    >
+                        <Pencil aria-hidden="true" />
+                        Edit
+                    </Button>
+                    {row.can_resend_invitation && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-9"
+                            disabled={resendingId !== null}
+                            aria-busy={resendingId === row.id || undefined}
+                            aria-label={`Kirim ulang undangan untuk ${row.name}`}
+                            onClick={() => resendInvitation(row)}
+                        >
+                            <Send aria-hidden="true" />
+                            {resendingId === row.id
+                                ? 'Mengirim...'
+                                : 'Kirim ulang undangan'}
+                        </Button>
+                    )}
+                </div>
             ),
         },
     ];
@@ -145,7 +218,7 @@ export default function AdminUsersIndex({
             <div className="space-y-6 p-4 md:p-6">
                 <PageHeader
                     title="Pengguna"
-                    description="Kelola akun staf internal Almira."
+                    description="Kelola akun staf internal Almira. Pengguna baru menerima undangan lewat email untuk membuat password sendiri."
                     actions={
                         <Button
                             type="button"
@@ -162,7 +235,7 @@ export default function AdminUsersIndex({
                     <EmptyState
                         icon={Users}
                         title="Belum ada pengguna."
-                        description="Akun staf yang dibuat Admin akan muncul di daftar ini."
+                        description="Akun staf yang diundang Admin akan muncul di daftar ini."
                         action={
                             <Button type="button" onClick={openCreate}>
                                 <UserPlus aria-hidden="true" />
@@ -194,6 +267,7 @@ export default function AdminUsersIndex({
                     open
                     mode={dialogState.mode}
                     user={dialogState.mode === 'edit' ? dialogState.user : null}
+                    roles={roles}
                     currentUserId={currentUserId}
                     onOpenChange={(open) => {
                         if (!open) {

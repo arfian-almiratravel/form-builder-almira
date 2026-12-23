@@ -7,6 +7,7 @@ use App\Models\GoogleAccount;
 use App\Services\Google\GoogleOAuthService;
 use App\Services\GoogleSheets\GoogleSheetsException;
 use App\Services\GoogleSheets\GoogleSheetsGateway;
+use App\Support\PermissionCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -91,7 +92,10 @@ class GooglePickerController extends Controller
     {
         $account->loadMissing('user');
 
-        if (! $account->user->is_active || ! $account->user->isAdmin()) {
+        if (
+            ! $account->user->is_active
+            || ! $account->user->hasPermission(PermissionCatalog::GOOGLE_SHEETS_MANAGE)
+        ) {
             abort(404);
         }
     }

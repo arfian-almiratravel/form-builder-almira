@@ -2,8 +2,9 @@
 
 namespace Tests\Feature\T05;
 
-use App\Enums\Role;
+use App\Mail\UserInvitationMail;
 use App\Models\ActivityLog;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -12,6 +13,21 @@ use Tests\TestCase;
 abstract class T05TestCase extends TestCase
 {
     use RefreshDatabase;
+
+    protected function roleId(string $slug): int
+    {
+        return (int) Role::query()->where('slug', $slug)->value('id');
+    }
+
+    protected function adminRoleId(): int
+    {
+        return $this->roleId(Role::SLUG_ADMIN);
+    }
+
+    protected function csRoleId(): int
+    {
+        return $this->roleId(Role::SLUG_CS);
+    }
 
     protected function makeAdmin(string $name = 'Admin Penguji', ?string $email = null): User
     {
@@ -31,6 +47,28 @@ abstract class T05TestCase extends TestCase
         ]);
     }
 
+    protected function makeUserWithRole(string $slug, string $name = 'Pengguna Uji', ?string $email = null): User
+    {
+        return User::factory()->create([
+            'name' => $name,
+            'email' => $email ?? $slug.'-'.uniqid().'@example.test',
+            'role_id' => $this->roleId($slug),
+            'password' => Hash::make('PasswordUji123'),
+        ]);
+    }
+
+    protected function makePendingUser(string $name, string $email, string $roleSlug = Role::SLUG_CS): User
+    {
+        return User::factory()->create([
+            'name' => $name,
+            'email' => $email,
+            'role_id' => $this->roleId($roleSlug),
+            'password' => Hash::make('Sementara123'),
+            'password_set_at' => null,
+            'email_verified_at' => null,
+        ]);
+    }
+
     /**
      * @param  array<string, mixed>  $overrides
      * @return array<string, mixed>
@@ -40,9 +78,8 @@ abstract class T05TestCase extends TestCase
         return array_merge([
             'name' => 'Pengguna Baru',
             'email' => 'pengguna.baru@example.test',
-            'password' => 'RahasiaUji123',
-            'password_confirmation' => 'RahasiaUji123',
-            'role' => Role::Cs->value,
+            'role_id' => $this->csRoleId(),
+            'is_active' => true,
         ], $overrides);
     }
 
@@ -55,9 +92,21 @@ abstract class T05TestCase extends TestCase
         return array_merge([
             'name' => $target->name,
             'email' => $target->email,
-            'role' => $target->role->value,
+            'role_id' => $target->role_id,
             'is_active' => $target->is_active,
         ], $overrides);
+    }
+
+    protected function extractTokenFromMail(UserInvitationMail $mail): string
+    {
+        $path = parse_url($mail->invitationUrl, PHP_URL_PATH) ?? '';
+        $segments = explode('/', trim($path, '/'));
+        $token = end($segments);
+
+        $this->assertIsString($token);
+        $this->assertNotSame('', $token);
+
+        return $token;
     }
 
     /**

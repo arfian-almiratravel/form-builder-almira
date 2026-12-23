@@ -11,13 +11,29 @@ Kontrak ini adalah baseline **approved** untuk implementasi. Perubahan harus mel
 - Shared props Inertia untuk semua halaman terautentikasi:
 
 ```ts
+type RoleSummary = { id: number; slug: string; name: string };
+
 type SharedProps = {
     auth: {
-        user: { id: number; name: string; email: string; role: 'admin' | 'cs' };
+        user: {
+            id: number;
+            name: string;
+            email: string;
+            role: RoleSummary;
+        } | null;
+        permissions: string[]; // daftar key permission efektif user
         can: {
-            manageForms: boolean; // role === 'admin'
-            manageUsers: boolean; // role === 'admin'
-            deleteSubmissions: boolean; // role === 'admin'
+            manageForms: boolean; // forms.manage
+            publishForms: boolean; // forms.publish
+            manageCategories: boolean; // forms.categories.manage
+            manageTemplates: boolean; // forms.templates.manage
+            viewSubmissions: boolean; // submissions.view atau submissions.delete
+            exportSubmissions: boolean; // submissions.export
+            editSubmissions: boolean; // submissions.edit
+            deleteSubmissions: boolean; // submissions.delete
+            manageUsers: boolean; // users.manage
+            manageRoles: boolean; // roles.manage
+            manageGoogleSheets: boolean; // google_sheets.manage
         };
     };
     flash: {
@@ -28,7 +44,10 @@ type SharedProps = {
 };
 ```
 
-- Semua CS dan Admin boleh melihat/mengedit/mengekspor submission; `deleteSubmissions` hanya Admin.
+- RBAC berbasis database (`roles`, `permissions`, `permission_role`). Role Admin sistem selalu memiliki semua permission; role CS/Operasional/Manager dapat diubah Admin dan role kustom dapat dibuat lewat `/admin/roles`. Permission efektif dihitung dari role user dan `is_active=true`; frontend memakai `auth.can` untuk menampilkan/menyembunyikan aksi, backend menegakkan Gate/middleware `can:<permission>` dan Policy di setiap route admin/submission/file.
+- Area `/admin/*` memerlukan `auth` + `can:access-admin` (salah satu permission area admin) lalu middleware permission per grup: `forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `google_sheets.manage`, `users.manage`, `roles.manage`. Route submission memakai `submissions.view`/`submissions.delete` (`view-submissions`), `submissions.export`, `submissions.edit`, `submissions.delete`.
+- Default role: Admin (semua), CS (`submissions.view`, `submissions.export`, `submissions.edit`), Operasional (`forms.manage`, `forms.publish`, `submissions.view`, `submissions.export`, `submissions.edit`, `submissions.delete`), Manager (permission Operasional + `forms.categories.manage`, `forms.templates.manage`).
+- Halaman `/submissions` dan `/forms/{form}/submissions` dapat diakses jika user punya `submissions.view` atau `submissions.delete`; filter `trashed` dan aksi hapus/restore khusus `submissions.delete`; edit khusus `submissions.edit`; export khusus `submissions.export`.
 - Error validasi Inertia: redirect back dengan `errors` standar Laravel. Key error jawaban dinamis: `answers.<fieldId>`; error umum jawaban: `answers`; error revisi: `base_revision_no`; error upload: `file`; error user: nama field.
 - Endpoint JSON:
     - Request: `Accept: application/json`; untuk JSON gunakan `Content-Type: application/json`; untuk upload `multipart/form-data`.
@@ -54,14 +73,16 @@ type FileMeta = {
 
 ## 2. Auth, root, dan pengaturan starter kit
 
-| Method | Path                                                       | Name        | Keterangan                                                                                                                         |
-| ------ | ---------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/`                                                        | `home`      | Auth → redirect `/forms`; guest → redirect `/login`.                                                                               |
-| —      | `/login`, `/logout`, `/forgot-password`, `/reset-password` | starter kit | Pertahankan alur login/logout/reset password starter kit.                                                                          |
-| —      | `/register`                                                | dihapus     | Registrasi publik menghasilkan 404.                                                                                                |
-| —      | settings profil/password                                   | starter kit | Pertahankan ubah profil & password sendiri. Hapus ability hapus akun sendiri dan verifikasi email wajib; appearance boleh dihapus. |
+| Method | Path                                                       | Name                | Keterangan                                                                                                                                                                                                                                                                                                                                              |
+| ------ | ---------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/`                                                        | `home`              | Auth → redirect `/forms`; guest → redirect `/login`.                                                                                                                                                                                                                                                                                                    |
+| —      | `/login`, `/logout`, `/forgot-password`, `/reset-password` | starter kit         | Pertahankan alur login/logout/reset password starter kit.                                                                                                                                                                                                                                                                                               |
+| GET    | `/invitation/{token}`                                      | `invitation.accept` | Publik, throttle 60/menit, `NoStoreResponse`. Halaman `auth/accept-invitation`; props `{valid, token, name, email, role_name, message}`. Token valid = `valid=true`; invalid/kedaluwarsa/diterima/user nonaktif = `valid=false` + pesan aman.                                                                                                           |
+| POST   | `/invitation/{token}`                                      | `invitation.store`  | Publik, throttle 10/menit. Body `{password, password_confirmation}`; `Password::defaults()` (min 8) + confirmed. Sukses set password, `password_set_at`, `email_verified_at`, `accepted_at`, log `user_invitation_accepted`, redirect `/login` dengan `flash.success`. Token kedaluwarsa/terpakai/salah atau user nonaktif → error validasi `password`. |
+| —      | `/register`                                                | dihapus             | Registrasi publik menghasilkan 404.                                                                                                                                                                                                                                                                                                                     |
+| —      | settings profil/password                                   | starter kit         | Pertahankan ubah profil & password sendiri. Hapus ability hapus akun sendiri dan verifikasi email wajib; appearance boleh dihapus.                                                                                                                                                                                                                      |
 
-Halaman login memakai halaman starter kit yang disesuaikan tanpa tautan registrasi. User nonaktif gagal login dengan pesan umum `"Akun Anda dinonaktifkan. Hubungi Admin."` dan sesi lamanya ditolak middleware.
+Halaman login memakai halaman starter kit yang disesuaikan tanpa tautan registrasi. User nonaktif gagal login dengan pesan umum `"Akun Anda dinonaktifkan. Hubungi Admin."` dan sesi lamanya ditolak middleware. Undangan baru dikirim lewat email SMTP/queue berisi tautan `/invitation/{token}` (berlaku 72 jam, sekali pakai); token mentah tidak disimpan di DB/log dan hanya hash SHA-256 (`user_invitations.token_hash`) yang tersimpan.
 
 ## 3. Region (JSON)
 
@@ -85,7 +106,9 @@ Response 200:
 
 Diurutkan berdasarkan `name`. Parent code yang tidak ada → `data: []`.
 
-## 4. Admin — form dan builder
+## 4. Admin - form dan builder
+
+Akses route di bagian ini serta 6A–6C mengikuti permission (`forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `google_sheets.manage`); secara default role Admin memiliki semuanya, Operasional memiliki `forms.manage` + `forms.publish`, Manager memiliki keduanya ditambah `forms.categories.manage` + `forms.templates.manage`.
 
 Catatan: parameter route `{form}` pada semua endpoint form adalah **slug** form (contoh `form-request-private`), bukan ID numerik. Slug dibuat dari `name` saat form dibuat dan unik.
 
@@ -458,6 +481,8 @@ Auth. Akses:
 
 ## 6. Submission, revisi, export
 
+Akses route submission mengikuti permission: lihat daftar/detail (`submissions.view` atau `submissions.delete`), export (`submissions.export`), edit (`submissions.edit`), hapus/restore/filter `trashed` (`submissions.delete`). Teks "Admin" di bawah merujuk default role yang memiliki permission tersebut; role kustom dapat diberikan permission yang sama.
+
 ### `GET /submissions` — `submissions.index`
 
 Halaman: `submissions/index`. Semua user login. Query filter:
@@ -658,11 +683,13 @@ Perilaku sinkronisasi:
 - Email `FormSheetSyncFailedMail` dikirim ke Admin pembuat koneksi hanya saat koneksi berubah dari tidak gagal menjadi gagal; kegagalan berulang tidak mengirim email baru sampai ada sinkronisasi sukses.
 - Koneksi `oauth` memakai access token akun Google; token di-refresh otomatis saat kedaluwarsa. Jika refresh gagal/izin dicabut, akun ditandai `needs_reconnect_at`, koneksi gagal dengan pesan untuk menghubungkan ulang akun Google.
 
-## 7. Admin - pengguna
+## 7. Admin - pengguna, role, dan undangan
+
+Semua route di bagian ini memakai prefix `/admin` dan middleware `auth`, user aktif, serta permission grup (`users.manage` untuk pengguna/undangan, `roles.manage` untuk role). User tanpa permission → 403.
 
 ### `GET /admin/users` — `admin.users.index`
 
-Halaman: `admin/users/index`. Hanya Admin.
+Halaman: `admin/users/index`. Permission: `users.manage`.
 
 ```ts
 props = {
@@ -670,30 +697,87 @@ props = {
         id: number;
         name: string;
         email: string;
-        role: 'admin' | 'cs';
+        role: RoleSummary; // { id, slug, name }
         is_active: boolean;
+        invitation_status: 'active' | 'invited' | 'expired' | 'not_invited';
+        invitation_expires_at: string | null; // hanya saat status invited
+        can_resend_invitation: boolean; // password_set_at null dan is_active true
         created_at: string;
+    }>,
+    roles: Array<{
+        id: number;
+        slug: string;
+        name: string;
+        is_system: boolean;
     }>,
 };
 ```
 
-Urut nama. Tanpa pagination.
+Urut nama lalu id. Tanpa pagination. Status undangan: `active` = `password_set_at` terisi; `invited` = undangan terbaru belum diterima dan belum kedaluwarsa; `expired` = undangan terbaru sudah lewat `expires_at`; `not_invited` = `password_set_at` null tanpa undangan.
 
 ### `POST /admin/users` — `admin.users.store`
 
-Inertia. Hanya Admin. Body: `{ name, email, password, password_confirmation, role, is_active? }`.
+Inertia. Permission: `users.manage`. Body: `{ name, email, role_id, is_active? }`. Tidak ada field password.
 
-- `name` wajib 1–255; `email` wajib email valid, unik (lowercase); `password` wajib confirmed + aturan `Password::defaults()` starter kit; `role` in `admin`,`cs`; `is_active` boolean default true.
-- Sukses: redirect back `flash.success = "Pengguna dibuat."`; activity log `user_created`.
+- `name` wajib 1–255; `email` wajib email valid, unik (lowercase); `role_id` wajib integer dan ada di `roles`; `is_active` boolean default true.
+- Jika `is_active=true`: buat undangan 72 jam, kirim email via queue (`UserInvitationMail`) ke email user; `flash.success = "Pengguna dibuat. Email undangan dikirim."`. Jika `is_active=false`: tidak membuat undangan/email; `flash.success = "Pengguna dibuat. Akun nonaktif; aktifkan untuk mengirim undangan."`.
+- Activity log `user_created` (metadata aman: `user_id`, `role_id`, `role`, `is_active`, `invited`), lalu `user_invitation_sent` bila email dijadwalkan. Password user diisi acak dan `password_set_at=null` sampai undangan diterima.
 
 ### `PUT /admin/users/{user}` — `admin.users.update`
 
-Inertia. Hanya Admin. Body: `{ name, email, role, is_active, password?: string|null, password_confirmation?: string|null }`.
+Inertia. Permission: `users.manage`. Body: `{ name, email, role_id, is_active }`. Tidak ada field password.
 
-- `password` opsional; jika diisi wajib confirmed + aturan password.
-- Proteksi: Admin tidak dapat menonaktifkan atau menurunkan role dirinya sendiri; perubahan yang membuat tidak ada Admin aktif tersisa ditolak. Error pada field `is_active` atau `role`.
-- Sukses: redirect back `flash.success = "Pengguna diperbarui."`; activity log `user_updated` (+ `user_deactivated` bila berubah menjadi nonaktif).
+- `password`/`password_confirmation` legacy diabaikan; reset password hanya lewat fitur lupa password.
+- Jika user belum menentukan password (`password_set_at=null`): mengganti email atau role saat aktif, atau mengaktifkan kembali akun nonaktif, membuat undangan baru (menghapus undangan lama) dan mengirim email; menonaktifkan membatalkan undangan belum diterima. Jika user sudah punya password, perubahan email/role/status tidak mengirim undangan.
+- Proteksi: user tidak dapat menonaktifkan atau mengubah role dirinya sendiri; perubahan yang membuat tidak ada Admin aktif tersisa ditolak. Error pada field `is_active` atau `role_id`.
+- Sukses: redirect back `flash.success = "Pengguna diperbarui."`; activity log `user_updated` (+ `user_deactivated` bila berubah menjadi nonaktif, + `user_invitation_cancelled`/`user_invitation_sent`/`user_invitation_resent` sesuai transisi).
 - Tidak ada route hapus user.
+
+### `POST /admin/users/{user}/invitation` — `admin.users.invitation.resend`
+
+Inertia. Permission: `users.manage`.
+
+- Hanya untuk user `is_active=true` dan `password_set_at=null`; menghapus undangan lama yang belum diterima, membuat token baru 72 jam, mengirim email, activity log `user_invitation_resent`. Sukses redirect back `flash.success = "Undangan dikirim ulang ke email pengguna."`.
+- Jika user sudah punya password → redirect back `flash.error`; jika user nonaktif → redirect back `flash.error`; tidak ada email terkirim.
+
+### `GET /admin/roles` — `admin.roles.index`
+
+Halaman: `admin/roles/index`. Permission: `roles.manage`.
+
+```ts
+props = {
+    roles: Array<{
+        id: number;
+        name: string;
+        slug: string;
+        description: string | null;
+        is_system: boolean;
+        users_count: number;
+        permissions: string[]; // daftar key permission; role sistem Admin selalu semua key
+        updated_at: string;
+    }>,
+    permissions: Array<{
+        key: string;
+        group: string;
+        label: string;
+        description: string;
+    }>,
+};
+```
+
+Urut `is_system` desc lalu `id`. Role Admin sistem tidak dapat diubah/dihapus; role yang masih dipakai pengguna tidak dapat dihapus.
+
+### `POST /admin/roles` — `admin.roles.store`
+
+Inertia. Permission: `roles.manage`. Body: `{ name, description?, permissions? }` (`permissions` array key valid dari katalog). `name` wajib 1–100 unik; slug dibuat otomatis dari nama; role kustom `is_system=false`. Sukses redirect back `flash.success = "Role berhasil dibuat."`; activity log `role_created` (metadata `role_id`, `permission_keys`).
+
+### `PUT /admin/roles/{role}` — `admin.roles.update`
+
+Inertia. Permission: `roles.manage`. Body sama. Role Admin sistem ditolak (error `name`); perubahan permission langsung berlaku untuk pengguna role tersebut. Sukses redirect back `flash.success = "Role berhasil diperbarui."`; activity log `role_updated` (metadata `role_id`, `changed_fields`, `permission_keys`).
+
+### `DELETE /admin/roles/{role}` — `admin.roles.destroy`
+
+Inertia. Permission: `roles.manage`. Role Admin sistem ditolak; role dengan pengguna ditolak (error `role`). Sukses redirect back `flash.success = "Role berhasil dihapus."`; activity log `role_deleted` (metadata `role_id`, `role` slug).
 
 ## 8. Ringkasan route name
 
@@ -756,4 +840,11 @@ admin.google.spreadsheets.store
 admin.users.index
 admin.users.store
 admin.users.update
+admin.users.invitation.resend
+admin.roles.index
+admin.roles.store
+admin.roles.update
+admin.roles.destroy
+invitation.accept
+invitation.store
 ```
