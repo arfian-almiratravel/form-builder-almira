@@ -28,6 +28,8 @@ final class PermissionCatalog
 
     public const GOOGLE_TAG_MANAGER_MANAGE = 'google_tag_manager.manage';
 
+    public const META_PIXEL_MANAGE = 'meta_pixel.manage';
+
     public const HISTORY_VIEW = 'history.view';
 
     /**
@@ -96,6 +98,11 @@ final class PermissionCatalog
                 'label' => 'Kelola integrasi Google Tag Manager',
                 'description' => 'Mengatur Container ID dan status Google Tag Manager pada form publik.',
             ],
+            self::META_PIXEL_MANAGE => [
+                'group' => 'Integrasi',
+                'label' => 'Kelola integrasi Meta Pixel',
+                'description' => 'Mengatur Pixel ID dan status Meta Pixel pada form publik.',
+            ],
             self::HISTORY_VIEW => [
                 'group' => 'Administrasi',
                 'label' => 'Lihat riwayat aktivitas',
@@ -128,6 +135,7 @@ final class PermissionCatalog
             self::ROLES_MANAGE,
             self::GOOGLE_SHEETS_MANAGE,
             self::GOOGLE_TAG_MANAGER_MANAGE,
+            self::META_PIXEL_MANAGE,
             self::HISTORY_VIEW,
         ];
     }

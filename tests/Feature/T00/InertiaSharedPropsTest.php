@@ -30,6 +30,7 @@ class InertiaSharedPropsTest extends TestCase
             'manageRoles',
             'manageGoogleSheets',
             'manageGoogleTagManager',
+            'manageMetaPixel',
             'viewHistory',
         ];
 
@@ -74,6 +75,7 @@ class InertiaSharedPropsTest extends TestCase
                     'manageRoles',
                     'manageGoogleSheets',
                     'manageGoogleTagManager',
+                    'manageMetaPixel',
                     'viewHistory',
                 ]))
                 ->missing('auth.user.password')

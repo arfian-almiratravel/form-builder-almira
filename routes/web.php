@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\FormCategoryController;
 use App\Http\Controllers\Admin\FormController;
 use App\Http\Controllers\Admin\FormGoogleSheetController;
 use App\Http\Controllers\Admin\FormGoogleTagManagerController;
+use App\Http\Controllers\Admin\FormMetaPixelController;
 use App\Http\Controllers\Admin\FormTemplateController;
 use App\Http\Controllers\Admin\GoogleOAuthController;
 use App\Http\Controllers\Admin\GooglePickerController;
@@ -205,6 +206,13 @@ Route::middleware(['auth', 'can:access-admin'])->prefix('admin')->group(function
             ->name('admin.forms.google-tag-manager.edit');
         Route::put('/forms/{form}/integrations/google-tag-manager', [FormGoogleTagManagerController::class, 'update'])
             ->name('admin.forms.google-tag-manager.update');
+    });
+
+    Route::middleware('can:meta_pixel.manage')->group(function () {
+        Route::get('/forms/{form}/integrations/meta-pixel', [FormMetaPixelController::class, 'edit'])
+            ->name('admin.forms.meta-pixel.edit');
+        Route::put('/forms/{form}/integrations/meta-pixel', [FormMetaPixelController::class, 'update'])
+            ->name('admin.forms.meta-pixel.update');
     });
 
     Route::middleware('can:users.manage')->group(function () {

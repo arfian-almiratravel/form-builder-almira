@@ -71,6 +71,7 @@ class PermissionEnforcementTest extends T05TestCase
             'manageRoles',
             'manageGoogleSheets',
             'manageGoogleTagManager',
+            'manageMetaPixel',
             'viewHistory',
         ];
 
@@ -145,6 +146,7 @@ class PermissionEnforcementTest extends T05TestCase
                 'manageRoles',
                 'manageGoogleSheets',
                 'manageGoogleTagManager',
+                'manageMetaPixel',
                 'viewHistory',
             ]),
             Role::SLUG_CS => $this->expectedCan([
@@ -218,6 +220,7 @@ class PermissionEnforcementTest extends T05TestCase
         $this->actingAs($cs)->get(route('admin.history.index'))->assertForbidden();
         $this->actingAs($cs)->get(route('admin.forms.google-sheet.edit', $form))->assertForbidden();
         $this->actingAs($cs)->get(route('admin.forms.google-tag-manager.edit', $form))->assertForbidden();
+        $this->actingAs($cs)->get(route('admin.forms.meta-pixel.edit', $form))->assertForbidden();
         $this->actingAs($cs)
             ->from(route('admin.forms.index'))
             ->post(route('admin.forms.store'), ['name' => 'Form CS'])
@@ -237,6 +240,7 @@ class PermissionEnforcementTest extends T05TestCase
         $this->actingAs($formsManager)->get(route('admin.history.index'))->assertForbidden();
         $this->actingAs($formsManager)->get(route('admin.forms.google-sheet.edit', $form))->assertForbidden();
         $this->actingAs($formsManager)->get(route('admin.forms.google-tag-manager.edit', $form))->assertForbidden();
+        $this->actingAs($formsManager)->get(route('admin.forms.meta-pixel.edit', $form))->assertForbidden();
         $this->actingAs($formsManager)->postJson(route('admin.forms.publish', $form), [
             'version_id' => $form->current_version_id,
         ])->assertForbidden();
@@ -272,6 +276,23 @@ class PermissionEnforcementTest extends T05TestCase
             );
         $this->actingAs($gtmManager)->get(route('admin.forms.google-sheet.edit', $form))->assertForbidden();
         $this->actingAs($gtmManager)->get(route('admin.forms.index'))->assertForbidden();
+        $this->actingAs($gtmManager)->get(route('admin.forms.meta-pixel.edit', $form))->assertForbidden();
+
+        $pixelRole = $this->makeCustomRole('Pengelola Pixel', [
+            PermissionCatalog::META_PIXEL_MANAGE,
+        ]);
+        $pixelManager = $this->makeUserWithRoleId($pixelRole->id, 'Pengelola Pixel', 'pixel.manager@example.test');
+
+        $this->actingAs($pixelManager)
+            ->get(route('admin.forms.meta-pixel.edit', $form))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('admin/forms/meta-pixel')
+                ->where('form.id', $form->id)
+                ->where('auth.can.manageMetaPixel', true)
+            );
+        $this->actingAs($pixelManager)->get(route('admin.forms.google-tag-manager.edit', $form))->assertForbidden();
+        $this->actingAs($pixelManager)->get(route('admin.forms.index'))->assertForbidden();
 
         $historyRole = $this->makeCustomRole('Pemantau Riwayat', [
             PermissionCatalog::HISTORY_VIEW,

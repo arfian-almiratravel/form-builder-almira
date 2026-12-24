@@ -8,6 +8,7 @@ import {
     FileText,
     Loader2,
     Settings2,
+    Target,
     Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -80,6 +81,7 @@ export default function AdminFormsIndex({
     const canManageTemplates = auth.can.manageTemplates === true;
     const canManageGoogleSheets = auth.can.manageGoogleSheets === true;
     const canManageGoogleTagManager = auth.can.manageGoogleTagManager === true;
+    const canManageMetaPixel = auth.can.manageMetaPixel === true;
     const canViewSubmissions = auth.can.viewSubmissions === true;
 
     const [createOpen, setCreateOpen] = useState(false);
@@ -391,6 +393,16 @@ export default function AdminFormsIndex({
                             >
                                 <Code aria-hidden="true" />
                                 Google Tag Manager
+                            </Link>
+                        </Button>
+                    )}
+                    {canManageMetaPixel && (
+                        <Button asChild variant="outline" size="sm">
+                            <Link
+                                href={`/admin/forms/${row.slug}/integrations/meta-pixel`}
+                            >
+                                <Target aria-hidden="true" />
+                                Meta Pixel
                             </Link>
                         </Button>
                     )}

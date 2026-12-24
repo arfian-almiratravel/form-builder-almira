@@ -16,6 +16,7 @@ use App\Services\DraftService;
 use App\Services\FileStorageService;
 use App\Services\FormSchemaReader;
 use App\Services\GoogleTagManagerService;
+use App\Services\MetaPixelService;
 use App\Services\SubmissionService;
 use App\Support\Iso8601;
 use Illuminate\Http\JsonResponse;
@@ -31,6 +32,7 @@ class FormFillController extends Controller
     public function __construct(
         private readonly FormSchemaReader $reader,
         private readonly GoogleTagManagerService $gtm,
+        private readonly MetaPixelService $metaPixel,
     ) {}
 
     public function index(Request $request): Response
@@ -133,6 +135,9 @@ class FormFillController extends Controller
         $gtmSubmittedEvent = $user === null
             ? $request->session()->pull('gtm_submitted_event')
             : null;
+        $metaPixelSubmittedEvent = $user === null
+            ? $request->session()->pull('meta_pixel_submitted_event')
+            : null;
 
         return Inertia::render('forms/fill', [
             'form' => [
@@ -151,6 +156,9 @@ class FormFillController extends Controller
             'submitted' => $submitted,
             'gtm' => $user === null
                 ? $this->gtm->fillProps($form, $submitted, $gtmSubmittedEvent)
+                : null,
+            'metaPixel' => $user === null
+                ? $this->metaPixel->fillProps($form, $submitted, $metaPixelSubmittedEvent)
                 : null,
         ]);
     }
@@ -222,8 +230,14 @@ class FormFillController extends Controller
         );
 
         if ($actor === null) {
-            if ($result['status'] === 'created' && $this->gtm->isConfigured($form)) {
-                $request->session()->flash('gtm_submitted_event', $this->gtm->submittedEvent($form));
+            if ($result['status'] === 'created') {
+                if ($this->gtm->isConfigured($form)) {
+                    $request->session()->flash('gtm_submitted_event', $this->gtm->submittedEvent($form));
+                }
+
+                if ($this->metaPixel->isConfigured($form)) {
+                    $request->session()->flash('meta_pixel_submitted_event', $this->metaPixel->submittedEvent($form));
+                }
             }
 
             return redirect()

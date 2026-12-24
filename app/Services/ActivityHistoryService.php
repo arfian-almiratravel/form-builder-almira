@@ -88,6 +88,7 @@ final class ActivityHistoryService
         'form_sheet_sync_completed' => 'Sinkronisasi Google Sheets selesai',
         'form_sheet_sync_failed' => 'Sinkronisasi Google Sheets gagal',
         'form_gtm_updated' => 'Memperbarui integrasi Google Tag Manager',
+        'form_meta_pixel_updated' => 'Memperbarui integrasi Meta Pixel',
         'two_factor_enabled' => 'Mengaktifkan 2FA',
         'two_factor_switched' => 'Mengganti metode 2FA',
         'two_factor_disabled' => 'Menonaktifkan 2FA',
@@ -411,6 +412,7 @@ final class ActivityHistoryService
             'form_sheet_sync_completed' => $this->sheetSyncCompletedSummary($metadata),
             'form_sheet_sync_failed' => 'Sinkronisasi Google Sheets gagal.',
             'form_gtm_updated' => $this->gtmUpdatedSummary($metadata),
+            'form_meta_pixel_updated' => $this->metaPixelUpdatedSummary($metadata),
             'two_factor_enabled' => $this->twoFactorSummary('2FA diaktifkan', $metadata),
             'two_factor_switched' => $this->twoFactorSummary('Metode 2FA diganti ke', $metadata, true),
             'two_factor_disabled' => '2FA dinonaktifkan.',
@@ -601,6 +603,23 @@ final class ActivityHistoryService
         }
 
         return 'Integrasi Google Tag Manager dinonaktifkan.';
+    }
+
+    /**
+     * @param  array<string, mixed>  $metadata
+     */
+    private function metaPixelUpdatedSummary(array $metadata): string
+    {
+        $enabled = $metadata['meta_pixel_enabled'] ?? null;
+        $pixelId = $this->metadataString($metadata, 'meta_pixel_id');
+
+        if ($enabled === true) {
+            return $pixelId !== null
+                ? "Integrasi Meta Pixel diaktifkan (ID {$pixelId})."
+                : 'Integrasi Meta Pixel diaktifkan.';
+        }
+
+        return 'Integrasi Meta Pixel dinonaktifkan.';
     }
 
     /**

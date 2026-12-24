@@ -19,6 +19,7 @@ import {
 } from '@/lib/form-answers';
 import { pushGtmEvent } from '@/lib/gtm';
 import { ApiError, apiJson, getCookie } from '@/lib/http';
+import { trackMetaPixel } from '@/lib/meta-pixel';
 import { isAnswerableField, settingsFromSchema } from '@/lib/schema-utils';
 import type { AnswerValue, Answers, FileMeta, FormFillProps } from '@/types';
 
@@ -309,6 +310,7 @@ export default function FormFill({
     upgradeNotice,
     submitted,
     gtm,
+    metaPixel,
 }: FormFillProps) {
     const schema = version.schema;
     const settings = useMemo(() => settingsFromSchema(schema), [schema]);
@@ -416,6 +418,14 @@ export default function FormFill({
             pushGtmEvent(gtm.submitted_event);
         }
     }, [gtm]);
+
+    useEffect(() => {
+        if (!metaPixel?.enabled) {
+            return;
+        }
+
+        trackMetaPixel(metaPixel, form.slug);
+    }, [metaPixel, form.slug]);
 
     const fieldIdsInSchema = useMemo(
         () => new Set(answerableFieldList(schema).map((field) => field.id)),

@@ -18,6 +18,8 @@ use Illuminate\Support\Str;
  * @property FormStatus $status
  * @property bool $gtm_enabled
  * @property string|null $gtm_container_id
+ * @property bool $meta_pixel_enabled
+ * @property string|null $meta_pixel_id
  * @property int|null $current_version_id
  * @property int $created_by
  * @property Carbon|null $created_at
@@ -38,6 +40,8 @@ class Form extends Model
         'status',
         'gtm_enabled',
         'gtm_container_id',
+        'meta_pixel_enabled',
+        'meta_pixel_id',
         'current_version_id',
         'created_by',
     ];
@@ -51,6 +55,7 @@ class Form extends Model
             'category_id' => 'integer',
             'status' => FormStatus::class,
             'gtm_enabled' => 'boolean',
+            'meta_pixel_enabled' => 'boolean',
             'current_version_id' => 'integer',
             'created_by' => 'integer',
         ];
