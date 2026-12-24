@@ -95,6 +95,9 @@ class SubmissionShowTest extends T04TestCase
                     'deleted_at' => null,
                     'recorded_at' => null,
                     'recorded_by' => null,
+                    'submitter_ip' => null,
+                    'submitter_user_agent' => null,
+                    'submitter_page_url' => null,
                 ])
                 ->where('schema.schemaVersion', 1)
                 ->where('schema.sections.0.fields.0.id', 'fld_nama')

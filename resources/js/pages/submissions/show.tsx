@@ -675,6 +675,56 @@ export default function SubmissionShow({
                     </CardContent>
                 </Card>
 
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="text-base sm:text-lg">
+                            Info Pengiriman
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+                            <MetaItem label="Tanggal">
+                                <time dateTime={submission.submitted_at}>
+                                    {formatDateTime(submission.submitted_at)}
+                                </time>
+                            </MetaItem>
+                            <MetaItem label="IP">
+                                <span className="font-mono text-xs break-all">
+                                    {submission.submitter_ip ??
+                                        'Tidak tersedia'}
+                                </span>
+                            </MetaItem>
+                            <div className="min-w-0 space-y-1 sm:col-span-2">
+                                <dt className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                                    page_url
+                                </dt>
+                                <dd className="font-mono text-xs font-medium break-all text-foreground">
+                                    {submission.submitter_page_url ??
+                                        'Tidak tersedia'}
+                                </dd>
+                            </div>
+                            <div className="min-w-0 space-y-1 sm:col-span-2">
+                                <dt className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                                    user agent
+                                </dt>
+                                <dd className="text-sm font-medium break-words whitespace-pre-wrap text-foreground">
+                                    {submission.submitter_user_agent ??
+                                        'Tidak tersedia'}
+                                </dd>
+                            </div>
+                        </dl>
+                        {submission.submitter_ip === null &&
+                            submission.submitter_user_agent === null &&
+                            submission.submitter_page_url === null && (
+                                <p className="mt-3 text-xs text-muted-foreground">
+                                    Data pengiriman tidak tersedia untuk
+                                    submission lama atau data sebelum fitur ini
+                                    aktif.
+                                </p>
+                            )}
+                    </CardContent>
+                </Card>
+
                 <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px]">
                     <div className="min-w-0">
                         <AnswersCard

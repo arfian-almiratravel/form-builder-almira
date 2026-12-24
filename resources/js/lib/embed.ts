@@ -6,6 +6,27 @@ import type { EmbedSubmittedEvent } from '@/types';
 export const EMBED_MESSAGE_SOURCE = 'almira-form';
 
 const sentSubmittedEventIds = new Set<string>();
+let embedParentPageUrl: string | null = null;
+
+/**
+ * URL halaman yang dikirim saat submit: halaman landing WordPress untuk
+ * embed (dari postMessage parent) atau URL halaman form standalone.
+ */
+export function getSubmitPageUrl(isEmbed: boolean): string {
+    if (typeof window === 'undefined') {
+        return '';
+    }
+
+    if (
+        isEmbed &&
+        embedParentPageUrl !== null &&
+        /^https?:\/\//i.test(embedParentPageUrl)
+    ) {
+        return embedParentPageUrl.slice(0, 2048);
+    }
+
+    return window.location.href.split('#')[0].slice(0, 2048);
+}
 
 function postToParent(message: Record<string, unknown>): void {
     if (typeof window === 'undefined' || window.parent === window) {
@@ -100,13 +121,20 @@ export function useEmbedAutoHeight(
             const data = event.data as {
                 source?: unknown;
                 type?: unknown;
+                url?: unknown;
             } | null;
 
-            if (
-                !data ||
-                data.source !== 'almira-form-parent' ||
-                data.type !== 'request-height'
-            ) {
+            if (!data || data.source !== 'almira-form-parent') {
+                return;
+            }
+
+            if (data.type === 'page-url' && typeof data.url === 'string') {
+                embedParentPageUrl = data.url.trim().slice(0, 2048);
+
+                return;
+            }
+
+            if (data.type !== 'request-height') {
                 return;
             }
 
@@ -114,8 +142,10 @@ export function useEmbedAutoHeight(
             schedule();
         };
 
+        embedParentPageUrl = null;
         observer?.observe(node);
         schedule();
+        postToParent({ type: 'request-parent-url' });
         window.addEventListener('load', schedule);
         window.addEventListener('resize', schedule);
         window.addEventListener('message', handleParentMessage);

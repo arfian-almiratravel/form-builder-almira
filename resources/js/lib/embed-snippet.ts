@@ -42,15 +42,25 @@ export function buildFormEmbedSnippet(slug: string, name: string): string {
   var origin = ${JSON.stringify(origin)};
   var frame = document.getElementById(${JSON.stringify(frameId)});
   if (!frame) return;
-  var requestHeight = function () {
+  var postToFrame = function (payload) {
     if (frame.contentWindow) {
-      frame.contentWindow.postMessage({ source: "almira-form-parent", type: "request-height" }, origin);
+      frame.contentWindow.postMessage(payload, origin);
     }
+  };
+  var requestHeight = function () {
+    postToFrame({ source: "almira-form-parent", type: "request-height" });
+  };
+  var sendPageUrl = function () {
+    postToFrame({ source: "almira-form-parent", type: "page-url", url: window.location.href });
   };
   window.addEventListener("message", function (event) {
     if (event.origin !== origin || event.source !== frame.contentWindow) return;
     var data = event.data;
     if (!data || data.source !== "almira-form") return;
+    if (data.type === "request-parent-url") {
+      sendPageUrl();
+      return;
+    }
     if (data.type === "resize" && typeof data.height === "number" && isFinite(data.height)) {
       frame.style.height = Math.ceil(data.height) + "px";
     }
@@ -76,8 +86,12 @@ export function buildFormEmbedSnippet(slug: string, name: string): string {
       }
     }
   });
-  frame.addEventListener("load", requestHeight);
+  frame.addEventListener("load", function () {
+    requestHeight();
+    sendPageUrl();
+  });
   requestHeight();
+  sendPageUrl();
 })();
 </script>`;
 }

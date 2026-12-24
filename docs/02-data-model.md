@@ -306,22 +306,25 @@ Aturan:
 
 ### 2.7 `submissions`
 
-| Kolom                      | Tipe                   | Aturan                                                           |
-| -------------------------- | ---------------------- | ---------------------------------------------------------------- |
-| `id`                       | bigint unsigned PK     |                                                                  |
-| `form_id`                  | FK `forms.id`          |                                                                  |
-| `form_version_id`          | FK `form_versions.id`  | versi saat submit pertama; tidak berubah saat edit               |
-| `created_by`               | FK `users.id` nullable | CS/Admin yang submit; `null` untuk pengisi publik (tanpa login)  |
-| `guest_token`              | char(36) nullable      | token browser tamu untuk idempotency dan kepemilikan file        |
-| `submitted_at`             | timestamp              | waktu submit final pertama                                       |
-| `current_revision_no`      | unsigned int           | default 1; menunjuk revisi aktif                                 |
-| `last_edited_by`           | FK `users.id` nullable |                                                                  |
-| `last_edited_at`           | timestamp nullable     |                                                                  |
-| `recorded_at`              | timestamp nullable     | waktu ditandai **Sudah Dicatat**; `null` = **Belum Dicatat**     |
-| `recorded_by`              | FK `users.id` nullable | pengguna yang menandai Sudah Dicatat; `null` untuk data baseline |
-| `idempotency_key`          | char(36)               | unique; dikirim frontend saat submit                             |
-| `deleted_at`               | timestamp nullable     | soft delete (hanya Admin)                                        |
-| `created_at`, `updated_at` | timestamp              |                                                                  |
+| Kolom                      | Tipe                   | Aturan                                                                                                        |
+| -------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `id`                       | bigint unsigned PK     |                                                                                                               |
+| `form_id`                  | FK `forms.id`          |                                                                                                               |
+| `form_version_id`          | FK `form_versions.id`  | versi saat submit pertama; tidak berubah saat edit                                                            |
+| `created_by`               | FK `users.id` nullable | CS/Admin yang submit; `null` untuk pengisi publik (tanpa login)                                               |
+| `guest_token`              | char(36) nullable      | token browser tamu untuk idempotency dan kepemilikan file                                                     |
+| `submitter_ip`             | varchar(45) nullable   | IP pengirim saat submit (IPv4/IPv6); `null` untuk data lama                                                   |
+| `submitter_user_agent`     | varchar(512) nullable  | User-Agent browser saat submit (dipotong maks 512); `null` data lama                                          |
+| `submitter_page_url`       | varchar(2048) nullable | URL halaman pengiriman (landing page untuk embed, halaman form standalone); `null` jika tidak valid/data lama |
+| `submitted_at`             | timestamp              | waktu submit final pertama                                                                                    |
+| `current_revision_no`      | unsigned int           | default 1; menunjuk revisi aktif                                                                              |
+| `last_edited_by`           | FK `users.id` nullable |                                                                                                               |
+| `last_edited_at`           | timestamp nullable     |                                                                                                               |
+| `recorded_at`              | timestamp nullable     | waktu ditandai **Sudah Dicatat**; `null` = **Belum Dicatat**                                                  |
+| `recorded_by`              | FK `users.id` nullable | pengguna yang menandai Sudah Dicatat; `null` untuk data baseline                                              |
+| `idempotency_key`          | char(36)               | unique; dikirim frontend saat submit                                                                          |
+| `deleted_at`               | timestamp nullable     | soft delete (hanya Admin)                                                                                     |
+| `created_at`, `updated_at` | timestamp              |                                                                                                               |
 
 Index: `(form_id, submitted_at)`, `created_by`, `deleted_at`, `form_version_id`, `guest_token`, `recorded_at`.
 
@@ -332,6 +335,7 @@ Aturan:
 - Soft delete hanya Admin; restore mengisi `deleted_at=null`. CS tidak dapat melihat/mengakses submission terhapus.
 - `idempotency_key` mencegah submission ganda dari double click/retry. Key yang sama oleh user yang sama (atau tamu dengan `guest_token` yang sama) mengembalikan submission yang sudah ada; key milik user/tamu lain ditolak.
 - **Status pencatatan** bersifat global per submission: `recorded_at = null` berarti **Belum Dicatat** (default untuk submission baru setelah fitur aktif), `recorded_at` terisi berarti **Sudah Dicatat**. Semua user aktif dengan permission `submissions.view` atau `submissions.delete` dapat mengubah status; perubahan mengisi/mengosongkan `recorded_at` dan `recorded_by`, dicatat di activity log (`submission_recorded`/`submission_unrecorded`). Migration mengisi `recorded_at = submitted_at` untuk data lama sebagai baseline Sudah Dicatat (`recorded_by = null`). Melihat detail/edit tidak mengubah status; edit tidak mengubah status; soft delete/restore tidak mengubah status; submission terhapus tidak dihitung di badge `submissionUnrecordedCount`.
+- **Info pengiriman** disimpan pada submission saat dibuat (`status=created`) untuk semua submission (tamu maupun user login): `submitter_ip` dari `$request->ip()`, `submitter_user_agent` dari `User-Agent` (trim, maks 512 karakter), dan `submitter_page_url` dari field `page_url` yang dikirim frontend (standalone: URL halaman form; embed: URL halaman landing induk dari snippet WordPress via `postMessage`). URL hanya diterima jika `http`/`https` valid dan maks 2048 karakter; URL tidak valid/terlalu panjang diabaikan (`null`) tanpa menggagalkan submit. Retry idempotent/ edit tidak menimpa info pengiriman; data lama bernilai `null`. IP/UA/URL tidak masuk metadata activity log dan tidak ditambahkan ke kolom export.
 - Tabel `submission_reads` dan kolom `users.submissions_new_since` dari fitur penanda baca per-user sudah dihapus oleh migration `2026_12_24_000016`.
 
 ### 2.8 `submission_revisions`

@@ -236,6 +236,9 @@ class FormFillController extends Controller
             $guestToken = strtolower($guestTokenValue);
         }
 
+        $rawPageUrl = $request->input('page_url');
+        $pageUrl = is_string($rawPageUrl) ? $rawPageUrl : null;
+
         $result = $submissions->submit(
             $form,
             $actor,
@@ -243,6 +246,8 @@ class FormFillController extends Controller
             $idempotencyKey,
             $request->ip(),
             $guestToken,
+            $request->userAgent(),
+            $pageUrl,
         );
 
         if ($actor === null) {

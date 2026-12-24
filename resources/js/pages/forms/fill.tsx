@@ -17,7 +17,7 @@ import {
     serializeAnswers,
     validateAnswers,
 } from '@/lib/form-answers';
-import { notifyEmbedSubmitted } from '@/lib/embed';
+import { getSubmitPageUrl, notifyEmbedSubmitted } from '@/lib/embed';
 import { pushGtmEvent } from '@/lib/gtm';
 import { ApiError, apiJson, getCookie } from '@/lib/http';
 import { trackMetaPixel } from '@/lib/meta-pixel';
@@ -918,6 +918,7 @@ export default function FormFill({
                         : {}),
                     ...(isEmbed ? { embed: true } : {}),
                     website: honeypot,
+                    page_url: getSubmitPageUrl(isEmbed),
                 },
                 {
                     preserveState: true,

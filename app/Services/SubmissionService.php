@@ -47,6 +47,8 @@ final class SubmissionService
         string $idempotencyKey,
         ?string $ipAddress = null,
         ?string $guestToken = null,
+        ?string $userAgent = null,
+        ?string $pageUrl = null,
     ): array {
         $guestTokenNormalized = $guestToken !== null && $guestToken !== ''
             ? strtolower($guestToken)
@@ -69,7 +71,7 @@ final class SubmissionService
         $formName = $form->name;
 
         try {
-            $submission = DB::transaction(function () use ($form, $user, $rawAnswers, $idempotencyKey, $ipAddress, $guestTokenNormalized): Submission {
+            $submission = DB::transaction(function () use ($form, $user, $rawAnswers, $idempotencyKey, $ipAddress, $guestTokenNormalized, $userAgent, $pageUrl): Submission {
                 $freshForm = Form::query()->find($form->id);
 
                 if ($freshForm === null || $freshForm->status !== FormStatus::Published) {
@@ -115,6 +117,9 @@ final class SubmissionService
                     'form_version_id' => $published->id,
                     'created_by' => $user?->id,
                     'guest_token' => $user === null ? $guestTokenNormalized : null,
+                    'submitter_ip' => $this->normalizeSubmitterIp($ipAddress),
+                    'submitter_user_agent' => $this->normalizeSubmitterUserAgent($userAgent),
+                    'submitter_page_url' => $this->normalizeSubmitterPageUrl($pageUrl),
                     'submitted_at' => $now,
                     'current_revision_no' => 1,
                     'last_edited_by' => null,
@@ -177,6 +182,65 @@ final class SubmissionService
         $this->sheetSyncDispatcher->dispatchSubmission($freshSubmission->form_id, $freshSubmission->id);
 
         return ['status' => 'created', 'submission' => $freshSubmission];
+    }
+
+    private function normalizeSubmitterIp(?string $ipAddress): ?string
+    {
+        if ($ipAddress === null) {
+            return null;
+        }
+
+        $trimmed = trim($ipAddress);
+
+        if ($trimmed === '' || filter_var($trimmed, FILTER_VALIDATE_IP) === false) {
+            return null;
+        }
+
+        return $trimmed;
+    }
+
+    private function normalizeSubmitterUserAgent(?string $userAgent): ?string
+    {
+        if ($userAgent === null) {
+            return null;
+        }
+
+        $trimmed = trim($userAgent);
+
+        if ($trimmed === '') {
+            return null;
+        }
+
+        return mb_substr($trimmed, 0, 512, 'UTF-8');
+    }
+
+    private function normalizeSubmitterPageUrl(?string $pageUrl): ?string
+    {
+        if ($pageUrl === null) {
+            return null;
+        }
+
+        $trimmed = trim($pageUrl);
+
+        if ($trimmed === '' || strlen($trimmed) > 2048) {
+            return null;
+        }
+
+        if (filter_var($trimmed, FILTER_VALIDATE_URL) === false) {
+            return null;
+        }
+
+        $parts = parse_url($trimmed);
+
+        if (! is_array($parts) || ! isset($parts['scheme'], $parts['host'])) {
+            return null;
+        }
+
+        if (! in_array(strtolower($parts['scheme']), ['http', 'https'], true)) {
+            return null;
+        }
+
+        return $trimmed;
     }
 
     /**

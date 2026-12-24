@@ -98,6 +98,9 @@ export type SubmissionDetail = {
     deleted_at: string | null;
     recorded_at: string | null;
     recorded_by: { id: number; name: string } | null;
+    submitter_ip: string | null;
+    submitter_user_agent: string | null;
+    submitter_page_url: string | null;
 };
 
 export type SubmissionShowProps = {

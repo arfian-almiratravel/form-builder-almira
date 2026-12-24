@@ -15,6 +15,9 @@ use Illuminate\Support\Carbon;
  * @property int $form_version_id
  * @property int|null $created_by
  * @property string|null $guest_token
+ * @property string|null $submitter_ip
+ * @property string|null $submitter_user_agent
+ * @property string|null $submitter_page_url
  * @property Carbon $submitted_at
  * @property int $current_revision_no
  * @property int|null $last_edited_by
@@ -45,6 +48,9 @@ class Submission extends Model
         'form_version_id',
         'created_by',
         'guest_token',
+        'submitter_ip',
+        'submitter_user_agent',
+        'submitter_page_url',
         'submitted_at',
         'current_revision_no',
         'last_edited_by',

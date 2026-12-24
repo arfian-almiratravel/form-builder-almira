@@ -463,6 +463,7 @@ type GtmEventPayload = {
 - **Mode embed (`?embed=1`)**: untuk form `published`. Halaman selalu diperlakukan sebagai tamu (mengabaikan sesi login staf), `draft=null`, `files={}`, `upgradeNotice=null`, `gtm=null`, dan `metaPixel=null` sehingga iframe tidak memuat GTM/Meta Pixel. Route `GET /forms/{form}` mengirim header `Content-Security-Policy: frame-ancestors 'self' https://almiratravel.co.id https://*.almiratravel.co.id`; nginx tidak mengirim `X-Frame-Options` untuk path `/forms/{slug}` (halaman internal/login tetap `SAMEORIGIN`). Di mode embed, frontend tidak memicu `PageView`/`Almira.FormPageView`; setelah submit tamu baru (`status=created`) berhasil, server menyimpan flash `embed_submitted_event` (`event: 'Almira.FormSubmitted'`, `event_id` UUID, `form_id`, `form_slug`, `form_name`) yang dikonsumsi sekali oleh redirect `?submitted=1&embed=1` menjadi props `embed.submitted_event` (reload/validasi gagal/retry idempotent tidak membawa event). Frontend mengirim pesan ke halaman induk via `postMessage` (target `*`, tanpa jawaban/PII):
     - `{ source: 'almira-form', type: 'resize', height: number }` setiap tinggi konten berubah;
     - `{ source: 'almira-form', type: 'submitted', event: 'Almira.FormSubmitted', event_id, form_id, form_slug, form_name, meta_event, meta_custom: boolean }` sekali per `event_id` (`meta_event` = event submit terpilih dari props `embed.meta_submit_event`; `meta_custom` true hanya untuk `Almira.FormSubmitted`);
+    - `{ source: 'almira-form', type: 'request-parent-url' }` diminta anak saat mount; parent membalas `{ source: 'almira-form-parent', type: 'page-url', url: window.location.href }` (snippet juga mengirim saat iframe load) agar submit embed menyimpan URL halaman landing sebagai `submitter_page_url`;
     - parent boleh mengirim `{ source: 'almira-form-parent', type: 'request-height' }`; child hanya merespons dengan mengirim ulang pesan `resize` (tanpa data sensitif).
       Snippet embed di `/admin/forms` meneruskan event `submitted` ke `dataLayer` WordPress dengan `event: 'Almira.FormSubmitted'` (plus `meta_event`; GTM trigger tetap stabil) dan memanggil Meta Pixel landing page sesuai pilihan: `fbq('trackCustom', meta_event, {...}, {eventID})` bila custom, atau `fbq('track', meta_event, {...}, {eventID})` bila event standar (bila `fbq` tersedia di halaman). Karena `meta_event` dibawa lewat `postMessage`, perubahan pilihan event pada form otomatis berlaku pada snippet Embed versi terbaru yang sudah terpasang.
 
@@ -489,6 +490,7 @@ Body:
     "idempotency_key": "uuid-v4",
     "guest_token": "uuid-v4",
     "embed": false,
+    "page_url": "https://www.umrohalmiratravel.com/form-pendaftaran-haji-plus-2026/",
     "website": ""
 }
 ```
@@ -506,6 +508,7 @@ Aturan:
 
 - `guest_token` wajib UUID untuk tamu; `website` honeypot harus kosong (diisi -> error validasi `website`). Identitas pengisi tidak disimpan sebagai metadata terpisah; Admin/CS dapat menambahkan field form sendiri bila diperlukan.
 - Tamu yang sukses diarahkan ke `/forms/{slug}?submitted=1` dengan `flash.success`; submission tamu memiliki `created_by=null`, `edited_by=null` di revisi 1, dan tidak mengirim email konfirmasi. Key idempotency milik tamu dicek bersama `guest_token`.
+- `page_url` opsional (tidak wajib); frontend mengirim URL halaman saat submit (standalone: URL halaman form; embed: URL landing page induk dari snippet WordPress). Server menormalkan/menyimpan `submissions.submitter_ip` (dari koneksi), `submitter_user_agent` (dari header User-Agent, maks 512), dan `submitter_page_url` (hanya URL `http`/`https` valid maks 2048; selain itu `null`) untuk semua submission baru (`status=created`, tamu maupun user login). Field tidak valid diabaikan tanpa menggagalkan submit; retry idempotent/edit tidak menimpa; data lama `null`; nilai tidak masuk metadata activity log maupun export.
 - `embed` opsional boolean. Jika `true`, request selalu diperlakukan sebagai tamu walaupun ada sesi login, `guest_token` wajib UUID, submit sukses tamu diarahkan ke `/forms/{slug}?submitted=1&embed=1`, dan saat `status=created` hanya flash `embed_submitted_event` (bukan event GTM/Meta Pixel stand-alone). Tanpa `embed`, perilaku tamu/user login tidak berubah.
 - Transaksi: kunci draft user (jika ada) -> buat `submissions` + `submission_revisions` revisi 1 (`created_by`/`edited_by` = user atau `null`) -> ikat file -> hapus draft -> activity log -> commit -> email hanya untuk user login.
 
@@ -645,6 +648,9 @@ props = {
     deleted_at: string | null
     recorded_at: string | null   // null = Belum Dicatat
     recorded_by: { id: number; name: string } | null
+    submitter_ip: string | null          // Info Pengiriman: IP submitter (null untuk data lama)
+    submitter_user_agent: string | null  // Info Pengiriman: User-Agent (maks 512)
+    submitter_page_url: string | null    // Info Pengiriman: URL halaman landing/form saat submit
   }
   schema: FormSchema                 // versi form submission
   answers: Record<string, unknown>   // jawaban revisi aktif (kanonik)
