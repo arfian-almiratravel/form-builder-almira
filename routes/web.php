@@ -130,6 +130,7 @@ Route::middleware(['auth', 'can:access-admin'])->prefix('admin')->group(function
         Route::put('/forms/{form}/category', [FormController::class, 'updateCategory'])
             ->name('admin.forms.category.update');
         Route::get('/forms/{form}/preview', [FormController::class, 'preview'])->name('admin.forms.preview');
+        Route::delete('/forms/{form}', [FormController::class, 'destroy'])->name('admin.forms.destroy');
         Route::post('/forms/{form}/assets', [FormAssetController::class, 'store'])->name('admin.forms.assets.store');
     });
 

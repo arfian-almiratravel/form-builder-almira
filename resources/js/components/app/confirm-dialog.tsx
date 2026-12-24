@@ -21,6 +21,7 @@ type Props = {
     children?: ReactNode;
     confirmLabel?: string;
     cancelLabel?: string;
+    confirmDisabled?: boolean;
     onConfirm: () => void | Promise<void>;
     processing?: boolean;
     destructive?: boolean;
@@ -35,6 +36,7 @@ export function ConfirmDialog({
     children,
     confirmLabel = 'Ya, lanjutkan',
     cancelLabel = 'Batal',
+    confirmDisabled = false,
     onConfirm,
     processing = false,
     destructive = false,
@@ -89,7 +91,7 @@ export function ConfirmDialog({
                     <Button
                         type="button"
                         variant={destructive ? 'destructive' : 'default'}
-                        disabled={processing}
+                        disabled={processing || confirmDisabled}
                         onClick={() => void onConfirm()}
                     >
                         {processing && (

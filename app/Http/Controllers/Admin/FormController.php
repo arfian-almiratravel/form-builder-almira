@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\DeleteFormRequest;
 use App\Http\Requests\Admin\PublishFormRequest;
 use App\Http\Requests\Admin\SaveBuilderRequest;
 use App\Http\Requests\Admin\StoreFormRequest;
@@ -16,6 +17,7 @@ use App\Services\ActivityHistoryService;
 use App\Services\ActivityLogger;
 use App\Services\FormArchiver;
 use App\Services\FormAssetService;
+use App\Services\FormDeleter;
 use App\Services\FormPublisher;
 use App\Services\FormTemplateService;
 use App\Services\FormVersionService;
@@ -215,6 +217,15 @@ class FormController extends Controller
                 ],
             ],
         ]);
+    }
+
+    public function destroy(DeleteFormRequest $request, Form $form, FormDeleter $deleter): RedirectResponse
+    {
+        $deleter->deleteDraft($form, $this->actor($request), $request->ip());
+
+        return redirect()
+            ->route('admin.forms.index')
+            ->with('success', 'Form draft dihapus permanen.');
     }
 
     public function archive(Request $request, Form $form, FormArchiver $archiver): JsonResponse

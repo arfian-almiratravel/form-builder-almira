@@ -283,7 +283,15 @@ JSON. Hanya Admin. Tanpa body. Idempotent. Sukses 200:
 { "data": { "form": { "id": 1, "status": "archived" } } }
 ```
 
-### `GET /admin/forms/{form}/preview` — `admin.forms.preview`
+### `DELETE /admin/forms/{form}` — `admin.forms.destroy`
+
+Inertia. Permission: `forms.manage` (CS/guest ditolak 403/redirect login). Body: `{ "confirmation_name": string }`; wajib diisi dan sama dengan nama form (setelah trim).
+
+- Hanya untuk form berstatus `draft` yang belum pernah memiliki submission (termasuk submission soft-deleted) dan tidak memiliki versi published/archived. Form published/archived atau yang sudah punya submission ditolak dengan `errors.form`; nama konfirmasi salah/kosong ditolak dengan `errors.confirmation_name`.
+- Penghapusan permanen dalam transaksi: form, `form_versions` draft, `submission_drafts`, `form_assets`, `files` draft, dan `form_sheet_integrations` beserta log sinkronisasinya ikut terhapus (cascade); file fisik aset dan file draft dihapus setelah commit. Log aktivitas lama tetap tersimpan dan ditambahkan `form_deleted` (metadata aman `form_id`, `form_name`, `form_slug`); ringkasan riwayat `Form "<nama>" dihapus permanen.`.
+- Sukses: redirect ke `admin.forms.index` dengan `flash.success = "Form draft dihapus permanen."`.
+
+### `GET /admin/forms/{form}/preview` - `admin.forms.preview`
 
 Halaman: `admin/forms/preview`. Hanya Admin. Memakai versi draft kerja yang tersimpan (bukan state lokal yang belum disimpan). Props:
 
@@ -900,7 +908,7 @@ props = {
 };
 ```
 
-Log yang ditampilkan mencakup aksi form (`form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`), template (`template_created`, `template_used`, `template_updated`, `template_deleted`), submission (`submission_submitted`, `submission_edited`, `submission_deleted`, `submission_restored`, `submission_exported`), pengguna/undangan, role, email konfirmasi, sinkronisasi Google Sheets, integrasi Google Tag Manager (`form_gtm_updated`), dan 2FA (`two_factor_enabled`, `two_factor_switched`, `two_factor_disabled`, `two_factor_recovery_used`, `two_factor_recovery_regenerated`, `two_factor_reset`, `two_factor_email_failed`). `subject_url` hanya diisi jika viewer punya permission untuk membuka objek tersebut (`forms.manage`, `submissions.view`/`submissions.delete`, `users.manage`, `roles.manage`, `forms.templates.manage`). Migration backfill menambahkan log `form_created` untuk form lama yang belum punya log tersebut dengan waktu pembuatan asli dan `metadata.backfilled=true`.
+Log yang ditampilkan mencakup aksi form (`form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`), template (`template_created`, `template_used`, `template_updated`, `template_deleted`), submission (`submission_submitted`, `submission_edited`, `submission_deleted`, `submission_restored`, `submission_exported`), pengguna/undangan, role, email konfirmasi, sinkronisasi Google Sheets, integrasi Google Tag Manager (`form_gtm_updated`), penghapusan form (`form_deleted`), dan 2FA (`two_factor_enabled`, `two_factor_switched`, `two_factor_disabled`, `two_factor_recovery_used`, `two_factor_recovery_regenerated`, `two_factor_reset`, `two_factor_email_failed`). `subject_url` hanya diisi jika viewer punya permission untuk membuka objek tersebut (`forms.manage`, `submissions.view`/`submissions.delete`, `users.manage`, `roles.manage`, `forms.templates.manage`). Migration backfill menambahkan log `form_created` untuk form lama yang belum punya log tersebut dengan waktu pembuatan asli dan `metadata.backfilled=true`.
 
 ## 8. Ringkasan route name
 
@@ -924,6 +932,7 @@ admin.forms.builder
 admin.forms.builder.save
 admin.forms.publish
 admin.forms.archive
+admin.forms.destroy
 admin.forms.preview
 admin.forms.assets.store
 

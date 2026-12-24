@@ -57,6 +57,7 @@ final class ActivityHistoryService
         'form_category_changed' => 'Mengubah kategori form',
         'form_published' => 'Mempublikasikan form',
         'form_archived' => 'Mengarsipkan form',
+        'form_deleted' => 'Menghapus form',
         'form_asset_uploaded' => 'Mengunggah aset form',
         'template_created' => 'Membuat template',
         'template_used' => 'Memakai template',
@@ -349,6 +350,9 @@ final class ActivityHistoryService
             'form_category_changed' => $this->categoryChangedSummary($metadata),
             'form_published' => $this->publishedSummary($metadata),
             'form_archived' => 'Form diarsipkan.',
+            'form_deleted' => ($name = $this->metadataString($metadata, 'form_name')) !== null
+                ? "Form \"{$name}\" dihapus permanen."
+                : 'Form draft dihapus permanen.',
             'form_asset_uploaded' => ($assetId = $this->metadataInt($metadata, 'asset_id')) !== null
                 ? "Aset gambar #{$assetId} diunggah."
                 : 'Aset gambar diunggah.',

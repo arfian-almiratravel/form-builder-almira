@@ -128,6 +128,8 @@ Index: `status`, `current_version_id`, `slug` (unique).
 
 Aturan tambahan: konfigurasi Google Tag Manager disimpan di kolom `forms.gtm_enabled` dan `forms.gtm_container_id`, tidak ikut di `form_versions.schema` (tidak berubah saat publish/versi baru), tidak disalin saat membuat form dari template, dan hanya dimuat di halaman publik `/forms/{slug}` untuk pengunjung tamu saat form `published` serta integrasi aktif. Validasi Container ID ketat `^GTM-[A-Z0-9]{7}$`.
 
+Penghapusan permanen: hanya form berstatus `draft` yang belum pernah memiliki submission (termasuk submission terhapus) dan tidak memiliki versi published/archived yang dapat dihapus permanen oleh pengguna dengan permission `forms.manage`; konfirmasi wajib mengetik nama form. Penghapusan ikut menghapus `form_versions` draft, `submission_drafts`, `form_assets` + file fisiknya, `files` draft + file fisiknya, serta `form_sheet_integrations`/log sinkronisasinya (cascade), sedangkan log aktivitas `form_deleted` tetap disimpan untuk audit. Form published/archived atau yang sudah punya submission hanya dapat diarsipkan.
+
 Catatan slug: form lama di-backfill dari `name` saat migration; slug tidak berubah saat kategori, isi form, atau nomor revisi berubah.
 
 Catatan siklus FK: migration membuat `forms` lebih dulu tanpa FK `current_version_id`, lalu `form_versions`, lalu menambahkan FK (atau constraint ditambahkan di migration terpisah).
@@ -415,7 +417,7 @@ Aturan:
 
 Index: `action`, `(subject_type, subject_id)`, `created_at`.
 
-Action minimum: `form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`, `template_created`, `template_used`, `template_updated`, `template_deleted`, `submission_submitted`, `submission_edited`, `submission_deleted`, `submission_restored`, `submission_exported`, `email_queued`, `email_sent`, `email_failed`, `user_created`, `user_updated`, `user_deactivated`, `user_invitation_sent`, `user_invitation_resent`, `user_invitation_accepted`, `user_invitation_cancelled`, `user_invitation_email_failed`, `role_created`, `role_updated`, `role_deleted`, `two_factor_enabled`, `two_factor_switched`, `two_factor_disabled`, `two_factor_recovery_used`, `two_factor_recovery_regenerated`, `two_factor_reset`, `two_factor_email_failed`, `form_gtm_updated`. Riwayat aktivitas (`GET /admin/history`, permission `history.view`) menampilkan aktor, waktu, aksi, objek, dan ringkasan aman; seluruhnya internal dan tidak pernah tampil di halaman form publik. Metadata aksi 2FA hanya berisi `user_id`, `method`/`previous_method` (`totp`/`email`), tanpa secret, kode, recovery code, atau email pengguna. Metadata `form_gtm_updated` hanya berisi `form_id`, `gtm_enabled`, dan `gtm_container_id`.
+Action minimum: `form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`, `form_deleted`, `template_created`, `template_used`, `template_updated`, `template_deleted`, `submission_submitted`, `submission_edited`, `submission_deleted`, `submission_restored`, `submission_exported`, `email_queued`, `email_sent`, `email_failed`, `user_created`, `user_updated`, `user_deactivated`, `user_invitation_sent`, `user_invitation_resent`, `user_invitation_accepted`, `user_invitation_cancelled`, `user_invitation_email_failed`, `role_created`, `role_updated`, `role_deleted`, `two_factor_enabled`, `two_factor_switched`, `two_factor_disabled`, `two_factor_recovery_used`, `two_factor_recovery_regenerated`, `two_factor_reset`, `two_factor_email_failed`, `form_gtm_updated`. Riwayat aktivitas (`GET /admin/history`, permission `history.view`) menampilkan aktor, waktu, aksi, objek, dan ringkasan aman; seluruhnya internal dan tidak pernah tampil di halaman form publik. Metadata aksi 2FA hanya berisi `user_id`, `method`/`previous_method` (`totp`/`email`), tanpa secret, kode, recovery code, atau email pengguna. Metadata `form_gtm_updated` hanya berisi `form_id`, `gtm_enabled`, dan `gtm_container_id`.
 
 Metadata aman contoh: `form_id`, `submission_id`, `revision_no`, `format`, `filters_count`, `exported_rows`, `email_to_user_id`. Jangan pernah menaruh jawaban, nama file asli berisi PII? Nama file bisa PII; cukup file ID.
 
@@ -423,10 +425,10 @@ Metadata aman contoh: `form_id`, `submission_id`, `revision_no`, `format`, `filt
 
 - User tidak dihapus di MVP; hanya dinonaktifkan. FK user memakai restrict/nullOnDelete sesuai konteks.
 - Role tidak dapat dihapus selama masih dipakai `users.role_id` (restrict); `permission_role` cascade saat role/permission dihapus; `user_invitations` cascade saat user dihapus secara teknis.
-- Form tidak dihapus; hanya diarsipkan. `form_versions` cascade saat form dihapus secara teknis (tidak ada UI hapus).
+- Form tidak dihapus pada alur normal; form published/archived hanya diarsipkan. Form `draft` tanpa submission dapat dihapus permanen (cascade ke versi draft, aset, draft pengguna, file draft, integrasi Sheets; log `form_deleted` tetap ada).
 - Template tidak memiliki FK ke form; `created_by` restrict. Menghapus template tidak mengubah form yang pernah dibuat darinya.
 - Submission soft delete; `submission_revisions` dan `files` tidak ikut terhapus.
-- Draft cascade saat user/form dihapus secara teknis (tidak ada UI hapus untuk form).
+- Draft cascade saat user/form dihapus secara teknis.
 - Master wilayah tidak diubah lewat UI.
 
 ## 4. Invariant data

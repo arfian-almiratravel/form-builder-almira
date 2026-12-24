@@ -8,6 +8,7 @@ import {
     FileText,
     Loader2,
     Settings2,
+    Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -39,6 +40,11 @@ import {
 import { copyTextToClipboard, formPublicUrl } from '@/lib/clipboard';
 import { apiJson, flattenApiErrors } from '@/lib/http';
 import { formatDateTime } from '@/lib/format';
+import {
+    NETWORK_ERROR_MESSAGE,
+    flattenInertiaErrors,
+    friendlyHttpStatusMessage,
+} from '@/lib/inertia-errors';
 import type {
     AdminFormListItem,
     AdminFormsIndexProps,
@@ -68,6 +74,7 @@ export default function AdminFormsIndex({
     templates = [],
 }: AdminFormsIndexProps) {
     const { auth } = usePage().props;
+    const canManageForms = auth.can.manageForms === true;
     const canPublishForms = auth.can.publishForms === true;
     const canManageCategories = auth.can.manageCategories === true;
     const canManageTemplates = auth.can.manageTemplates === true;
@@ -82,6 +89,12 @@ export default function AdminFormsIndex({
         useState<AdminFormListItem | null>(null);
     const [archiving, setArchiving] = useState(false);
     const [archiveErrors, setArchiveErrors] = useState<string[]>([]);
+    const [deleteTarget, setDeleteTarget] = useState<AdminFormListItem | null>(
+        null,
+    );
+    const [deleting, setDeleting] = useState(false);
+    const [deleteConfirmation, setDeleteConfirmation] = useState('');
+    const [deleteErrors, setDeleteErrors] = useState<string[]>([]);
     const [refreshing, setRefreshing] = useState(false);
     const [selectedCategory, setSelectedCategory] = useState<string>('');
 
@@ -196,6 +209,64 @@ export default function AdminFormsIndex({
                 'Gagal menyalin link. Buka form lalu salin URL dari browser.',
             );
         }
+    };
+
+    const openDelete = (form: AdminFormListItem): void => {
+        setDeleteConfirmation('');
+        setDeleteErrors([]);
+        setDeleteTarget(form);
+    };
+
+    const closeDelete = (): void => {
+        if (deleting) {
+            return;
+        }
+
+        setDeleteTarget(null);
+        setDeleteConfirmation('');
+        setDeleteErrors([]);
+    };
+
+    const confirmDelete = (): void => {
+        if (deleteTarget === null || deleting) {
+            return;
+        }
+
+        setDeleting(true);
+        setDeleteErrors([]);
+
+        router.delete(`/admin/forms/${deleteTarget.slug}`, {
+            preserveScroll: true,
+            data: { confirmation_name: deleteConfirmation },
+            onSuccess: () => {
+                setDeleteTarget(null);
+                setDeleteConfirmation('');
+                setDeleteErrors([]);
+            },
+            onError: (raw) => {
+                const messages = flattenInertiaErrors(
+                    raw as unknown as Record<string, unknown>,
+                );
+                setDeleteErrors(
+                    messages.length > 0
+                        ? messages
+                        : ['Gagal menghapus form. Silakan coba lagi.'],
+                );
+            },
+            onHttpException: (response) => {
+                setDeleteErrors([friendlyHttpStatusMessage(response.status)]);
+
+                return false;
+            },
+            onNetworkError: () => {
+                setDeleteErrors([NETWORK_ERROR_MESSAGE]);
+
+                return false;
+            },
+            onFinish: () => {
+                setDeleting(false);
+            },
+        });
     };
 
     const columns: DataTableColumn<AdminFormListItem>[] = [
@@ -334,6 +405,21 @@ export default function AdminFormsIndex({
                             Arsipkan
                         </Button>
                     )}
+                    {canManageForms &&
+                        row.status === 'draft' &&
+                        row.submissions_count === 0 && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                disabled={refreshing || archiving || deleting}
+                                onClick={() => openDelete(row)}
+                            >
+                                <Trash2 aria-hidden="true" />
+                                Hapus Permanen
+                            </Button>
+                        )}
                 </div>
             ),
         },
@@ -879,6 +965,74 @@ export default function AdminFormsIndex({
                         </AlertDescription>
                     </Alert>
                 )}
+            </ConfirmDialog>
+
+            <ConfirmDialog
+                open={deleteTarget !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        closeDelete();
+                    }
+                }}
+                title="Hapus permanen form draft?"
+                description={
+                    deleteTarget
+                        ? `Form "${deleteTarget.name}" akan dihapus permanen beserta draft, aset, dan file draftnya. Tindakan ini tidak dapat dibatalkan. Form hanya dapat dihapus jika masih draft dan belum pernah memiliki submission.`
+                        : undefined
+                }
+                confirmLabel={deleting ? 'Menghapus...' : 'Ya, hapus permanen'}
+                cancelLabel="Batal"
+                destructive
+                processing={deleting}
+                confirmDisabled={
+                    deleteTarget === null ||
+                    deleteConfirmation.trim() !== deleteTarget.name
+                }
+                onConfirm={confirmDelete}
+            >
+                <div className="space-y-2">
+                    <div className="space-y-1.5">
+                        <Label htmlFor="delete-form-confirmation">
+                            Ketik nama form untuk konfirmasi
+                        </Label>
+                        <p className="text-sm text-muted-foreground">
+                            Ketik{' '}
+                            <span className="font-semibold text-foreground">
+                                {deleteTarget?.name}
+                            </span>{' '}
+                            untuk mengaktifkan tombol hapus.
+                        </p>
+                        <Input
+                            id="delete-form-confirmation"
+                            value={deleteConfirmation}
+                            onChange={(event) => {
+                                setDeleteConfirmation(event.target.value);
+                                setDeleteErrors([]);
+                            }}
+                            autoComplete="off"
+                            spellCheck={false}
+                            disabled={deleting}
+                            aria-invalid={
+                                deleteErrors.length > 0 ? true : undefined
+                            }
+                        />
+                    </div>
+
+                    {deleteErrors.length > 0 && (
+                        <Alert variant="destructive">
+                            <AlertTitle>Gagal menghapus form</AlertTitle>
+                            <AlertDescription>
+                                <ul className="list-disc space-y-1 pl-4 text-xs">
+                                    {deleteErrors.map((message, index) => (
+                                        <li key={`${index}-${message}`}>
+                                            {message}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </AlertDescription>
+                        </Alert>
+                    )}
+                </div>
             </ConfirmDialog>
         </>
     );
