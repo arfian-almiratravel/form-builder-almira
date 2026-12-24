@@ -74,7 +74,7 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
 
 - `PageHeader`: "Form" + deskripsi singkat.
 - Daftar kartu atau tabel form published: nama, deskripsi singkat, badge versi (`vN`), badge "Draft tersimpan" + waktu jika user punya draft.
-- Aksi utama: "Isi Form" atau "Lanjutkan Draft".
+- Aksi utama: "Isi Form" atau "Lanjutkan Draft", tombol **Salin Link** yang menyalin URL publik kanonik `/forms/{slug}` (absolut berdasarkan origin aplikasi) ke clipboard dengan notifikasi sukses/gagal, serta tautan "Respons" bila punya akses submission.
 - Empty state: "Belum ada form yang dipublikasikan."
 - Loading skeleton saat navigasi.
 
@@ -135,10 +135,10 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
 ### 3.7 `/admin/forms` — Kelola form (Admin)
 
 - Header + tombol "Buat Form". Dialog berisi pilihan **Template** ("Form Kosong" atau template tersimpan), **Kategori** (kategori aktif), dan **Nama form**; jika template dipilih tampilkan keterangan bahwa bagian/field/pengaturan/aset disalin dan judul header diganti nama form baru.
-- Tabel/kartu: nama, kategori, status badge (`Draft`/`Published`/`Archived`), versi published, jumlah submission, terakhir diperbarui, aksi: "Respons", "Buka Builder" (atau "Lihat" jika archived), "Jadikan Template", "Spreadsheet" (membuka pengaturan integrasi Google Sheets), "Arsipkan" (konfirmasi; untuk form published/draft) — aksi arsip tidak wajib untuk archived.
+- Tabel/kartu: nama, kategori, status badge (`Draft`/`Published`/`Archived`), versi published, jumlah submission, terakhir diperbarui, aksi: "Respons", **"Salin Link"** (hanya form `published`; menyalin URL publik `/forms/{slug}` ke clipboard dengan toast), "Buka Builder" (atau "Lihat" jika archived), "Jadikan Template", "Spreadsheet" (membuka pengaturan integrasi Google Sheets), "Google Tag Manager" (membuka pengaturan integrasi GTM), "Arsipkan" (konfirmasi; untuk form published/draft) — aksi arsip tidak wajib untuk archived.
 - Aksi "Jadikan Template" membuka dialog nama template (prefill nama form, wajib, unik, maks 150) + deskripsi opsional (maks 500); menyimpan draft kerja terbaru form sebagai snapshot template lalu redirect ke `/admin/templates`.
 - Form baru → redirect builder.
-- Aksi per baris mengikuti permission: "Respons" hanya `auth.can.viewSubmissions`, "Jadikan Template" hanya `auth.can.manageTemplates`, "Spreadsheet" hanya `auth.can.manageGoogleSheets`, "Arsipkan" hanya `auth.can.publishForms`; pilihan Template di dialog Buat Form hanya tampil jika `auth.can.manageTemplates`.
+- Aksi per baris mengikuti permission: "Respons" hanya `auth.can.viewSubmissions`, "Jadikan Template" hanya `auth.can.manageTemplates`, "Spreadsheet" hanya `auth.can.manageGoogleSheets`, "Google Tag Manager" hanya `auth.can.manageGoogleTagManager`, "Arsipkan" hanya `auth.can.publishForms`; pilihan Template di dialog Buat Form hanya tampil jika `auth.can.manageTemplates`. Tombol "Salin Link" hanya tampil untuk form `published` (semua pengguna yang dapat membuka Kelola Form).
 
 ### 3.8 `/admin/forms/{form}/builder` — Builder
 

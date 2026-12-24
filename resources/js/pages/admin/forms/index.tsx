@@ -2,6 +2,7 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     BookOpen,
     Code,
+    Copy,
     FilePlus2,
     FileSpreadsheet,
     FileText,
@@ -35,6 +36,7 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { copyTextToClipboard, formPublicUrl } from '@/lib/clipboard';
 import { apiJson, flattenApiErrors } from '@/lib/http';
 import { formatDateTime } from '@/lib/format';
 import type {
@@ -184,6 +186,18 @@ export default function AdminFormsIndex({
         }
     };
 
+    const copyPublicLink = async (slug: string): Promise<void> => {
+        const copied = await copyTextToClipboard(formPublicUrl(slug));
+
+        if (copied) {
+            toast.success('Link form publik disalin.');
+        } else {
+            toast.error(
+                'Gagal menyalin link. Buka form lalu salin URL dari browser.',
+            );
+        }
+    };
+
     const columns: DataTableColumn<AdminFormListItem>[] = [
         {
             key: 'name',
@@ -257,6 +271,17 @@ export default function AdminFormsIndex({
                                 <FileText aria-hidden="true" />
                                 Respons ({row.submissions_count})
                             </Link>
+                        </Button>
+                    )}
+                    {row.status === 'published' && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => void copyPublicLink(row.slug)}
+                        >
+                            <Copy aria-hidden="true" />
+                            Salin Link
                         </Button>
                     )}
                     <Button asChild variant="outline" size="sm">

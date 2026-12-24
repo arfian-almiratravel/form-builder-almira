@@ -2,11 +2,13 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     AlertCircle,
     ArrowRight,
+    Copy,
     FileText,
     LayoutGrid,
     RefreshCw,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import { EmptyState } from '@/components/app/empty-state';
 import { PageHeader } from '@/components/app/page-header';
 import { Badge } from '@/components/ui/badge';
@@ -19,6 +21,7 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { copyTextToClipboard, formPublicUrl } from '@/lib/clipboard';
 import { formatDateTime } from '@/lib/format';
 import { index } from '@/routes/forms';
 import type { FormsIndexProps } from '@/types';
@@ -74,6 +77,18 @@ export default function FormsIndex({ forms = [] }: FormsIndexProps) {
         activeCategoryId === null
             ? forms
             : forms.filter((form) => form.category?.id === activeCategoryId);
+
+    const handleCopyLink = async (slug: string): Promise<void> => {
+        const copied = await copyTextToClipboard(formPublicUrl(slug));
+
+        if (copied) {
+            toast.success('Link form publik disalin.');
+        } else {
+            toast.error(
+                'Gagal menyalin link. Buka form lalu salin URL dari browser.',
+            );
+        }
+    };
 
     useEffect(() => {
         const offStart = router.on('start', () => {
@@ -271,6 +286,22 @@ export default function FormsIndex({ forms = [] }: FormsIndexProps) {
                                                         aria-hidden="true"
                                                     />
                                                 </Link>
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                className="w-full sm:w-auto"
+                                                onClick={() =>
+                                                    void handleCopyLink(
+                                                        form.slug,
+                                                    )
+                                                }
+                                            >
+                                                <Copy
+                                                    className="size-4"
+                                                    aria-hidden="true"
+                                                />
+                                                Salin Link
                                             </Button>
                                             {canViewSubmissions && (
                                                 <Button
