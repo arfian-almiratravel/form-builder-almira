@@ -16,6 +16,8 @@ use Illuminate\Support\Str;
  * @property string $name
  * @property string|null $description
  * @property FormStatus $status
+ * @property bool $gtm_enabled
+ * @property string|null $gtm_container_id
  * @property int|null $current_version_id
  * @property int $created_by
  * @property Carbon|null $created_at
@@ -34,6 +36,8 @@ class Form extends Model
         'name',
         'description',
         'status',
+        'gtm_enabled',
+        'gtm_container_id',
         'current_version_id',
         'created_by',
     ];
@@ -46,6 +50,7 @@ class Form extends Model
         return [
             'category_id' => 'integer',
             'status' => FormStatus::class,
+            'gtm_enabled' => 'boolean',
             'current_version_id' => 'integer',
             'created_by' => 'integer',
         ];

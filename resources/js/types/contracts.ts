@@ -18,7 +18,23 @@ export type FormsIndexProps = {
     forms?: FormListItem[];
 };
 
-/** Props `GET /forms/{form}/fill` — docs/04-contracts.md §5 */
+export type GtmEventPayload = {
+    event: 'Almira.FormPageView' | 'Almira.FormSubmitted';
+    event_id: string;
+    form_id: number;
+    form_slug: string;
+    form_name: string;
+    page_url: string;
+};
+
+export type FormFillGtm = {
+    enabled: boolean;
+    container_id: string;
+    page_view: GtmEventPayload | null;
+    submitted_event: GtmEventPayload | null;
+};
+
+/** Props `GET /forms/{form}/fill` - docs/04-contracts.md §5 */
 export type FormFillProps = {
     form: { id: number; slug: string; name: string };
     version: { id: number; version_no: number; schema: FormSchema };
@@ -26,6 +42,7 @@ export type FormFillProps = {
     files: Record<string, FileMeta>;
     upgradeNotice: string | null;
     submitted: boolean;
+    gtm: FormFillGtm | null;
 };
 
 /** Props `GET /submissions/{submission}` — docs/04-contracts.md §6 */
@@ -186,6 +203,19 @@ export type AdminFormGoogleSheetSyncLog = {
     last_attempt_at: string | null;
     delivered_at: string | null;
     updated_at: string;
+};
+
+export type AdminFormGoogleTagManagerProps = {
+    form: {
+        id: number;
+        slug: string;
+        name: string;
+        status: 'draft' | 'published' | 'archived';
+    };
+    gtm: {
+        enabled: boolean;
+        container_id: string | null;
+    };
 };
 
 export type AdminFormGoogleSheetProps = {

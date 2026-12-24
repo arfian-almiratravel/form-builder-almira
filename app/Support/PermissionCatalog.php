@@ -26,6 +26,8 @@ final class PermissionCatalog
 
     public const GOOGLE_SHEETS_MANAGE = 'google_sheets.manage';
 
+    public const GOOGLE_TAG_MANAGER_MANAGE = 'google_tag_manager.manage';
+
     public const HISTORY_VIEW = 'history.view';
 
     /**
@@ -89,6 +91,11 @@ final class PermissionCatalog
                 'label' => 'Kelola integrasi Google Sheets',
                 'description' => 'Mengatur koneksi Google Sheets, akun Google, dan sinkronisasi.',
             ],
+            self::GOOGLE_TAG_MANAGER_MANAGE => [
+                'group' => 'Integrasi',
+                'label' => 'Kelola integrasi Google Tag Manager',
+                'description' => 'Mengatur Container ID dan status Google Tag Manager pada form publik.',
+            ],
             self::HISTORY_VIEW => [
                 'group' => 'Administrasi',
                 'label' => 'Lihat riwayat aktivitas',
@@ -120,6 +127,7 @@ final class PermissionCatalog
             self::USERS_MANAGE,
             self::ROLES_MANAGE,
             self::GOOGLE_SHEETS_MANAGE,
+            self::GOOGLE_TAG_MANAGER_MANAGE,
             self::HISTORY_VIEW,
         ];
     }

@@ -1,5 +1,11 @@
 import type { Auth, Flash } from '@/types/auth';
 
+declare global {
+    interface Window {
+        dataLayer?: Array<Record<string, unknown>>;
+    }
+}
+
 declare module 'react' {
     interface InputHTMLAttributes<T> {
         passwordrules?: string;

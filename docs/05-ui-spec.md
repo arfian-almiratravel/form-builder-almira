@@ -94,6 +94,7 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
 - Kirim: validasi client (Zod + conditional) → jika valid buka **Dialog konfirmasi** ("Kirim jawaban final? Setelah dikirim, perubahan berikutnya akan tercatat sebagai revisi."); kirim `POST /forms/{form}/submit` dengan `{answers, idempotency_key}`. Tombol disabled selama processing. Jika server mengembalikan error validasi, petakan ke field dan scroll ke error pertama.
 - Unsaved changes: peringatan sebelum meninggalkan halaman (beforeunload dan/atau Inertia confirm) bila ada perubahan belum disimpan.
 - Setelah sukses: user login diarahkan ke detail submission; tamu diarahkan ke `/forms/{slug}?submitted=1` yang menampilkan halaman sukses (pesan sukses form).
+- **Google Tag Manager (opsional, khusus tamu)**: jika integrasi GTM form aktif, snippet resmi GTM dimuat server-side di `<head>` dan `<noscript>` awal `<body>` hanya untuk pengunjung tamu. Halaman normal mengirim event `Almira.FormPageView` sekali ke `dataLayer`; halaman sukses `?submitted=1` tidak mengirim page view tetapi mengirim `Almira.FormSubmitted` sekali jika sebelumnya submit tamu baru berhasil. User login tidak memuat GTM/event. Payload event hanya metadata form dan `event_id`, tanpa jawaban/PII.
 
 ### 3.4 `/submissions` — Daftar submission
 
@@ -219,6 +220,13 @@ Layout 3 panel (desktop):
 - **Log Sinkronisasi**: maksimal 50 log terbaru koneksi terpilih: Submission, Waktu submit, Status (`Menunggu`/`Delivered`/`Gagal`/`Dihapus dari sheet`), Percobaan, Error terakhir, Terakhir dicoba, tombol **Kirim ulang**.
 - Aktivasi hanya berhasil jika koneksi/tab/header/izin tulis valid; kegagalan menampilkan error di field dan tidak mengaktifkan koneksi. Opsi backfill menjadwalkan Sync semua otomatis saat aktivasi/perubahan konfigurasi.
 
+### 3.12a `/admin/forms/{form}/integrations/google-tag-manager` - Integrasi Google Tag Manager (Admin)
+
+- Diakses dari aksi **Google Tag Manager** di baris Kelola Form (butuh permission `google_tag_manager.manage`; tanpa permission tombol tidak tampil dan route ditolak 403). Halaman terpisah, bukan di dalam builder.
+- Header + tombol kembali ke Kelola Form; Alert peringatan keamanan & privasi (GTM mengeksekusi script pihak ketiga, tidak ada banner consent bawaan, Admin bertanggung jawab, snippet hanya untuk tamu di halaman publik, jangan mengirim jawaban/PII ke dataLayer) dan Alert bila form belum `published`.
+- Form pengaturan: checkbox **Aktifkan Google Tag Manager untuk form ini**, input **GTM Container ID** (format `GTM-XXXXXXX`, otomatis uppercase, tanpa input script), tombol **Simpan Pengaturan**, status tersimpan (Aktif/Nonaktif + ID). Pesan validasi tampil di field/alert.
+- Panduan singkat di halaman: cara menyalin Container ID dari GTM, membuat trigger Custom Event `Almira.FormPageView` dan `Almira.FormSubmitted`, memasang tag Google Ads/GA4/Meta Pixel, dan menguji lewat GTM Preview/Tag Assistant di jendela incognito. Daftar event menjelaskan kapan masing-masing dikirim dan payload aman yang tersedia.
+
 ## 4. Komponen renderer per field
 
 | Tipe                      | Komponen                                    | Catatan                                                                     |
@@ -237,7 +245,7 @@ Layout 3 panel (desktop):
 ## 5. State wajib di setiap halaman
 
 - Loading (skeleton/spinner), empty state dengan penjelasan + aksi, error state (pesan + retry bila relevan), success toast, disabled/processing state, permission-denied (403) tidak menampilkan aksi terlarang.
-- Aksi mengikuti `auth.can`: Hapus/Pulihkan/filter sampah hanya `deleteSubmissions`; Edit hanya `editSubmissions`; Export hanya `exportSubmissions`; menu dan aksi admin sesuai permission masing-masing (`manageForms`, `publishForms`, `manageCategories`, `manageTemplates`, `manageUsers`, `manageRoles`, `manageGoogleSheets`). Backend tetap menolak 403 meski UI dilewati.
+- Aksi mengikuti `auth.can`: Hapus/Pulihkan/filter sampah hanya `deleteSubmissions`; Edit hanya `editSubmissions`; Export hanya `exportSubmissions`; menu dan aksi admin sesuai permission masing-masing (`manageForms`, `publishForms`, `manageCategories`, `manageTemplates`, `manageUsers`, `manageRoles`, `manageGoogleSheets`, `manageGoogleTagManager`). Backend tetap menolak 403 meski UI dilewati.
 - Jangan menampilkan data/server error mentah (stack trace) ke pengguna; gunakan pesan yang ramah.
 
 ## 6. Aksesibilitas

@@ -31,6 +31,7 @@ export type AuthCan = {
     manageUsers: boolean;
     manageRoles: boolean;
     manageGoogleSheets: boolean;
+    manageGoogleTagManager: boolean;
     viewHistory: boolean;
 };
 

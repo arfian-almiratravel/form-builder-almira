@@ -34,6 +34,7 @@ type SharedProps = {
             manageUsers: boolean; // users.manage
             manageRoles: boolean; // roles.manage
             manageGoogleSheets: boolean; // google_sheets.manage
+            manageGoogleTagManager: boolean; // google_tag_manager.manage
             viewHistory: boolean; // history.view
         };
     };
@@ -47,7 +48,7 @@ type SharedProps = {
 ```
 
 - RBAC berbasis database (`roles`, `permissions`, `permission_role`). Role Admin sistem selalu memiliki semua permission; role CS/Operasional/Manager dapat diubah Admin dan role kustom dapat dibuat lewat `/admin/roles`. Permission efektif dihitung dari role user dan `is_active=true`; frontend memakai `auth.can` untuk menampilkan/menyembunyikan aksi, backend menegakkan Gate/middleware `can:<permission>` dan Policy di setiap route admin/submission/file.
-- Area `/admin/*` memerlukan `auth` + `can:access-admin` (salah satu permission area admin) lalu middleware permission per grup: `forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `google_sheets.manage`, `users.manage`, `roles.manage`, `history.view`. Route submission memakai `submissions.view`/`submissions.delete` (`view-submissions`), `submissions.export`, `submissions.edit`, `submissions.delete`.
+- Area `/admin/*` memerlukan `auth` + `can:access-admin` (salah satu permission area admin) lalu middleware permission per grup: `forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `google_sheets.manage`, `google_tag_manager.manage`, `users.manage`, `roles.manage`, `history.view`. Route submission memakai `submissions.view`/`submissions.delete` (`view-submissions`), `submissions.export`, `submissions.edit`, `submissions.delete`.
 - Default role: Admin (semua), CS (`submissions.view`, `submissions.export`, `submissions.edit`), Operasional (`forms.manage`, `forms.publish`, `submissions.view`, `submissions.export`, `submissions.edit`, `submissions.delete`), Manager (permission Operasional + `forms.categories.manage`, `forms.templates.manage`, `history.view`).
 - Halaman `/submissions` dan `/forms/{form}/submissions` dapat diakses jika user punya `submissions.view` atau `submissions.delete`; filter `trashed` dan aksi hapus/restore khusus `submissions.delete`; edit khusus `submissions.edit`; export khusus `submissions.export`.
 - Penanda **"Baru"** (`is_new`) dihitung per user yang punya akses daftar submission (permission `submissions.view` atau `submissions.delete`): submission aktif (tidak terhapus), `submitted_at >= users.submissions_new_since`, bukan buatan user itu sendiri (`created_by != user.id`; submission tamu dihitung baru), dan belum punya baris `submission_reads` untuk user tersebut. Membuka detail/edit menandai dibaca untuk user itu saja; submission milik sendiri otomatis ditandai dibaca; edit tidak menghidupkan kembali penanda; restore menandai dibaca untuk semua user; submission terhapus tidak dihitung. `submissionNewCount` adalah jumlah total penanda baru user tersebut dan ditampilkan sebagai badge menu **Semua Submission**.
@@ -123,7 +124,7 @@ Diurutkan berdasarkan `name`. Parent code yang tidak ada → `data: []`.
 
 ## 4. Admin - form dan builder
 
-Akses route di bagian ini serta 6A–6C mengikuti permission (`forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `google_sheets.manage`); secara default role Admin memiliki semuanya, Operasional memiliki `forms.manage` + `forms.publish`, Manager memiliki keduanya ditambah `forms.categories.manage` + `forms.templates.manage`.
+Akses route di bagian ini serta 6A-6D mengikuti permission (`forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `google_sheets.manage`, `google_tag_manager.manage`); secara default role Admin memiliki semuanya, Operasional memiliki `forms.manage` + `forms.publish`, Manager memiliki keduanya ditambah `forms.categories.manage` + `forms.templates.manage`.
 
 Catatan: parameter route `{form}` pada semua endpoint form adalah **slug** form (contoh `form-request-private`), bukan ID numerik. Slug dibuat dari `name` saat form dibuat dan unik.
 
@@ -401,6 +402,21 @@ props = {
   files: Record<string, FileMeta>   // hanya file draft user login; {} untuk tamu
   upgradeNotice: string | null      // terisi jika draft dimigrasikan ke versi baru
   submitted: boolean                // true saat ?submitted=1 (halaman sukses)
+  gtm: {                            // null jika GTM form nonaktif/tidak valid atau user login (bukan tamu)
+    enabled: boolean
+    container_id: string            // format GTM-XXXXXXX
+    page_view: GtmEventPayload | null      // Almira.FormPageView; null di halaman sukses
+    submitted_event: GtmEventPayload | null // Almira.FormSubmitted; hanya sekali dari flash sesi
+  } | null
+}
+
+type GtmEventPayload = {
+  event: 'Almira.FormPageView' | 'Almira.FormSubmitted'
+  event_id: string                  // UUID untuk dedup
+  form_id: number
+  form_slug: string
+  form_name: string
+  page_url: string                  // URL publik tanpa query string
 }
 ```
 
@@ -412,6 +428,7 @@ props = {
 - Tamu (tanpa login) tidak memakai draft server: `draft=null`, `files={}`, `upgradeNotice=null`; isian disimpan di `localStorage` browser (termasuk `guest_token` acak per form). User login tetap memakai draft server.
 - Halaman publik tidak menambah field metadata otomatis; identitas pengisi (mis. nama/No. WhatsApp) dibuat manual oleh Admin sebagai field form biasa. Halaman publik memakai honeypot anti-bot serta `noindex, nofollow`.
 - Tamu yang berhasil submit diarahkan ke `/forms/{slug}?submitted=1` (halaman sukses); user login tetap ke `submissions.show`.
+- **Google Tag Manager**: hanya untuk form `published` dengan `gtm_enabled=true` dan `gtm_container_id` valid, serta **hanya untuk pengunjung tamu (tanpa login)**. Snippet resmi GTM (`<script>` di `<head>` + `<noscript>` di awal `<body>`) dirender server-side dari prop `gtm` dan tidak pernah dimuat di builder, preview, daftar form internal, submission internal, login, atau untuk user yang login. Event `Almira.FormPageView` dipush ke `dataLayer` sekali saat halaman form normal terbuka (bukan pada `?submitted=1`); `Almira.FormSubmitted` hanya disimpan sebagai flash sesi saat `SubmissionService::submit` mengembalikan `status=created` untuk tamu dan GTM aktif, lalu dikonsumsi sekali oleh `GET /forms/{slug}?submitted=1`. Event tidak dikirim saat validasi gagal, retry idempotent (`existing`), reload halaman sukses, atau submit/edit oleh user login. Payload hanya `event`, `event_id`, `form_id`, `form_slug`, `form_name`, `page_url` (tanpa jawaban/PII). Halaman sukses tetap memuat container GTM agar event submitted dapat diproses.
 
 ### `PUT /forms/{form}/draft` - `forms.draft.save`
 
@@ -712,6 +729,29 @@ Perilaku sinkronisasi:
 - Email `FormSheetSyncFailedMail` dikirim ke Admin pembuat koneksi hanya saat koneksi berubah dari tidak gagal menjadi gagal; kegagalan berulang tidak mengirim email baru sampai ada sinkronisasi sukses.
 - Koneksi `oauth` memakai access token akun Google; token di-refresh otomatis saat kedaluwarsa. Jika refresh gagal/izin dicabut, akun ditandai `needs_reconnect_at`, koneksi gagal dengan pesan untuk menghubungkan ulang akun Google.
 
+## 6D. Admin - integrasi Google Tag Manager
+
+Integrasi terstruktur per form tanpa input script/OAuth/API key: Admin hanya mengisi toggle aktif dan **GTM Container ID**. Permission: `google_tag_manager.manage` (grup Integrasi; default hanya role Admin). CS/guest ditolak dari route admin (403/redirect login). Snippet GTM resmi dipasang aplikasi; lihat perilaku pemuatan dan event di `GET /forms/{form}` (`forms.fill`).
+
+### `GET /admin/forms/{form}/integrations/google-tag-manager` — `admin.forms.google-tag-manager.edit`
+
+Halaman: `admin/forms/google-tag-manager`. Permission: `google_tag_manager.manage`. Props:
+
+```ts
+props = {
+  form: { id: number; slug: string; name: string; status: 'draft' | 'published' | 'archived' };
+  gtm: { enabled: boolean; container_id: string | null };
+}
+```
+
+### `PUT /admin/forms/{form}/integrations/google-tag-manager` — `admin.forms.google-tag-manager.update`
+
+Inertia. Permission: `google_tag_manager.manage`. Body `{ enabled: boolean, container_id: string | null }`.
+
+- `container_id` di-trim dan dinormalisasi ke huruf kapital; format wajib `^GTM-[A-Z0-9]{7}$`. Jika `enabled=true`, `container_id` wajib diisi; jika `enabled=false`, boleh kosong/null atau tetap menyimpan ID valid yang ada. Error validasi pada `container_id`/`enabled`.
+- Menyimpan `forms.gtm_enabled` + `forms.gtm_container_id` (tidak membuat versi/schema baru, tidak menyalin ke template); activity log `form_gtm_updated` dengan metadata aman `form_id`, `gtm_enabled`, `gtm_container_id`.
+- Sukses redirect ke halaman edit dengan `flash.success = "Integrasi Google Tag Manager diaktifkan."` atau `"Integrasi Google Tag Manager disimpan (nonaktif)."`.
+
 ## 7. Admin - pengguna, role, dan undangan
 
 Semua route di bagian ini memakai prefix `/admin` dan middleware `auth`, user aktif, serta permission grup (`users.manage` untuk pengguna/undangan, `roles.manage` untuk role). User tanpa permission → 403.
@@ -860,7 +900,7 @@ props = {
 };
 ```
 
-Log yang ditampilkan mencakup aksi form (`form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`), template (`template_created`, `template_used`, `template_updated`, `template_deleted`), submission (`submission_submitted`, `submission_edited`, `submission_deleted`, `submission_restored`, `submission_exported`), pengguna/undangan, role, email konfirmasi, sinkronisasi Google Sheets, dan 2FA (`two_factor_enabled`, `two_factor_switched`, `two_factor_disabled`, `two_factor_recovery_used`, `two_factor_recovery_regenerated`, `two_factor_reset`, `two_factor_email_failed`). `subject_url` hanya diisi jika viewer punya permission untuk membuka objek tersebut (`forms.manage`, `submissions.view`/`submissions.delete`, `users.manage`, `roles.manage`, `forms.templates.manage`). Migration backfill menambahkan log `form_created` untuk form lama yang belum punya log tersebut dengan waktu pembuatan asli dan `metadata.backfilled=true`.
+Log yang ditampilkan mencakup aksi form (`form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`), template (`template_created`, `template_used`, `template_updated`, `template_deleted`), submission (`submission_submitted`, `submission_edited`, `submission_deleted`, `submission_restored`, `submission_exported`), pengguna/undangan, role, email konfirmasi, sinkronisasi Google Sheets, integrasi Google Tag Manager (`form_gtm_updated`), dan 2FA (`two_factor_enabled`, `two_factor_switched`, `two_factor_disabled`, `two_factor_recovery_used`, `two_factor_recovery_regenerated`, `two_factor_reset`, `two_factor_email_failed`). `subject_url` hanya diisi jika viewer punya permission untuk membuka objek tersebut (`forms.manage`, `submissions.view`/`submissions.delete`, `users.manage`, `roles.manage`, `forms.templates.manage`). Migration backfill menambahkan log `form_created` untuk form lama yang belum punya log tersebut dengan waktu pembuatan asli dan `metadata.backfilled=true`.
 
 ## 8. Ringkasan route name
 
@@ -919,6 +959,9 @@ admin.google.accounts.disconnect
 admin.google.picker-token
 admin.google.spreadsheets.sheets
 admin.google.spreadsheets.store
+
+admin.forms.google-tag-manager.edit
+admin.forms.google-tag-manager.update
 
 admin.users.index
 admin.users.store

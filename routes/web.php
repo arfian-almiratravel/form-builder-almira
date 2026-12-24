@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\FormAssetController;
 use App\Http\Controllers\Admin\FormCategoryController;
 use App\Http\Controllers\Admin\FormController;
 use App\Http\Controllers\Admin\FormGoogleSheetController;
+use App\Http\Controllers\Admin\FormGoogleTagManagerController;
 use App\Http\Controllers\Admin\FormTemplateController;
 use App\Http\Controllers\Admin\GoogleOAuthController;
 use App\Http\Controllers\Admin\GooglePickerController;
@@ -192,6 +193,13 @@ Route::middleware(['auth', 'can:access-admin'])->prefix('admin')->group(function
         Route::post('/integrations/google/accounts/{account}/spreadsheets', [GooglePickerController::class, 'storeSpreadsheet'])
             ->whereNumber('account')
             ->name('admin.google.spreadsheets.store');
+    });
+
+    Route::middleware('can:google_tag_manager.manage')->group(function () {
+        Route::get('/forms/{form}/integrations/google-tag-manager', [FormGoogleTagManagerController::class, 'edit'])
+            ->name('admin.forms.google-tag-manager.edit');
+        Route::put('/forms/{form}/integrations/google-tag-manager', [FormGoogleTagManagerController::class, 'update'])
+            ->name('admin.forms.google-tag-manager.update');
     });
 
     Route::middleware('can:users.manage')->group(function () {

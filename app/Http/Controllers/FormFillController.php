@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\DraftService;
 use App\Services\FileStorageService;
 use App\Services\FormSchemaReader;
+use App\Services\GoogleTagManagerService;
 use App\Services\SubmissionService;
 use App\Support\Iso8601;
 use Illuminate\Http\JsonResponse;
@@ -27,7 +28,10 @@ use Inertia\Response;
 
 class FormFillController extends Controller
 {
-    public function __construct(private readonly FormSchemaReader $reader) {}
+    public function __construct(
+        private readonly FormSchemaReader $reader,
+        private readonly GoogleTagManagerService $gtm,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -91,6 +95,7 @@ class FormFillController extends Controller
         $this->ensureFillable($form);
         $published = $this->publishedVersion($form);
         $user = $request->user();
+        $submitted = $request->boolean('submitted');
         $migration = ['draft' => null, 'migrated' => false];
         $draftPayload = null;
         $filesPayload = [];
@@ -125,6 +130,10 @@ class FormFillController extends Controller
             }
         }
 
+        $gtmSubmittedEvent = $user === null
+            ? $request->session()->pull('gtm_submitted_event')
+            : null;
+
         return Inertia::render('forms/fill', [
             'form' => [
                 'id' => $form->id,
@@ -139,7 +148,10 @@ class FormFillController extends Controller
             'draft' => $draftPayload,
             'files' => $filesPayload === [] ? (object) [] : $filesPayload,
             'upgradeNotice' => $migration['migrated'] ? DraftService::UPGRADE_NOTICE : null,
-            'submitted' => $request->boolean('submitted'),
+            'submitted' => $submitted,
+            'gtm' => $user === null
+                ? $this->gtm->fillProps($form, $submitted, $gtmSubmittedEvent)
+                : null,
         ]);
     }
 
@@ -210,6 +222,10 @@ class FormFillController extends Controller
         );
 
         if ($actor === null) {
+            if ($result['status'] === 'created' && $this->gtm->isConfigured($form)) {
+                $request->session()->flash('gtm_submitted_event', $this->gtm->submittedEvent($form));
+            }
+
             return redirect()
                 ->route('forms.fill', ['form' => $form, 'submitted' => 1])
                 ->with(

@@ -17,6 +17,7 @@ import {
     serializeAnswers,
     validateAnswers,
 } from '@/lib/form-answers';
+import { pushGtmEvent } from '@/lib/gtm';
 import { ApiError, apiJson, getCookie } from '@/lib/http';
 import { isAnswerableField, settingsFromSchema } from '@/lib/schema-utils';
 import type { AnswerValue, Answers, FileMeta, FormFillProps } from '@/types';
@@ -307,6 +308,7 @@ export default function FormFill({
     files,
     upgradeNotice,
     submitted,
+    gtm,
 }: FormFillProps) {
     const schema = version.schema;
     const settings = useMemo(() => settingsFromSchema(schema), [schema]);
@@ -400,6 +402,20 @@ export default function FormFill({
         savedSnapshotRef.current = savedSnapshot;
         dirtyRef.current = dirty;
     }, [answers, fileMeta, savedSnapshot, dirty]);
+
+    useEffect(() => {
+        if (!gtm?.enabled) {
+            return;
+        }
+
+        if (gtm.page_view !== null) {
+            pushGtmEvent(gtm.page_view);
+        }
+
+        if (gtm.submitted_event !== null) {
+            pushGtmEvent(gtm.submitted_event);
+        }
+    }, [gtm]);
 
     const fieldIdsInSchema = useMemo(
         () => new Set(answerableFieldList(schema).map((field) => field.id)),

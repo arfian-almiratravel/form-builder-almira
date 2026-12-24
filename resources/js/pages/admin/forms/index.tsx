@@ -1,6 +1,7 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     BookOpen,
+    Code,
     FilePlus2,
     FileSpreadsheet,
     FileText,
@@ -69,6 +70,7 @@ export default function AdminFormsIndex({
     const canManageCategories = auth.can.manageCategories === true;
     const canManageTemplates = auth.can.manageTemplates === true;
     const canManageGoogleSheets = auth.can.manageGoogleSheets === true;
+    const canManageGoogleTagManager = auth.can.manageGoogleTagManager === true;
     const canViewSubmissions = auth.can.viewSubmissions === true;
 
     const [createOpen, setCreateOpen] = useState(false);
@@ -283,6 +285,16 @@ export default function AdminFormsIndex({
                             >
                                 <FileSpreadsheet aria-hidden="true" />
                                 Spreadsheet
+                            </Link>
+                        </Button>
+                    )}
+                    {canManageGoogleTagManager && (
+                        <Button asChild variant="outline" size="sm">
+                            <Link
+                                href={`/admin/forms/${row.slug}/integrations/google-tag-manager`}
+                            >
+                                <Code aria-hidden="true" />
+                                Google Tag Manager
                             </Link>
                         </Button>
                     )}
