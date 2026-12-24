@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\User;
+use App\Services\SubmissionReadService;
 use App\Support\PermissionCatalog;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -67,6 +68,13 @@ class HandleInertiaRequests extends Middleware
                     'viewHistory' => $user?->hasPermission(PermissionCatalog::HISTORY_VIEW) ?? false,
                 ],
             ],
+            'submissionNewCount' => function () use ($user): int {
+                if (! $user instanceof User) {
+                    return 0;
+                }
+
+                return app(SubmissionReadService::class)->unreadCountFor($user);
+            },
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

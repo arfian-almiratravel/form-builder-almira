@@ -112,6 +112,14 @@ export function InvitationStatusBadge({
     );
 }
 
+export function NewSubmissionBadge({ className }: { className?: string }) {
+    return (
+        <Badge variant="warning" className={cn('font-semibold', className)}>
+            Baru
+        </Badge>
+    );
+}
+
 export function VersionBadge({
     versionNo,
     className,

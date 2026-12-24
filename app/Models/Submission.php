@@ -28,6 +28,7 @@ use Illuminate\Support\Carbon;
  * @property-read User|null $creator
  * @property-read User|null $lastEditor
  * @property-read Collection<int, SubmissionRevision> $revisions
+ * @property-read Collection<int, SubmissionRead> $reads
  * @property-read Collection<int, File> $files
  */
 class Submission extends Model
@@ -119,6 +120,14 @@ class Submission extends Model
     public function revisions(): HasMany
     {
         return $this->hasMany(SubmissionRevision::class)->orderBy('revision_no');
+    }
+
+    /**
+     * @return HasMany<SubmissionRead, $this>
+     */
+    public function reads(): HasMany
+    {
+        return $this->hasMany(SubmissionRead::class);
     }
 
     /**

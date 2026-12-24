@@ -3,12 +3,13 @@ import {
     SidebarGroup,
     SidebarGroupLabel,
     SidebarMenu,
+    SidebarMenuBadge,
     SidebarMenuButton,
     SidebarMenuItem,
     useSidebar,
 } from '@/components/ui/sidebar';
 import { useCurrentUrl } from '@/hooks/use-current-url';
-import { toUrl } from '@/lib/utils';
+import { cn, toUrl } from '@/lib/utils';
 import type { NavItem } from '@/types';
 
 export function NavMain({
@@ -35,14 +36,32 @@ export function NavMain({
                 <SidebarMenu>
                     {items.map((item) => {
                         const active = item.isActive ?? isActive(item);
+                        const badge =
+                            typeof item.badge === 'number' && item.badge > 0
+                                ? item.badge
+                                : null;
+                        const badgeLabel =
+                            badge !== null
+                                ? badge > 99
+                                    ? '99+'
+                                    : String(badge)
+                                : null;
 
                         return (
                             <SidebarMenuItem key={item.title}>
                                 <SidebarMenuButton
                                     asChild
                                     isActive={active}
-                                    tooltip={{ children: item.title }}
-                                    className="data-[active=true]:shadow-[inset_3px_0_0_var(--primary)]"
+                                    tooltip={{
+                                        children:
+                                            badge !== null
+                                                ? `${item.title} (${badge} baru)`
+                                                : item.title,
+                                    }}
+                                    className={cn(
+                                        'data-[active=true]:shadow-[inset_3px_0_0_var(--primary)]',
+                                        badge !== null && 'pr-8',
+                                    )}
                                 >
                                     <Link
                                         href={item.href}
@@ -61,6 +80,15 @@ export function NavMain({
                                         <span>{item.title}</span>
                                     </Link>
                                 </SidebarMenuButton>
+                                {badgeLabel !== null && (
+                                    <SidebarMenuBadge
+                                        aria-label={`${badge} data baru`}
+                                        title={`${badge} data baru`}
+                                        className="rounded-full bg-brand-accent font-semibold text-foreground"
+                                    >
+                                        {badgeLabel}
+                                    </SidebarMenuBadge>
+                                )}
                             </SidebarMenuItem>
                         );
                     })}

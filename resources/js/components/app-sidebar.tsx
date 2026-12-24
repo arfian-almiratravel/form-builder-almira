@@ -22,7 +22,7 @@ import {
 import type { NavItem } from '@/types';
 
 export function AppSidebar() {
-    const { auth } = usePage().props;
+    const { auth, submissionNewCount } = usePage().props;
 
     const mainNavItems: NavItem[] = [
         {
@@ -37,6 +37,7 @@ export function AppSidebar() {
             title: 'Semua Submission',
             href: '/submissions',
             icon: FileText,
+            badge: submissionNewCount,
         });
     }
 

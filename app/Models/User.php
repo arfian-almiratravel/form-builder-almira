@@ -33,6 +33,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $two_factor_email_code_expires_at
  * @property Carbon|null $two_factor_email_code_sent_at
  * @property int $two_factor_email_code_attempts
+ * @property Carbon|null $submissions_new_since
  * @property string|null $remember_token
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -56,6 +57,7 @@ use Illuminate\Support\Carbon;
     'two_factor_email_code_expires_at',
     'two_factor_email_code_sent_at',
     'two_factor_email_code_attempts',
+    'submissions_new_since',
 ])]
 #[Hidden([
     'password',
@@ -95,7 +97,17 @@ class User extends Authenticatable
             'two_factor_email_code_expires_at' => 'datetime',
             'two_factor_email_code_sent_at' => 'datetime',
             'two_factor_email_code_attempts' => 'integer',
+            'submissions_new_since' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(static function (User $user): void {
+            if ($user->submissions_new_since === null) {
+                $user->submissions_new_since = Carbon::now('UTC');
+            }
+        });
     }
 
     /**

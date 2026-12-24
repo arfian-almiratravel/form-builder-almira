@@ -48,7 +48,7 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
     - Brand teks "Form Builder Almira".
     - Navigasi:
         - **Form** → `/forms` (semua user)
-        - **Submission** → `/submissions` (hanya jika `auth.can.viewSubmissions`)
+        - **Semua Submission** → `/submissions` (hanya jika `auth.can.viewSubmissions`); tampilkan badge angka `submissionNewCount` bila > 0 sebagai jumlah data baru milik user tersebut
         - **Kelola Form** → `/admin/forms` (hanya jika `auth.can.manageForms`)
         - **Kategori** → `/admin/categories` (hanya jika `auth.can.manageCategories`)
         - **Template** → `/admin/templates` (hanya jika `auth.can.manageTemplates`)
@@ -100,11 +100,12 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
 - Filter bar: Form (Select, wajib untuk export), CS (Select), Dari/Tanggal (date input), Sampai (date input), Status (khusus Admin: Aktif / Terhapus / Semua), tombol Terapkan/Reset. Filter disimpan di query string.
 - **Bar chart "Submission per Form"** (single series/bar chart biasa): batang vertikal jumlah submission per form, mengikuti filter aktif dan dihitung dari seluruh data terfilter (bukan hanya halaman tabel). Jika filter tanggal kosong, periode default 30 hari terakhir (Asia/Jakarta) dengan badge "Default 30 hari"; jika filter tanggal diisi, periode mengikuti filter. Menampilkan total submission pada periode dan empty state "Belum ada submission pada periode ini."
 - Tombol **Export Excel** dan **Export CSV** (semua user). Keduanya disabled dengan tooltip "Pilih form terlebih dahulu" sampai filter Form dipilih. Klik membuka `GET /submissions/export` dengan query filter aktif + format di tab/jendela baru (`window.location`).
-- Tabel: ID, Form (nama + versi), Pengisi, Waktu Submit, Revisi (mis. `Rev 2`), Terakhir Diedit (nama + waktu atau "—"), Aksi:
-    - "Lihat" → detail.
-    - "Edit" → halaman edit (tidak tampil untuk baris terhapus).
+- Tabel: ID (+ chip **"Baru"** jika `is_new=true`), Form (nama + versi), Pengisi, Waktu Submit, Revisi (mis. `Rev 2`), Terakhir Diedit (nama + waktu atau "—"), Aksi:
+    - "Lihat" → detail (membuka detail menandai data sudah dibaca untuk user tersebut; chip "Baru" dan badge menu berkurang sesuai jumlah data yang sudah dibaca).
+    - "Edit" → halaman edit (tidak tampil untuk baris terhapus; membuka edit juga menandai data sudah dibaca untuk user tersebut).
     - Admin pada baris terhapus: "Pulihkan".
     - Admin pada baris aktif: "Hapus" dengan dialog konfirmasi (menyebut soft delete).
+- Halaman respons per form (`/forms/{form}/submissions`) juga menampilkan chip **"Baru"** pada kolom Waktu Submit dengan aturan per-user yang sama.
 - Pagination server-side 20 baris. Empty state sesuai filter. Error filter ditampilkan di field terkait.
 - Semua CS melihat baris yang sama; jangan menyembunyikan kolom CS.
 
@@ -117,7 +118,7 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
 - File: daftar nama file + ukuran + tombol Lihat/Unduh via URL dari props.
 - Riwayat Revisi (card/timeline, terbaru di atas): nomor revisi, pelaku, waktu, alasan (jika ada), daftar perubahan `label: sebelum → sesudah`; revisi 1 ditandai "Pengiriman awal"; timeline kosong perubahan ditulis "Tidak ada perubahan nilai" (jika memungkinkan; backend hanya membuat revisi saat ada perubahan? Tidak wajib-revisi tanpa perubahan nilai tetap sah).
 - Jika `auth.can.viewHistory`, tampil card **Riwayat Aktivitas** berisi timeline aktivitas internal submission (pelaku, aksi, waktu WIB, ringkasan). Tidak tampil untuk role tanpa permission atau di form publik.
-- Semua user login dapat melihat halaman ini.
+- Semua user login dapat melihat halaman ini. Membuka halaman detail menandai submission sudah dibaca untuk user yang sedang login sehingga penanda "Baru" milik user tersebut hilang (user lain tidak terpengaruh).
 
 ### 3.6 `/submissions/{submission}/edit` — Edit submission
 

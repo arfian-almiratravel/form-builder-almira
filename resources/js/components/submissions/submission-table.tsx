@@ -5,7 +5,10 @@ import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/app/confirm-dialog';
 import { DataTable } from '@/components/app/data-table';
 import type { DataTableColumn } from '@/components/app/data-table';
-import { VersionBadge } from '@/components/app/status-badge';
+import {
+    NewSubmissionBadge,
+    VersionBadge,
+} from '@/components/app/status-badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -142,7 +145,10 @@ export function SubmissionTable({
             header: 'ID',
             render: (row) => (
                 <div className="space-y-1">
-                    <span className="font-medium">#{row.id}</span>
+                    <div className="flex flex-wrap items-center gap-1">
+                        <span className="font-medium">#{row.id}</span>
+                        {row.is_new && <NewSubmissionBadge />}
+                    </div>
                     {row.is_deleted && (
                         <div className="flex flex-wrap items-center gap-1">
                             <Badge

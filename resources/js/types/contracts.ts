@@ -226,6 +226,7 @@ export type SubmissionRow = {
     last_edited_by: { id: number; name: string } | null;
     is_deleted: boolean;
     deleted_at: string | null;
+    is_new: boolean;
 };
 
 export type PaginationMeta = {
@@ -299,6 +300,7 @@ export type FormResponseRow = {
     last_edited_by: { id: number; name: string } | null;
     is_deleted: boolean;
     deleted_at: string | null;
+    is_new: boolean;
     values: Record<string, string>;
 };
 

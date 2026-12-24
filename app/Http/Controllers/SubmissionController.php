@@ -21,6 +21,7 @@ use App\Services\FormSchemaReader;
 use App\Services\GoogleSheetSyncDispatcher;
 use App\Services\SubmissionDiffService;
 use App\Services\SubmissionExporter;
+use App\Services\SubmissionReadService;
 use App\Services\SubmissionResponseTable;
 use App\Services\SubmissionRevisionService;
 use App\Support\Iso8601;
@@ -47,10 +48,12 @@ class SubmissionController extends Controller
         private readonly SubmissionResponseTable $responseTable,
         private readonly ActivityLogger $activityLogger,
         private readonly GoogleSheetSyncDispatcher $sheetSyncDispatcher,
+        private readonly SubmissionReadService $submissionReads,
     ) {}
 
     public function index(SubmissionIndexRequest $request): Response
     {
+        $user = $this->actor($request);
         $filters = SubmissionFilters::fromValidated($request->validated());
 
         /** @var Builder<Submission> $query */
@@ -63,9 +66,12 @@ class SubmissionController extends Controller
             ->paginate(20)
             ->withQueryString();
 
+        /** @var list<Submission> $items */
+        $items = array_values($paginator->items());
+        $newIds = $this->submissionReads->newSubmissionIds($user, $items);
         $rows = [];
 
-        foreach ($paginator->items() as $submission) {
+        foreach ($items as $submission) {
             $rows[] = [
                 'id' => $submission->id,
                 'form_id' => $submission->form_id,
@@ -85,6 +91,7 @@ class SubmissionController extends Controller
                 ] : null,
                 'is_deleted' => $submission->trashed(),
                 'deleted_at' => Iso8601::utc($submission->deleted_at),
+                'is_new' => in_array($submission->id, $newIds, true),
             ];
         }
 
@@ -202,6 +209,7 @@ class SubmissionController extends Controller
 
         /** @var list<Submission> $items */
         $items = array_values($paginator->items());
+        $newIds = $this->submissionReads->newSubmissionIds($user, $items);
         $columns = $this->responseTable->columns($form->id);
         $valuesBySubmission = $this->responseTable->values($items, $columns);
 
@@ -223,6 +231,7 @@ class SubmissionController extends Controller
                 ] : null,
                 'is_deleted' => $submission->trashed(),
                 'deleted_at' => Iso8601::utc($submission->deleted_at),
+                'is_new' => in_array($submission->id, $newIds, true),
                 'values' => (object) ($valuesBySubmission[$submission->id] ?? []),
             ];
         }
@@ -328,6 +337,8 @@ class SubmissionController extends Controller
 
         Gate::authorize('view', $submission);
 
+        $this->submissionReads->markRead($submission, $user);
+
         $submission->load(['form', 'formVersion', 'creator', 'lastEditor']);
 
         $version = $submission->formVersion;
@@ -419,6 +430,8 @@ class SubmissionController extends Controller
         }
 
         Gate::authorize('update', $submission);
+
+        $this->submissionReads->markRead($submission, $user);
 
         $submission->load(['form', 'formVersion', 'creator']);
 
@@ -547,6 +560,9 @@ class SubmissionController extends Controller
             }
 
             $locked->restore();
+
+            // Restore tidak boleh memunculkan kembali tanda data baru.
+            $this->submissionReads->markReadForAllUsers($locked);
 
             $this->activityLogger->log(
                 $user,
