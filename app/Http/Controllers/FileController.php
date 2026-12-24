@@ -28,8 +28,9 @@ class FileController extends Controller
 
     public function store(StoreFileRequest $request, FileStorageService $storage): JsonResponse
     {
+        $embed = $request->boolean('embed');
         $rawUser = $request->user();
-        $user = $rawUser instanceof User ? $rawUser : null;
+        $user = $embed ? null : ($rawUser instanceof User ? $rawUser : null);
         $isGuest = $user === null;
         $validated = $request->validated();
         $guestToken = null;

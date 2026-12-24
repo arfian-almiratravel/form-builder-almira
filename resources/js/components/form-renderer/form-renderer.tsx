@@ -39,6 +39,7 @@ export type FormRendererProps = {
     formVersionId?: number | null;
     submissionId?: number | null;
     guestToken?: string | null;
+    embed?: boolean;
     beforeSections?: ReactNode;
     actions?: ReactNode;
     onChange?: (fieldId: string, value: AnswerValue) => void;
@@ -119,6 +120,7 @@ export function FormRenderer({
     formVersionId = null,
     submissionId = null,
     guestToken = null,
+    embed = false,
     beforeSections,
     actions,
     onChange,
@@ -291,6 +293,7 @@ export function FormRenderer({
                             formVersionId={formVersionId}
                             submissionId={submissionId}
                             guestToken={guestToken}
+                            embed={embed}
                             setValue={setValue}
                             onFileUploaded={onFileUploaded}
                         />
@@ -361,6 +364,7 @@ type SectionProps = {
     formVersionId: number | null;
     submissionId: number | null;
     guestToken: string | null;
+    embed: boolean;
     setValue: (fieldId: string, value: AnswerValue) => void;
     onFileUploaded?: (file: FileMeta) => void;
 };
@@ -378,6 +382,7 @@ function RendererSection({
     formVersionId,
     submissionId,
     guestToken,
+    embed,
     setValue,
     onFileUploaded,
 }: SectionProps) {
@@ -451,6 +456,7 @@ function RendererSection({
                                     formVersionId={formVersionId}
                                     submissionId={submissionId}
                                     guestToken={guestToken}
+                                    embed={embed}
                                     error={resolveFieldError(errors, field.id)}
                                     editable={editable}
                                     onValueChange={(value) =>
@@ -556,6 +562,7 @@ type AnswerableFieldProps = {
     formVersionId: number | null;
     submissionId: number | null;
     guestToken: string | null;
+    embed: boolean;
     error: string | null;
     editable: boolean;
     onValueChange: (value: AnswerValue) => void;
@@ -573,6 +580,7 @@ function RendererAnswerableField({
     formVersionId,
     submissionId,
     guestToken,
+    embed,
     error,
     editable,
     onValueChange,
@@ -955,6 +963,7 @@ function RendererAnswerableField({
                         formVersionId={formVersionId}
                         submissionId={submissionId}
                         guestToken={guestToken}
+                        embed={embed}
                         value={fileIds}
                         files={files}
                         onChange={onValueChange}

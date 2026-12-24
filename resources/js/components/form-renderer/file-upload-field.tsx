@@ -30,6 +30,7 @@ type FileUploadFieldProps = {
     formVersionId?: number | null;
     submissionId?: number | null;
     guestToken?: string | null;
+    embed?: boolean;
     field: FormField;
     value: string[];
     files: Record<string, FileMeta>;
@@ -59,6 +60,7 @@ export function FileUploadField({
     formVersionId,
     submissionId,
     guestToken = null,
+    embed = false,
     field,
     value,
     files,
@@ -192,6 +194,10 @@ export function FileUploadField({
 
                 if (guestToken !== null && guestToken !== '') {
                     formData.append('guest_token', guestToken);
+                }
+
+                if (embed) {
+                    formData.append('embed', '1');
                 }
 
                 const response = await apiUpload<UploadFileResponse>(

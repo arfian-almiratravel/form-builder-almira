@@ -27,6 +27,7 @@ class StoreFileRequest extends FormRequest
             'form_version_id' => ['required', 'integer'],
             'submission_id' => ['nullable', 'integer'],
             'guest_token' => ['nullable', 'uuid'],
+            'embed' => ['nullable', 'boolean'],
         ];
     }
 
@@ -45,6 +46,7 @@ class StoreFileRequest extends FormRequest
             'form_version_id.integer' => 'Versi form tidak valid.',
             'submission_id.integer' => 'Submission tidak valid.',
             'guest_token.uuid' => 'Token pengisi tidak valid.',
+            'embed.boolean' => 'Mode embed tidak valid.',
         ];
     }
 }

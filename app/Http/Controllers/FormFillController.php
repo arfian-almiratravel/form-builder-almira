@@ -14,6 +14,7 @@ use App\Models\SubmissionDraft;
 use App\Models\User;
 use App\Services\DraftService;
 use App\Services\FileStorageService;
+use App\Services\FormEmbedService;
 use App\Services\FormSchemaReader;
 use App\Services\GoogleTagManagerService;
 use App\Services\MetaPixelService;
@@ -33,6 +34,7 @@ class FormFillController extends Controller
         private readonly FormSchemaReader $reader,
         private readonly GoogleTagManagerService $gtm,
         private readonly MetaPixelService $metaPixel,
+        private readonly FormEmbedService $embed,
     ) {}
 
     public function index(Request $request): Response
@@ -96,7 +98,8 @@ class FormFillController extends Controller
     ): Response {
         $this->ensureFillable($form);
         $published = $this->publishedVersion($form);
-        $user = $request->user();
+        $embed = $request->boolean('embed');
+        $user = $embed ? null : $request->user();
         $submitted = $request->boolean('submitted');
         $migration = ['draft' => null, 'migrated' => false];
         $draftPayload = null;
@@ -132,11 +135,17 @@ class FormFillController extends Controller
             }
         }
 
-        $gtmSubmittedEvent = $user === null
+        $gtmSubmittedEvent = $user === null && ! $embed
             ? $request->session()->pull('gtm_submitted_event')
             : null;
-        $metaPixelSubmittedEvent = $user === null
+        $metaPixelSubmittedEvent = $user === null && ! $embed
             ? $request->session()->pull('meta_pixel_submitted_event')
+            : null;
+        $embedSubmittedEvent = $embed
+            ? $this->embed->normalizeSubmittedEvent(
+                $form,
+                $request->session()->pull('embed_submitted_event'),
+            )
             : null;
 
         return Inertia::render('forms/fill', [
@@ -154,10 +163,13 @@ class FormFillController extends Controller
             'files' => $filesPayload === [] ? (object) [] : $filesPayload,
             'upgradeNotice' => $migration['migrated'] ? DraftService::UPGRADE_NOTICE : null,
             'submitted' => $submitted,
-            'gtm' => $user === null
+            'embed' => $embed
+                ? ['submitted_event' => $embedSubmittedEvent]
+                : null,
+            'gtm' => $user === null && ! $embed
                 ? $this->gtm->fillProps($form, $submitted, $gtmSubmittedEvent)
                 : null,
-            'metaPixel' => $user === null
+            'metaPixel' => $user === null && ! $embed
                 ? $this->metaPixel->fillProps($form, $submitted, $metaPixelSubmittedEvent)
                 : null,
         ]);
@@ -200,8 +212,9 @@ class FormFillController extends Controller
     ): RedirectResponse {
         $this->ensureFillable($form);
         $this->publishedVersion($form);
+        $embed = $request->boolean('embed');
         $user = $request->user();
-        $actor = $user instanceof User ? $user : null;
+        $actor = ! $embed && $user instanceof User ? $user : null;
 
         $validated = $request->validated();
         $answers = is_array($validated['answers'] ?? null) ? $validated['answers'] : [];
@@ -231,17 +244,30 @@ class FormFillController extends Controller
 
         if ($actor === null) {
             if ($result['status'] === 'created') {
-                if ($this->gtm->isConfigured($form)) {
-                    $request->session()->flash('gtm_submitted_event', $this->gtm->submittedEvent($form));
-                }
+                if ($embed) {
+                    $request->session()->flash(
+                        'embed_submitted_event',
+                        $this->embed->submittedEvent($form),
+                    );
+                } else {
+                    if ($this->gtm->isConfigured($form)) {
+                        $request->session()->flash('gtm_submitted_event', $this->gtm->submittedEvent($form));
+                    }
 
-                if ($this->metaPixel->isConfigured($form)) {
-                    $request->session()->flash('meta_pixel_submitted_event', $this->metaPixel->submittedEvent($form));
+                    if ($this->metaPixel->isConfigured($form)) {
+                        $request->session()->flash('meta_pixel_submitted_event', $this->metaPixel->submittedEvent($form));
+                    }
                 }
             }
 
+            $redirectParams = ['form' => $form, 'submitted' => 1];
+
+            if ($embed) {
+                $redirectParams['embed'] = 1;
+            }
+
             return redirect()
-                ->route('forms.fill', ['form' => $form, 'submitted' => 1])
+                ->route('forms.fill', $redirectParams)
                 ->with(
                     $result['status'] === 'existing' ? 'info' : 'success',
                     $result['status'] === 'existing'

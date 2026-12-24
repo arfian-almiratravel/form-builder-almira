@@ -17,6 +17,7 @@ import {
     serializeAnswers,
     validateAnswers,
 } from '@/lib/form-answers';
+import { notifyEmbedSubmitted } from '@/lib/embed';
 import { pushGtmEvent } from '@/lib/gtm';
 import { ApiError, apiJson, getCookie } from '@/lib/http';
 import { trackMetaPixel } from '@/lib/meta-pixel';
@@ -311,13 +312,15 @@ export default function FormFill({
     submitted,
     gtm,
     metaPixel,
+    embed,
 }: FormFillProps) {
     const schema = version.schema;
     const settings = useMemo(() => settingsFromSchema(schema), [schema]);
     const page = usePage();
     const authUser = page.props.auth?.user ?? null;
-    const isGuest = authUser === null;
-    const authUserId = authUser?.id ?? 'guest';
+    const isEmbed = embed !== null;
+    const isGuest = isEmbed || authUser === null;
+    const authUserId = isEmbed ? 'guest' : (authUser?.id ?? 'guest');
     const guestToken = useMemo(
         () => (isGuest ? readOrCreateGuestToken(form.id) : null),
         [isGuest, form.id],
@@ -426,6 +429,12 @@ export default function FormFill({
 
         trackMetaPixel(metaPixel, form.slug);
     }, [metaPixel, form.slug]);
+
+    useEffect(() => {
+        if (embed?.submitted_event) {
+            notifyEmbedSubmitted(embed.submitted_event);
+        }
+    }, [embed?.submitted_event]);
 
     const fieldIdsInSchema = useMemo(
         () => new Set(answerableFieldList(schema).map((field) => field.id)),
@@ -904,6 +913,7 @@ export default function FormFill({
                     ...(isGuest && guestToken !== null
                         ? { guest_token: guestToken }
                         : {}),
+                    ...(isEmbed ? { embed: true } : {}),
                     website: honeypot,
                 },
                 {
@@ -949,7 +959,11 @@ export default function FormFill({
 
     const actionBar = (
         <div
-            className="sticky bottom-0 z-20 -mx-4 mt-2 border-t px-4 py-3 backdrop-blur-sm sm:static sm:mx-0 sm:rounded-xl sm:border sm:px-4 sm:py-4"
+            className={
+                isEmbed
+                    ? 'mt-2 rounded-xl border px-4 py-4'
+                    : 'sticky bottom-0 z-20 -mx-4 mt-2 border-t px-4 py-3 backdrop-blur-sm sm:static sm:mx-0 sm:rounded-xl sm:border sm:px-4 sm:py-4'
+            }
             style={{
                 backgroundColor:
                     'color-mix(in srgb, var(--form-surface) 94%, transparent)',
@@ -957,38 +971,99 @@ export default function FormFill({
                     'color-mix(in srgb, var(--form-text) 14%, transparent)',
             }}
         >
-            <div className="flex flex-col gap-2.5">
-                {statusText !== null && (
-                    <p
-                        role="status"
-                        aria-live="polite"
-                        className="text-xs font-medium"
-                        style={{ color: 'var(--form-primary)' }}
-                    >
-                        {statusText}
-                    </p>
-                )}
-                <div className="flex flex-col gap-2">
-                    <button
-                        type="submit"
-                        disabled={savingDraft || submitting}
-                        aria-busy={submitting || undefined}
-                        className="flex h-12 w-full items-center justify-center gap-2 rounded-lg px-5 text-sm font-semibold shadow-xs transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-[var(--form-primary)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-                        style={{
-                            backgroundColor: 'var(--form-primary)',
-                            color: 'var(--form-button-text)',
-                        }}
-                    >
-                        {submitting && (
-                            <Loader2
-                                className="size-4 animate-spin"
-                                aria-hidden="true"
-                            />
-                        )}
-                        {submitting ? 'Mengirim...' : submitLabel}
-                    </button>
+            {isEmbed && confirmOpen ? (
+                <div
+                    role="alertdialog"
+                    aria-modal="false"
+                    aria-labelledby="embed-submit-confirm-title"
+                    aria-describedby="embed-submit-confirm-desc"
+                    className="space-y-3"
+                >
+                    <div className="space-y-1">
+                        <p
+                            id="embed-submit-confirm-title"
+                            className="text-sm font-semibold"
+                        >
+                            Kirim jawaban final?
+                        </p>
+                        <p
+                            id="embed-submit-confirm-desc"
+                            className="text-xs leading-relaxed opacity-85"
+                        >
+                            Setelah dikirim, jawaban tidak dapat diubah oleh
+                            pengisi; perubahan hanya dapat dilakukan oleh
+                            CS/Admin.
+                        </p>
+                    </div>
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                        <button
+                            type="button"
+                            disabled={submitting}
+                            onClick={() => setConfirmOpen(false)}
+                            className="h-11 flex-1 rounded-lg border px-4 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[var(--form-primary)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                            style={{
+                                borderColor:
+                                    'color-mix(in srgb, var(--form-text) 22%, transparent)',
+                                color: 'var(--form-text)',
+                            }}
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="button"
+                            disabled={submitting}
+                            aria-busy={submitting || undefined}
+                            onClick={handleConfirmSubmit}
+                            className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold shadow-xs transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-[var(--form-primary)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                            style={{
+                                backgroundColor: 'var(--form-primary)',
+                                color: 'var(--form-button-text)',
+                            }}
+                        >
+                            {submitting && (
+                                <Loader2
+                                    className="size-4 animate-spin"
+                                    aria-hidden="true"
+                                />
+                            )}
+                            {submitting ? 'Mengirim...' : submitLabel}
+                        </button>
+                    </div>
                 </div>
-            </div>
+            ) : (
+                <div className="flex flex-col gap-2.5">
+                    {statusText !== null && (
+                        <p
+                            role="status"
+                            aria-live="polite"
+                            className="text-xs font-medium"
+                            style={{ color: 'var(--form-primary)' }}
+                        >
+                            {statusText}
+                        </p>
+                    )}
+                    <div className="flex flex-col gap-2">
+                        <button
+                            type="submit"
+                            disabled={savingDraft || submitting}
+                            aria-busy={submitting || undefined}
+                            className="flex h-12 w-full items-center justify-center gap-2 rounded-lg px-5 text-sm font-semibold shadow-xs transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-[var(--form-primary)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                            style={{
+                                backgroundColor: 'var(--form-primary)',
+                                color: 'var(--form-button-text)',
+                            }}
+                        >
+                            {submitting && (
+                                <Loader2
+                                    className="size-4 animate-spin"
+                                    aria-hidden="true"
+                                />
+                            )}
+                            {submitting ? 'Mengirim...' : submitLabel}
+                        </button>
+                    </div>
+                </div>
+            )}
         </div>
     );
 
@@ -1134,6 +1209,7 @@ export default function FormFill({
                     errors={errors}
                     formVersionId={version.id}
                     guestToken={guestToken}
+                    embed={isEmbed}
                     beforeSections={honeypotField}
                     disabled={submitting}
                     onChange={handleChange}
@@ -1143,20 +1219,22 @@ export default function FormFill({
                 />
             </div>
 
-            <ConfirmDialog
-                open={confirmOpen}
-                onOpenChange={(open) => {
-                    if (!submitting) {
-                        setConfirmOpen(open);
-                    }
-                }}
-                title="Kirim jawaban final?"
-                description="Setelah dikirim, jawaban tidak dapat diubah oleh pengisi; perubahan hanya dapat dilakukan oleh CS/Admin."
-                confirmLabel={submitting ? 'Mengirim...' : submitLabel}
-                cancelLabel="Batal"
-                onConfirm={handleConfirmSubmit}
-                processing={submitting}
-            />
+            {!isEmbed && (
+                <ConfirmDialog
+                    open={confirmOpen}
+                    onOpenChange={(open) => {
+                        if (!submitting) {
+                            setConfirmOpen(open);
+                        }
+                    }}
+                    title="Kirim jawaban final?"
+                    description="Setelah dikirim, jawaban tidak dapat diubah oleh pengisi; perubahan hanya dapat dilakukan oleh CS/Admin."
+                    confirmLabel={submitting ? 'Mengirim...' : submitLabel}
+                    cancelLabel="Batal"
+                    onConfirm={handleConfirmSubmit}
+                    processing={submitting}
+                />
+            )}
         </>
     );
 }

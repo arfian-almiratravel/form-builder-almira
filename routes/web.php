@@ -21,6 +21,7 @@ use App\Http\Controllers\RegionController;
 use App\Http\Controllers\SubmissionController;
 use App\Http\Controllers\TwoFactorChallengeController;
 use App\Http\Middleware\NoStoreResponse;
+use App\Http\Middleware\PublicFormFramePolicy;
 use App\Models\Form;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -51,7 +52,7 @@ Route::middleware([NoStoreResponse::class])->group(function () {
 });
 
 // Halaman isi form publik (tanpa login) untuk jamaah maupun CS.
-Route::middleware(['throttle:60,1', NoStoreResponse::class])->group(function () {
+Route::middleware(['throttle:60,1', NoStoreResponse::class, PublicFormFramePolicy::class])->group(function () {
     Route::get('/forms/{form}', [FormFillController::class, 'fill'])->name('forms.fill');
     Route::get('/forms/{form}/fill', fn (Form $form) => redirect()->route('forms.fill', $form))
         ->name('forms.fill.legacy');

@@ -6,6 +6,8 @@ import {
     FilePlus2,
     FileSpreadsheet,
     FileText,
+    Globe,
+    Info,
     Loader2,
     Settings2,
     Target,
@@ -39,6 +41,7 @@ import {
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { copyTextToClipboard, formPublicUrl } from '@/lib/clipboard';
+import { buildFormEmbedSnippet } from '@/lib/embed-snippet';
 import { apiJson, flattenApiErrors } from '@/lib/http';
 import { formatDateTime } from '@/lib/format';
 import {
@@ -97,6 +100,9 @@ export default function AdminFormsIndex({
     const [deleting, setDeleting] = useState(false);
     const [deleteConfirmation, setDeleteConfirmation] = useState('');
     const [deleteErrors, setDeleteErrors] = useState<string[]>([]);
+    const [embedTarget, setEmbedTarget] = useState<AdminFormListItem | null>(
+        null,
+    );
     const [refreshing, setRefreshing] = useState(false);
     const [selectedCategory, setSelectedCategory] = useState<string>('');
 
@@ -209,6 +215,27 @@ export default function AdminFormsIndex({
         } else {
             toast.error(
                 'Gagal menyalin link. Buka form lalu salin URL dari browser.',
+            );
+        }
+    };
+
+    const embedSnippet =
+        embedTarget !== null
+            ? buildFormEmbedSnippet(embedTarget.slug, embedTarget.name)
+            : '';
+
+    const copyEmbedSnippet = async (): Promise<void> => {
+        if (embedSnippet === '') {
+            return;
+        }
+
+        const copied = await copyTextToClipboard(embedSnippet);
+
+        if (copied) {
+            toast.success('Kode embed disalin.');
+        } else {
+            toast.error(
+                'Gagal menyalin kode embed. Pilih teks kode lalu salin secara manual.',
             );
         }
     };
@@ -355,6 +382,17 @@ export default function AdminFormsIndex({
                         >
                             <Copy aria-hidden="true" />
                             Salin Link
+                        </Button>
+                    )}
+                    {row.status === 'published' && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setEmbedTarget(row)}
+                        >
+                            <Globe aria-hidden="true" />
+                            Embed
                         </Button>
                     )}
                     <Button asChild variant="outline" size="sm">
@@ -1044,6 +1082,84 @@ export default function AdminFormsIndex({
                     )}
                 </div>
             </ConfirmDialog>
+
+            <Dialog
+                open={embedTarget !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setEmbedTarget(null);
+                    }
+                }}
+            >
+                <DialogContent className="max-w-2xl">
+                    <DialogHeader>
+                        <DialogTitle>Embed Form ke Landing Page</DialogTitle>
+                        <DialogDescription>
+                            Tempel kode berikut di halaman WordPress (Custom
+                            HTML block) untuk menampilkan form
+                            {embedTarget ? ` "${embedTarget.name}"` : ''}{' '}
+                            sebagai iframe. Mode embed hanya untuk tamu.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="space-y-4">
+                        <Alert>
+                            <Info aria-hidden="true" />
+                            <AlertTitle>Tracking di landing page</AlertTitle>
+                            <AlertDescription className="space-y-1.5">
+                                <p>
+                                    Di mode embed, iframe tidak memuat GTM
+                                    maupun Meta Pixel milik form. Snippet ini
+                                    meneruskan event{' '}
+                                    <code>Almira.FormSubmitted</code> ke{' '}
+                                    <code>dataLayer</code> WordPress (GTM) dan
+                                    memanggil{' '}
+                                    <code>fbq('trackCustom', ...)</code> dengan{' '}
+                                    <code>eventID</code> bila Meta Pixel
+                                    tersedia di halaman landing.
+                                </p>
+                                <p>
+                                    Hanya dapat di-embed dari{' '}
+                                    <code>https://almiratravel.co.id</code> dan
+                                    subdomainnya (
+                                    <code>https://*.almiratravel.co.id</code>
+                                    ).
+                                </p>
+                            </AlertDescription>
+                        </Alert>
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="embed-snippet">Kode Embed</Label>
+                            <Textarea
+                                id="embed-snippet"
+                                value={embedSnippet}
+                                readOnly
+                                rows={16}
+                                spellCheck={false}
+                                className="font-mono text-xs"
+                                onFocus={(event) =>
+                                    event.currentTarget.select()
+                                }
+                            />
+                        </div>
+                    </div>
+
+                    <DialogFooter>
+                        <DialogClose asChild>
+                            <Button type="button" variant="outline">
+                                Tutup
+                            </Button>
+                        </DialogClose>
+                        <Button
+                            type="button"
+                            onClick={() => void copyEmbedSnippet()}
+                        >
+                            <Copy aria-hidden="true" />
+                            Salin Kode Embed
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </>
     );
 }

@@ -423,7 +423,12 @@ props = {
     page_view: boolean              // true hanya di halaman form normal; false di halaman sukses
     submitted_event: MetaPixelSubmittedEvent | null // Almira.FormSubmitted; hanya sekali dari flash sesi
   } | null
+  embed: {                          // null di halaman standalone; objek di mode embed (?embed=1)
+    submitted_event: EmbedSubmittedEvent | null // Almira.FormSubmitted; sekali dari flash sesi (iframe tidak memuat tracking)
+  } | null
 }
+
+type EmbedSubmittedEvent = MetaPixelSubmittedEvent
 
 type MetaPixelSubmittedEvent = {
   event: 'Almira.FormSubmitted'
@@ -453,6 +458,11 @@ type GtmEventPayload = {
 - Tamu yang berhasil submit diarahkan ke `/forms/{slug}?submitted=1` (halaman sukses); user login tetap ke `submissions.show`.
 - **Google Tag Manager**: hanya untuk form `published` dengan `gtm_enabled=true` dan `gtm_container_id` valid, serta **hanya untuk pengunjung tamu (tanpa login)**. Snippet resmi GTM (`<script>` di `<head>` + `<noscript>` di awal `<body>`) dirender server-side dari prop `gtm` dan tidak pernah dimuat di builder, preview, daftar form internal, submission internal, login, atau untuk user yang login. Event `Almira.FormPageView` dipush ke `dataLayer` sekali saat halaman form normal terbuka (bukan pada `?submitted=1`); `Almira.FormSubmitted` hanya disimpan sebagai flash sesi saat `SubmissionService::submit` mengembalikan `status=created` untuk tamu dan GTM aktif, lalu dikonsumsi sekali oleh `GET /forms/{slug}?submitted=1`. Event tidak dikirim saat validasi gagal, retry idempotent (`existing`), reload halaman sukses, atau submit/edit oleh user login. Payload hanya `event`, `event_id`, `form_id`, `form_slug`, `form_name`, `page_url` (tanpa jawaban/PII). Halaman sukses tetap memuat container GTM agar event submitted dapat diproses.
 - **Meta Pixel**: aturan pemuatan sama seperti GTM (form `published`, `meta_pixel_enabled=true`, `meta_pixel_id` valid `^[0-9]{10,20}$`, hanya tamu; null untuk user login). Base code resmi Meta Pixel (`connect.facebook.net/en_US/fbevents.js`) dirender server-side di `<head>` dengan `fbq('init', PIXEL_ID)` saja; `<noscript>` image PageView dan `fbq('track', 'PageView')` hanya dipicu di halaman form normal (bukan `?submitted=1`). Event `Almira.FormSubmitted` dipanggil via `fbq('trackCustom', 'Almira.FormSubmitted', {form_id, form_slug, form_name}, {eventID: event_id})` sekali dari flash sesi saat submission tamu baru (`status=created`) berhasil; tidak dikirim saat validasi gagal, retry idempotent, reload halaman sukses, edit, atau submit user login. Payload non-PII tanpa jawaban/nama/email/HP/file. GTM dan Meta Pixel boleh aktif bersamaan; halaman sukses tetap memuat base code Pixel untuk memproses event submit tanpa PageView tambahan.
+- **Mode embed (`?embed=1`)**: untuk form `published`. Halaman selalu diperlakukan sebagai tamu (mengabaikan sesi login staf), `draft=null`, `files={}`, `upgradeNotice=null`, `gtm=null`, dan `metaPixel=null` sehingga iframe tidak memuat GTM/Meta Pixel. Route `GET /forms/{form}` mengirim header `Content-Security-Policy: frame-ancestors 'self' https://almiratravel.co.id https://*.almiratravel.co.id`; nginx tidak mengirim `X-Frame-Options` untuk path `/forms/{slug}` (halaman internal/login tetap `SAMEORIGIN`). Di mode embed, frontend tidak memicu `PageView`/`Almira.FormPageView`; setelah submit tamu baru (`status=created`) berhasil, server menyimpan flash `embed_submitted_event` (`event: 'Almira.FormSubmitted'`, `event_id` UUID, `form_id`, `form_slug`, `form_name`) yang dikonsumsi sekali oleh redirect `?submitted=1&embed=1` menjadi props `embed.submitted_event` (reload/validasi gagal/retry idempotent tidak membawa event). Frontend mengirim pesan ke halaman induk via `postMessage` (target `*`, tanpa jawaban/PII):
+    - `{ source: 'almira-form', type: 'resize', height: number }` setiap tinggi konten berubah;
+    - `{ source: 'almira-form', type: 'submitted', event: 'Almira.FormSubmitted', event_id, form_id, form_slug, form_name }` sekali per `event_id`;
+    - parent boleh mengirim `{ source: 'almira-form-parent', type: 'request-height' }`; child hanya merespons dengan mengirim ulang pesan `resize` (tanpa data sensitif).
+      Snippet embed di `/admin/forms` meneruskan event `submitted` ke `dataLayer` WordPress (GTM) dan memanggil `fbq('trackCustom', 'Almira.FormSubmitted', {...}, {eventID})` di halaman WordPress (Meta Pixel) bila tersedia.
 
 ### `PUT /forms/{form}/draft` - `forms.draft.save`
 
@@ -476,6 +486,7 @@ Body:
     "answers": {},
     "idempotency_key": "uuid-v4",
     "guest_token": "uuid-v4",
+    "embed": false,
     "website": ""
 }
 ```
@@ -493,19 +504,21 @@ Aturan:
 
 - `guest_token` wajib UUID untuk tamu; `website` honeypot harus kosong (diisi -> error validasi `website`). Identitas pengisi tidak disimpan sebagai metadata terpisah; Admin/CS dapat menambahkan field form sendiri bila diperlukan.
 - Tamu yang sukses diarahkan ke `/forms/{slug}?submitted=1` dengan `flash.success`; submission tamu memiliki `created_by=null`, `edited_by=null` di revisi 1, dan tidak mengirim email konfirmasi. Key idempotency milik tamu dicek bersama `guest_token`.
+- `embed` opsional boolean. Jika `true`, request selalu diperlakukan sebagai tamu walaupun ada sesi login, `guest_token` wajib UUID, submit sukses tamu diarahkan ke `/forms/{slug}?submitted=1&embed=1`, dan saat `status=created` hanya flash `embed_submitted_event` (bukan event GTM/Meta Pixel stand-alone). Tanpa `embed`, perilaku tamu/user login tidak berubah.
 - Transaksi: kunci draft user (jika ada) -> buat `submissions` + `submission_revisions` revisi 1 (`created_by`/`edited_by` = user atau `null`) -> ikat file -> hapus draft -> activity log -> commit -> email hanya untuk user login.
 
 ### `POST /files` - `files.store`
 
 JSON multipart. User login atau tamu (publik).
 
-| Field             | Aturan                                                                                            |
-| ----------------- | ------------------------------------------------------------------------------------------------- |
-| `file`            | Wajib; file; ukuran ≤ 4.194.304 byte; MIME harus termasuk `accept` field                          |
-| `field_id`        | Wajib; harus field `file_upload` di `form_version_id`                                             |
-| `form_version_id` | Wajib; versi form yang ada (published/archived untuk edit; published untuk draft)                 |
-| `submission_id`   | Opsional; hanya untuk user login saat edit submission aktif; tamu ditolak jika mengirim field ini |
-| `guest_token`     | Wajib UUID untuk tamu; opsional/diabaikan untuk user login; mengikat file draft ke browser tamu   |
+| Field             | Aturan                                                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `file`            | Wajib; file; ukuran ≤ 4.194.304 byte; MIME harus termasuk `accept` field                                                              |
+| `field_id`        | Wajib; harus field `file_upload` di `form_version_id`                                                                                 |
+| `form_version_id` | Wajib; versi form yang ada (published/archived untuk edit; published untuk draft)                                                     |
+| `submission_id`   | Opsional; hanya untuk user login saat edit submission aktif; tamu ditolak jika mengirim field ini                                     |
+| `guest_token`     | Wajib UUID untuk tamu; opsional/diabaikan untuk user login; mengikat file draft ke browser tamu                                       |
+| `embed`           | Opsional boolean; jika `true`, request selalu diperlakukan sebagai tamu (guest_token wajib; `submission_id` ditolak) walau user login |
 
 - Tanpa `submission_id`: file draft (`submission_id=null`), hanya boleh diakses uploader (user login via `/files/{id}`, tamu via signed URL `/guest-files/{id}?expires=...&signature=...` yang berlaku 24 jam).
 - Dengan `submission_id`: file langsung terikat submission; semua user login boleh mengakses sesuai aturan submission (submission terhapus → hanya Admin).
@@ -526,7 +539,7 @@ JSON multipart. User login atau tamu (publik).
 }
 ```
 
-- Error 422: `errors.file`, `errors.field_id`, `errors.form_version_id`, `errors.submission_id`, `errors.guest_token`.
+- Error 422: `errors.file`, `errors.field_id`, `errors.form_version_id`, `errors.submission_id`, `errors.guest_token`, `errors.embed`.
 
 ### `GET /guest-files/{file}` - `files.guest.show` dan `GET /guest-files/{file}/download` - `files.guest.download`
 

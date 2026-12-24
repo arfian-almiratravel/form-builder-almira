@@ -20,6 +20,7 @@ class SubmitFormRequest extends FormRequest
             'answers' => ['present', 'array'],
             'idempotency_key' => ['required', 'string', 'uuid'],
             'guest_token' => ['nullable', 'uuid'],
+            'embed' => ['nullable', 'boolean'],
             'website' => ['nullable', 'string', 'size:0'],
         ];
     }
@@ -36,6 +37,7 @@ class SubmitFormRequest extends FormRequest
             'idempotency_key.string' => 'Kunci pengiriman tidak valid.',
             'idempotency_key.uuid' => 'Kunci pengiriman harus berupa UUID yang valid.',
             'guest_token.uuid' => 'Token pengisi tidak valid.',
+            'embed.boolean' => 'Mode embed tidak valid.',
             'website.size' => 'Pengiriman ditolak.',
         ];
     }

@@ -42,6 +42,12 @@ export type MetaPixelSubmittedEvent = {
     form_name: string;
 };
 
+export type EmbedSubmittedEvent = MetaPixelSubmittedEvent;
+
+export type FormFillEmbed = {
+    submitted_event: EmbedSubmittedEvent | null;
+};
+
 export type FormFillMetaPixel = {
     enabled: boolean;
     pixel_id: string;
@@ -59,6 +65,7 @@ export type FormFillProps = {
     submitted: boolean;
     gtm: FormFillGtm | null;
     metaPixel: FormFillMetaPixel | null;
+    embed: FormFillEmbed | null;
 };
 
 /** Props `GET /submissions/{submission}` — docs/04-contracts.md §6 */
