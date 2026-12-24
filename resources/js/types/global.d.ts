@@ -18,7 +18,7 @@ declare module '@inertiajs/core' {
             name: string;
             auth: Auth;
             flash: Flash;
-            submissionNewCount: number;
+            submissionUnrecordedCount: number;
             sidebarOpen: boolean;
             [key: string]: unknown;
         };

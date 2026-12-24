@@ -6,7 +6,7 @@ import { ConfirmDialog } from '@/components/app/confirm-dialog';
 import { DataTable } from '@/components/app/data-table';
 import type { DataTableColumn } from '@/components/app/data-table';
 import {
-    NewSubmissionBadge,
+    SubmissionRecordingBadge,
     VersionBadge,
 } from '@/components/app/status-badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -147,7 +147,7 @@ export function SubmissionTable({
                 <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-1">
                         <span className="font-medium">#{row.id}</span>
-                        {row.is_new && <NewSubmissionBadge />}
+                        <SubmissionRecordingBadge recorded={row.is_recorded} />
                     </div>
                     {row.is_deleted && (
                         <div className="flex flex-wrap items-center gap-1">

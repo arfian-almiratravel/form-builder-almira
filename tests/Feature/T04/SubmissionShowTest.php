@@ -93,6 +93,8 @@ class SubmissionShowTest extends T04TestCase
                     'last_edited_by' => ['id' => $editor->id, 'name' => 'Pengedit'],
                     'last_edited_at' => '2026-12-17T02:00:00Z',
                     'deleted_at' => null,
+                    'recorded_at' => null,
+                    'recorded_by' => null,
                 ])
                 ->where('schema.schemaVersion', 1)
                 ->where('schema.sections.0.fields.0.id', 'fld_nama')

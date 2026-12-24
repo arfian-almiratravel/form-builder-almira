@@ -112,10 +112,21 @@ export function InvitationStatusBadge({
     );
 }
 
-export function NewSubmissionBadge({ className }: { className?: string }) {
-    return (
+export function SubmissionRecordingBadge({
+    recorded,
+    className,
+}: {
+    recorded: boolean;
+    className?: string;
+}) {
+    return recorded ? (
+        <Badge variant="success" className={cn(className)}>
+            <CheckCircle2 aria-hidden="true" />
+            Sudah Dicatat
+        </Badge>
+    ) : (
         <Badge variant="warning" className={cn('font-semibold', className)}>
-            Baru
+            Belum Dicatat
         </Badge>
     );
 }

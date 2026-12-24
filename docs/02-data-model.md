@@ -17,10 +17,8 @@ forms 1──* submission_drafts
 form_versions 1──* submission_drafts
 
 submissions 1──* submission_revisions
-submissions 1──* submission_reads
-users 1──* submission_reads
 submissions 1──* files
-users 1──* submissions (created_by, last_edited_by)
+users 1──* submissions (created_by, last_edited_by, recorded_by)
 users 1──* submission_revisions (edited_by)
 users 1──* files (uploaded_by)
 users 1──* activity_logs
@@ -35,28 +33,27 @@ provinces 1──* regencies 1──* districts 1──* villages
 
 ### 2.1 `users`
 
-| Kolom                              | Tipe                       | Aturan                                                                                                                                    |
-| ---------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                               | bigint unsigned PK         |                                                                                                                                           |
-| `name`                             | varchar(255)               | wajib                                                                                                                                     |
-| `email`                            | varchar(255)               | unique, wajib                                                                                                                             |
-| `email_verified_at`                | timestamp nullable         | terisi saat undangan diterima (verifikasi email tidak diwajibkan untuk login)                                                             |
-| `password`                         | varchar(255)               | hashed; untuk user undangan berisi nilai acak sampai password dibuat                                                                      |
-| `role_id`                          | FK `roles.id`              | wajib; restrict on delete                                                                                                                 |
-| `password_set_at`                  | timestamp nullable         | `null` = belum membuat password (masih diundang); backfill user lama                                                                      |
-| `is_active`                        | boolean                    | default `true`                                                                                                                            |
-| `two_factor_method`                | varchar(20) nullable       | metode 2FA aktif: `totp` (Google Authenticator) atau `email` (OTP Email); `null` = belum aktif                                            |
-| `two_factor_secret`                | text nullable              | secret TOTP aktif, terenkripsi (cast `encrypted`)                                                                                         |
-| `two_factor_pending_method`        | varchar(20) nullable       | metode yang sedang diaktivasi/diganti sebelum konfirmasi kode                                                                             |
-| `two_factor_pending_secret`        | text nullable              | secret TOTP sementara, terenkripsi                                                                                                        |
-| `two_factor_confirmed_at`          | timestamp nullable         | terisi saat aktivasi 2FA terkonfirmasi                                                                                                    |
-| `two_factor_recovery_codes`        | text nullable              | JSON array hash bcrypt 8 recovery code sekali pakai, terenkripsi (cast `encrypted:array`)                                                 |
-| `two_factor_email_code_hash`       | varchar(255) nullable      | hash bcrypt OTP email 6 digit yang sedang berlaku                                                                                         |
-| `two_factor_email_code_expires_at` | timestamp nullable         | kedaluwarsa kode email (5 menit)                                                                                                          |
-| `two_factor_email_code_sent_at`    | timestamp nullable         | waktu kirim terakhir untuk cooldown kirim ulang 60 detik                                                                                  |
-| `two_factor_email_code_attempts`   | unsigned tinyint default 0 | jumlah percobaan salah; kode ditolak setelah 5 percobaan                                                                                  |
-| `submissions_new_since`            | timestamp nullable         | batas bawah submission yang dihitung "baru" untuk user ini; diisi saat user dibuat dan di-backfill `NOW()` untuk user lama saat migration |
-| `remember_token`, `timestamps`     |                            | standar Laravel                                                                                                                           |
+| Kolom                              | Tipe                       | Aturan                                                                                         |
+| ---------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------- |
+| `id`                               | bigint unsigned PK         |                                                                                                |
+| `name`                             | varchar(255)               | wajib                                                                                          |
+| `email`                            | varchar(255)               | unique, wajib                                                                                  |
+| `email_verified_at`                | timestamp nullable         | terisi saat undangan diterima (verifikasi email tidak diwajibkan untuk login)                  |
+| `password`                         | varchar(255)               | hashed; untuk user undangan berisi nilai acak sampai password dibuat                           |
+| `role_id`                          | FK `roles.id`              | wajib; restrict on delete                                                                      |
+| `password_set_at`                  | timestamp nullable         | `null` = belum membuat password (masih diundang); backfill user lama                           |
+| `is_active`                        | boolean                    | default `true`                                                                                 |
+| `two_factor_method`                | varchar(20) nullable       | metode 2FA aktif: `totp` (Google Authenticator) atau `email` (OTP Email); `null` = belum aktif |
+| `two_factor_secret`                | text nullable              | secret TOTP aktif, terenkripsi (cast `encrypted`)                                              |
+| `two_factor_pending_method`        | varchar(20) nullable       | metode yang sedang diaktivasi/diganti sebelum konfirmasi kode                                  |
+| `two_factor_pending_secret`        | text nullable              | secret TOTP sementara, terenkripsi                                                             |
+| `two_factor_confirmed_at`          | timestamp nullable         | terisi saat aktivasi 2FA terkonfirmasi                                                         |
+| `two_factor_recovery_codes`        | text nullable              | JSON array hash bcrypt 8 recovery code sekali pakai, terenkripsi (cast `encrypted:array`)      |
+| `two_factor_email_code_hash`       | varchar(255) nullable      | hash bcrypt OTP email 6 digit yang sedang berlaku                                              |
+| `two_factor_email_code_expires_at` | timestamp nullable         | kedaluwarsa kode email (5 menit)                                                               |
+| `two_factor_email_code_sent_at`    | timestamp nullable         | waktu kirim terakhir untuk cooldown kirim ulang 60 detik                                       |
+| `two_factor_email_code_attempts`   | unsigned tinyint default 0 | jumlah percobaan salah; kode ditolak setelah 5 percobaan                                       |
+| `remember_token`, `timestamps`     |                            | standar Laravel                                                                                |
 
 Aturan:
 
@@ -68,7 +65,6 @@ Aturan:
 - User dengan `password_set_at=null` yang masih aktif dianggap `invited`/`expired` sesuai undangan; mengganti email/role atau mengaktifkan kembali mengirim undangan baru; menonaktifkan membatalkan undangan yang belum diterima.
 - Reset password setelah akun aktif memakai alur lupa password yang sudah ada.
 - **2FA**: role Admin dan Manager wajib mengaktifkan 2FA (`two_factor_confirmed_at` + metode valid); role lain opsional. Satu metode aktif per user (`totp` atau `email`); pengguna dapat berganti metode dengan verifikasi password saat ini + kode metode aktif (atau recovery code), dan metode email mengirim OTP ke email terdaftar. 8 recovery code dibuat saat aktivasi/penggantian/regenerasi dan hanya ditampilkan sekali. Role wajib tidak dapat menonaktifkan 2FA. Admin dengan `users.manage` dapat mereset 2FA pengguna lain (bukan diri sendiri lewat menu Pengguna). Secret, kode OTP, recovery code, dan hash tidak pernah masuk log/metadata aktivitas.
-- **Penanda data baru**: `submissions_new_since` menjadi baseline per user. User baru otomatis mendapat nilai `now()` saat dibuat; migration mengisi user lama dengan `now()` sehingga data sebelum fitur tidak ditandai baru. Submission dianggap baru untuk user jika `submitted_at >= submissions_new_since`, bukan miliknya sendiri (`created_by != user.id`; submission tamu `created_by=null` dihitung baru), belum dihapus, dan belum ada baris `submission_reads` untuk user tersebut.
 
 ### 2.1b `roles`, `permissions`, `permission_role`
 
@@ -307,22 +303,24 @@ Aturan:
 
 ### 2.7 `submissions`
 
-| Kolom                      | Tipe                   | Aturan                                                          |
-| -------------------------- | ---------------------- | --------------------------------------------------------------- |
-| `id`                       | bigint unsigned PK     |                                                                 |
-| `form_id`                  | FK `forms.id`          |                                                                 |
-| `form_version_id`          | FK `form_versions.id`  | versi saat submit pertama; tidak berubah saat edit              |
-| `created_by`               | FK `users.id` nullable | CS/Admin yang submit; `null` untuk pengisi publik (tanpa login) |
-| `guest_token`              | char(36) nullable      | token browser tamu untuk idempotency dan kepemilikan file       |
-| `submitted_at`             | timestamp              | waktu submit final pertama                                      |
-| `current_revision_no`      | unsigned int           | default 1; menunjuk revisi aktif                                |
-| `last_edited_by`           | FK `users.id` nullable |                                                                 |
-| `last_edited_at`           | timestamp nullable     |                                                                 |
-| `idempotency_key`          | char(36)               | unique; dikirim frontend saat submit                            |
-| `deleted_at`               | timestamp nullable     | soft delete (hanya Admin)                                       |
-| `created_at`, `updated_at` | timestamp              |                                                                 |
+| Kolom                      | Tipe                   | Aturan                                                           |
+| -------------------------- | ---------------------- | ---------------------------------------------------------------- |
+| `id`                       | bigint unsigned PK     |                                                                  |
+| `form_id`                  | FK `forms.id`          |                                                                  |
+| `form_version_id`          | FK `form_versions.id`  | versi saat submit pertama; tidak berubah saat edit               |
+| `created_by`               | FK `users.id` nullable | CS/Admin yang submit; `null` untuk pengisi publik (tanpa login)  |
+| `guest_token`              | char(36) nullable      | token browser tamu untuk idempotency dan kepemilikan file        |
+| `submitted_at`             | timestamp              | waktu submit final pertama                                       |
+| `current_revision_no`      | unsigned int           | default 1; menunjuk revisi aktif                                 |
+| `last_edited_by`           | FK `users.id` nullable |                                                                  |
+| `last_edited_at`           | timestamp nullable     |                                                                  |
+| `recorded_at`              | timestamp nullable     | waktu ditandai **Sudah Dicatat**; `null` = **Belum Dicatat**     |
+| `recorded_by`              | FK `users.id` nullable | pengguna yang menandai Sudah Dicatat; `null` untuk data baseline |
+| `idempotency_key`          | char(36)               | unique; dikirim frontend saat submit                             |
+| `deleted_at`               | timestamp nullable     | soft delete (hanya Admin)                                        |
+| `created_at`, `updated_at` | timestamp              |                                                                  |
 
-Index: `(form_id, submitted_at)`, `created_by`, `deleted_at`, `form_version_id`, `guest_token`.
+Index: `(form_id, submitted_at)`, `created_by`, `deleted_at`, `form_version_id`, `guest_token`, `recorded_at`.
 
 Aturan:
 
@@ -330,25 +328,8 @@ Aturan:
 - `form_version_id` tidak pernah berubah. Edit setelah form punya versi baru tetap memakai versi submission ini.
 - Soft delete hanya Admin; restore mengisi `deleted_at=null`. CS tidak dapat melihat/mengakses submission terhapus.
 - `idempotency_key` mencegah submission ganda dari double click/retry. Key yang sama oleh user yang sama (atau tamu dengan `guest_token` yang sama) mengembalikan submission yang sudah ada; key milik user/tamu lain ditolak.
-
-### 2.7a `submission_reads`
-
-| Kolom                      | Tipe                        | Aturan                                          |
-| -------------------------- | --------------------------- | ----------------------------------------------- |
-| `id`                       | bigint unsigned PK          |                                                 |
-| `submission_id`            | FK `submissions.id` cascade | submission yang dibaca                          |
-| `user_id`                  | FK `users.id` cascade       | pengguna internal yang sudah membuka submission |
-| `read_at`                  | timestamp                   | waktu pertama kali ditandai dibaca (UTC)        |
-| `created_at`, `updated_at` | timestamp                   |                                                 |
-
-Unique: `(submission_id, user_id)`. Index: `(user_id, submission_id)`.
-
-Aturan:
-
-- Baris dibuat secara idempotent (`insertOrIgnore`) saat user membuka detail `GET /submissions/{submission}` atau halaman edit `GET /submissions/{submission}/edit`, dan saat user membuat submission sendiri (pembuat otomatis dianggap sudah membaca).
-- Menandai baca tidak menghapus submission; `submission_reads` ikut terhapus bila submission/user dihapus secara teknis (cascade).
-- Restore submission membuat baris baca untuk semua user saat itu agar data yang dipulihkan tidak muncul kembali sebagai baru. Edit submission tidak mengubah `submission_reads` dan tidak menghidupkan kembali penanda baru.
-- Submission terhapus (soft delete) tidak dihitung sebagai baru dan tidak ditampilkan penandanya di filter sampah.
+- **Status pencatatan** bersifat global per submission: `recorded_at = null` berarti **Belum Dicatat** (default untuk submission baru setelah fitur aktif), `recorded_at` terisi berarti **Sudah Dicatat**. Semua user aktif dengan permission `submissions.view` atau `submissions.delete` dapat mengubah status; perubahan mengisi/mengosongkan `recorded_at` dan `recorded_by`, dicatat di activity log (`submission_recorded`/`submission_unrecorded`). Migration mengisi `recorded_at = submitted_at` untuk data lama sebagai baseline Sudah Dicatat (`recorded_by = null`). Melihat detail/edit tidak mengubah status; edit tidak mengubah status; soft delete/restore tidak mengubah status; submission terhapus tidak dihitung di badge `submissionUnrecordedCount`.
+- Tabel `submission_reads` dan kolom `users.submissions_new_since` dari fitur penanda baca per-user sudah dihapus oleh migration `2026_12_24_000016`.
 
 ### 2.8 `submission_revisions`
 
@@ -417,7 +398,7 @@ Aturan:
 
 Index: `action`, `(subject_type, subject_id)`, `created_at`.
 
-Action minimum: `form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`, `form_deleted`, `template_created`, `template_used`, `template_updated`, `template_deleted`, `submission_submitted`, `submission_edited`, `submission_deleted`, `submission_restored`, `submission_exported`, `email_queued`, `email_sent`, `email_failed`, `user_created`, `user_updated`, `user_deactivated`, `user_invitation_sent`, `user_invitation_resent`, `user_invitation_accepted`, `user_invitation_cancelled`, `user_invitation_email_failed`, `role_created`, `role_updated`, `role_deleted`, `two_factor_enabled`, `two_factor_switched`, `two_factor_disabled`, `two_factor_recovery_used`, `two_factor_recovery_regenerated`, `two_factor_reset`, `two_factor_email_failed`, `form_gtm_updated`. Riwayat aktivitas (`GET /admin/history`, permission `history.view`) menampilkan aktor, waktu, aksi, objek, dan ringkasan aman; seluruhnya internal dan tidak pernah tampil di halaman form publik. Metadata aksi 2FA hanya berisi `user_id`, `method`/`previous_method` (`totp`/`email`), tanpa secret, kode, recovery code, atau email pengguna. Metadata `form_gtm_updated` hanya berisi `form_id`, `gtm_enabled`, dan `gtm_container_id`.
+Action minimum: `form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`, `form_deleted`, `template_created`, `template_used`, `template_updated`, `template_deleted`, `submission_submitted`, `submission_edited`, `submission_recorded`, `submission_unrecorded`, `submission_deleted`, `submission_restored`, `submission_exported`, `email_queued`, `email_sent`, `email_failed`, `user_created`, `user_updated`, `user_deactivated`, `user_invitation_sent`, `user_invitation_resent`, `user_invitation_accepted`, `user_invitation_cancelled`, `user_invitation_email_failed`, `role_created`, `role_updated`, `role_deleted`, `two_factor_enabled`, `two_factor_switched`, `two_factor_disabled`, `two_factor_recovery_used`, `two_factor_recovery_regenerated`, `two_factor_reset`, `two_factor_email_failed`, `form_gtm_updated`. Riwayat aktivitas (`GET /admin/history`, permission `history.view`) menampilkan aktor, waktu, aksi, objek, dan ringkasan aman; seluruhnya internal dan tidak pernah tampil di halaman form publik. Metadata aksi 2FA hanya berisi `user_id`, `method`/`previous_method` (`totp`/`email`), tanpa secret, kode, recovery code, atau email pengguna. Metadata `form_gtm_updated` hanya berisi `form_id`, `gtm_enabled`, dan `gtm_container_id`.
 
 Metadata aman contoh: `form_id`, `submission_id`, `revision_no`, `format`, `filters_count`, `exported_rows`, `email_to_user_id`. Jangan pernah menaruh jawaban, nama file asli berisi PII? Nama file bisa PII; cukup file ID.
 

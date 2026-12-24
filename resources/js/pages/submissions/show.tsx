@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 import { ActivityHistoryCard } from '@/components/app/activity-history-card';
 import { ConfirmDialog } from '@/components/app/confirm-dialog';
 import { PageHeader } from '@/components/app/page-header';
+import { SubmissionRecordingBadge } from '@/components/app/status-badge';
 import { RevisionTimeline } from '@/components/submissions/revision-timeline';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -27,6 +28,13 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { formatDateTime, formatFileSize } from '@/lib/format';
 import {
     NETWORK_ERROR_MESSAGE,
@@ -272,9 +280,13 @@ export default function SubmissionShow({
     const canEdit = auth.can.editSubmissions === true;
     const canViewHistory = auth.can.viewHistory === true;
     const history = historyProp ?? [];
+    const isRecorded = submission.recorded_at !== null;
 
     const isDeleted =
         submission.deleted_at !== null && submission.deleted_at !== undefined;
+
+    const [recording, setRecording] = useState(false);
+    const recordingRef = useRef(false);
 
     const [deleteOpen, setDeleteOpen] = useState(false);
     const [deleting, setDeleting] = useState(false);
@@ -302,6 +314,52 @@ export default function SubmissionShow({
             offNetworkError();
         };
     }, []);
+
+    const handleRecordingChange = (value: string): void => {
+        if (recordingRef.current) {
+            return;
+        }
+
+        const nextRecorded = value === 'recorded';
+
+        if (nextRecorded === isRecorded) {
+            return;
+        }
+
+        recordingRef.current = true;
+        setRecording(true);
+
+        router.patch(
+            `/submissions/${submission.id}/recording`,
+            { recorded: nextRecorded },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onError: (raw) => {
+                    const messages = flattenInertiaErrors(
+                        raw as unknown as Record<string, unknown>,
+                    );
+                    toast.error(
+                        messages[0] ?? 'Gagal memperbarui status pencatatan.',
+                    );
+                },
+                onHttpException: (response) => {
+                    toast.error(friendlyHttpStatusMessage(response.status));
+
+                    return false;
+                },
+                onNetworkError: () => {
+                    toast.error(NETWORK_ERROR_MESSAGE);
+
+                    return false;
+                },
+                onFinish: () => {
+                    recordingRef.current = false;
+                    setRecording(false);
+                },
+            },
+        );
+    };
 
     const handleDelete = (): void => {
         if (deletingRef.current) {
@@ -401,7 +459,37 @@ export default function SubmissionShow({
             <Head title={`Submission #${submission.id}`} />
             <div className="space-y-6 p-4 md:p-6">
                 <PageHeader
-                    title={`Submission #${submission.id}`}
+                    title={
+                        <span className="flex flex-wrap items-center gap-2">
+                            <span>Submission #{submission.id}</span>
+                            <Select
+                                value={isRecorded ? 'recorded' : 'unrecorded'}
+                                onValueChange={handleRecordingChange}
+                                disabled={recording}
+                            >
+                                <SelectTrigger
+                                    size="sm"
+                                    aria-label="Status pencatatan submission"
+                                    aria-busy={recording || undefined}
+                                    className={
+                                        isRecorded
+                                            ? 'border-success/40 bg-success/10 font-medium text-success'
+                                            : 'border-brand-accent/60 bg-brand-accent/10 font-medium text-foreground'
+                                    }
+                                >
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="unrecorded">
+                                        Belum Dicatat
+                                    </SelectItem>
+                                    <SelectItem value="recorded">
+                                        Sudah Dicatat
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </span>
+                    }
                     description={
                         <span className="flex flex-wrap items-center gap-2">
                             <span className="font-medium text-foreground">
@@ -527,6 +615,27 @@ export default function SubmissionShow({
                             </MetaItem>
                             <MetaItem label="Status">
                                 <SubmissionStatusBadge deleted={isDeleted} />
+                            </MetaItem>
+                            <MetaItem label="Status Pencatatan">
+                                <span className="space-y-0.5">
+                                    <span className="block">
+                                        <SubmissionRecordingBadge
+                                            recorded={isRecorded}
+                                        />
+                                    </span>
+                                    {isRecorded && (
+                                        <span className="block text-xs font-normal text-muted-foreground">
+                                            {submission.recorded_by
+                                                ? `oleh ${submission.recorded_by.name} • `
+                                                : 'Data awal • '}
+                                            {submission.recorded_at
+                                                ? formatDateTime(
+                                                      submission.recorded_at,
+                                                  )
+                                                : ''}
+                                        </span>
+                                    )}
+                                </span>
                             </MetaItem>
                             <MetaItem label="Pengisi">
                                 {submission.created_by.name}

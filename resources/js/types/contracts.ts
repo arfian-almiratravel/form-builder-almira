@@ -71,6 +71,8 @@ export type SubmissionDetail = {
     last_edited_by: { id: number; name: string } | null;
     last_edited_at: string | null;
     deleted_at: string | null;
+    recorded_at: string | null;
+    recorded_by: { id: number; name: string } | null;
 };
 
 export type SubmissionShowProps = {
@@ -257,7 +259,7 @@ export type SubmissionRow = {
     last_edited_by: { id: number; name: string } | null;
     is_deleted: boolean;
     deleted_at: string | null;
-    is_new: boolean;
+    is_recorded: boolean;
 };
 
 export type PaginationMeta = {
@@ -331,7 +333,7 @@ export type FormResponseRow = {
     last_edited_by: { id: number; name: string } | null;
     is_deleted: boolean;
     deleted_at: string | null;
-    is_new: boolean;
+    is_recorded: boolean;
     values: Record<string, string>;
 };
 

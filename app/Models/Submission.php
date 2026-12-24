@@ -19,6 +19,8 @@ use Illuminate\Support\Carbon;
  * @property int $current_revision_no
  * @property int|null $last_edited_by
  * @property Carbon|null $last_edited_at
+ * @property Carbon|null $recorded_at
+ * @property int|null $recorded_by
  * @property string $idempotency_key
  * @property Carbon|null $deleted_at
  * @property Carbon|null $created_at
@@ -27,8 +29,8 @@ use Illuminate\Support\Carbon;
  * @property-read FormVersion $formVersion
  * @property-read User|null $creator
  * @property-read User|null $lastEditor
+ * @property-read User|null $recorder
  * @property-read Collection<int, SubmissionRevision> $revisions
- * @property-read Collection<int, SubmissionRead> $reads
  * @property-read Collection<int, File> $files
  */
 class Submission extends Model
@@ -47,6 +49,8 @@ class Submission extends Model
         'current_revision_no',
         'last_edited_by',
         'last_edited_at',
+        'recorded_at',
+        'recorded_by',
         'idempotency_key',
     ];
 
@@ -63,6 +67,8 @@ class Submission extends Model
             'current_revision_no' => 'integer',
             'last_edited_by' => 'integer',
             'last_edited_at' => 'datetime',
+            'recorded_at' => 'datetime',
+            'recorded_by' => 'integer',
             'deleted_at' => 'datetime',
         ];
     }
@@ -115,19 +121,24 @@ class Submission extends Model
     }
 
     /**
+     * @return BelongsTo<User, $this>
+     */
+    public function recordedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'recorded_by');
+    }
+
+    public function isRecorded(): bool
+    {
+        return $this->recorded_at !== null;
+    }
+
+    /**
      * @return HasMany<SubmissionRevision, $this>
      */
     public function revisions(): HasMany
     {
         return $this->hasMany(SubmissionRevision::class)->orderBy('revision_no');
-    }
-
-    /**
-     * @return HasMany<SubmissionRead, $this>
-     */
-    public function reads(): HasMany
-    {
-        return $this->hasMany(SubmissionRead::class);
     }
 
     /**

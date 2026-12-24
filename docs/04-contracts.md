@@ -43,7 +43,7 @@ type SharedProps = {
         error: string | null;
         info: string | null;
     };
-    submissionNewCount: number; // jumlah submission aktif bertanda "Baru" untuk user ini; 0 untuk guest/tanpa akses
+    submissionUnrecordedCount: number; // jumlah submission aktif berstatus "Belum Dicatat" (global); 0 untuk guest/tanpa akses
 };
 ```
 
@@ -51,7 +51,7 @@ type SharedProps = {
 - Area `/admin/*` memerlukan `auth` + `can:access-admin` (salah satu permission area admin) lalu middleware permission per grup: `forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `google_sheets.manage`, `google_tag_manager.manage`, `users.manage`, `roles.manage`, `history.view`. Route submission memakai `submissions.view`/`submissions.delete` (`view-submissions`), `submissions.export`, `submissions.edit`, `submissions.delete`.
 - Default role: Admin (semua), CS (`submissions.view`, `submissions.export`, `submissions.edit`), Operasional (`forms.manage`, `forms.publish`, `submissions.view`, `submissions.export`, `submissions.edit`, `submissions.delete`), Manager (permission Operasional + `forms.categories.manage`, `forms.templates.manage`, `history.view`).
 - Halaman `/submissions` dan `/forms/{form}/submissions` dapat diakses jika user punya `submissions.view` atau `submissions.delete`; filter `trashed` dan aksi hapus/restore khusus `submissions.delete`; edit khusus `submissions.edit`; export khusus `submissions.export`.
-- Penanda **"Baru"** (`is_new`) dihitung per user yang punya akses daftar submission (permission `submissions.view` atau `submissions.delete`): submission aktif (tidak terhapus), `submitted_at >= users.submissions_new_since`, bukan buatan user itu sendiri (`created_by != user.id`; submission tamu dihitung baru), dan belum punya baris `submission_reads` untuk user tersebut. Membuka detail/edit menandai dibaca untuk user itu saja; submission milik sendiri otomatis ditandai dibaca; edit tidak menghidupkan kembali penanda; restore menandai dibaca untuk semua user; submission terhapus tidak dihitung. `submissionNewCount` adalah jumlah total penanda baru user tersebut dan ditampilkan sebagai badge menu **Semua Submission**.
+- Status pencatatan **Belum Dicatat / Sudah Dicatat** bersifat global per submission: `submissions.recorded_at=null` berarti Belum Dicatat (default submission baru), `recorded_at` terisi + `recorded_by` berarti Sudah Dicatat. Semua user aktif dengan `submissions.view` atau `submissions.delete` dapat mengubah status lewat `PATCH /submissions/{submission}/recording`; semua user melihat status yang sama. Badge `submissionUnrecordedCount` adalah jumlah submission aktif (tidak terhapus) berstatus Belum Dicatat dan ditampilkan di menu **Semua Submission**; guest/tanpa akses menerima 0. Membuka detail/edit tidak mengubah status; edit tidak mengubah status; soft delete/restore mempertahankan status dan submission terhapus tidak dihitung di badge. Data lama saat migration dianggap Sudah Dicatat (baseline `recorded_at = submitted_at`, `recorded_by = null`). Fitur `submission_reads`/`submissions_new_since` lama sudah dihapus.
 - Error validasi Inertia: redirect back dengan `errors` standar Laravel. Key error jawaban dinamis: `answers.<fieldId>`; error umum jawaban: `answers`; error revisi: `base_revision_no`; error upload: `file`; error user: nama field.
 - Endpoint JSON:
     - Request: `Accept: application/json`; untuk JSON gunakan `Content-Type: application/json`; untuk upload `multipart/form-data`.
@@ -384,7 +384,7 @@ props = {
             last_edited_by: { id: number; name: string } | null;
             is_deleted: boolean;
             deleted_at: string | null;
-            is_new: boolean; // penanda "Baru" per user (lihat konvensi umum)
+            is_recorded: boolean; // true = Sudah Dicatat, false = Belum Dicatat
             values: Record<string, string>; // key kolom → nilai tampilan terformat
         }>;
         meta: { current_page: number; last_page: number; per_page: number; total: number };
@@ -396,7 +396,7 @@ props = {
 - Kolom jawaban memakai union `key` versi published/archived (snapshot terbaru dulu, key lama ditambahkan di akhir), sama dengan model export; label kolom memakai label terbaru untuk `key` tersebut dan label ganda diberi akhiran ` (2)`, ` (3)`, dst.
 - `submissions.data[].form_version_no` pada daftar submission, detail edit, dan export memakai `revision_no` bisnis; `submissions.form_version_id` internal tetap menunjuk snapshot schema yang dipakai submission tersebut.
 - Nilai tiap baris diformat dari jawaban revisi terbaru memakai schema versi submission: label opsi, nama wilayah, nama file, tanggal ISO, angka, dan format `Rp` untuk currency.
-- `submissions.data[].is_new` mengikuti aturan penanda "Baru" per user yang sama dengan `/submissions`; submission yang sudah dibuka user tersebut tidak ditandai lagi.
+- `submissions.data[].is_recorded` mengikuti status pencatatan global yang sama dengan `/submissions` (`recorded_at !== null`); bukan per-user.
 
 ### `GET /forms/{form}` - `forms.fill`
 
@@ -573,7 +573,7 @@ props = {
       last_edited_by: { id: number; name: string } | null
       is_deleted: boolean
       deleted_at: string | null
-      is_new: boolean // penanda "Baru" per user (lihat konvensi umum)
+      is_recorded: boolean // true = Sudah Dicatat, false = Belum Dicatat (lihat konvensi umum)
     }>
     meta: { current_page: number; last_page: number; per_page: number; total: number }
     links: { prev: string | null; next: string | null }
@@ -583,7 +583,7 @@ props = {
 
 Chart: agregasi jumlah submission **per form** dari seluruh baris yang cocok dengan filter aktif (bukan hanya halaman tabel), urut `total` desc lalu `form_name` asc; hanya form dengan total > 0 yang muncul. Jika `date_from` dan `date_to` keduanya kosong, `chart.period` memakai default 30 hari terakhir (Asia/Jakarta, inklusif; `is_default=true`); jika salah satu/keduanya diisi, dipakai apa adanya (`is_default=false`). Filter `form_id`, `created_by`, dan `trashed` (Admin) tetap diikuti.
 
-Penanda baru: `is_new=true` untuk data yang belum dibuka oleh user yang sedang login (lihat konvensi umum). Submission yang sudah dibuka lewat detail/edit tetap tampil di daftar dengan `is_new=false`; `submissionNewCount` di shared props berkurang sesuai jumlah yang sudah dibaca user tersebut dan tidak terpengaruh aksi user lain.
+Status pencatatan: `is_recorded=false` berarti **Belum Dicatat** dan `is_recorded=true` berarti **Sudah Dicatat**, berlaku global untuk semua user. Badge `submissionUnrecordedCount` adalah jumlah submission aktif yang belum dicatat (sama untuk semua user berizin); membuka detail/edit tidak mengubah status. Perubahan status dilakukan manual lewat `PATCH /submissions/{submission}/recording` dari halaman detail.
 
 ### `GET /submissions/export` — `submissions.export`
 
@@ -612,6 +612,8 @@ props = {
     last_edited_by: { id: number; name: string } | null
     last_edited_at: string | null
     deleted_at: string | null
+    recorded_at: string | null   // null = Belum Dicatat
+    recorded_by: { id: number; name: string } | null
   }
   schema: FormSchema                 // versi form submission
   answers: Record<string, unknown>   // jawaban revisi aktif (kanonik)
@@ -628,9 +630,9 @@ props = {
 ```
 
 - `revisions` urut terbaru lebih dulu. Revisi 1 `changes: []`.
-- `history` berisi maksimal 50 aktivitas terbaru dengan `subject_type` submission (mis. `submission_submitted`, `submission_edited`, `submission_deleted`, `submission_restored`, `email_queued`, `email_failed`, `form_sheet_synced`); tidak pernah memuat jawaban, file, IP, atau PII di summary.
+- `history` berisi maksimal 50 aktivitas terbaru dengan `subject_type` submission (mis. `submission_submitted`, `submission_edited`, `submission_recorded`, `submission_unrecorded`, `submission_deleted`, `submission_restored`, `email_queued`, `email_failed`, `form_sheet_synced`); tidak pernah memuat jawaban, file, IP, atau PII di summary.
 - `changes` hanya berisi field yang nilainya berubah, dalam urutan schema (field yang sudah tidak ada di schema saat ini ditaruh di akhir dengan label terbaik yang tersedia). `before`/`after` adalah string tampilan siap render; nilai kosong = `""`.
-- Membuka detail ini menandai submission sudah dibaca untuk user yang sedang login (`submission_reads`, idempotent) sehingga `is_new` menjadi `false` dan `submissionNewCount` berkurang untuk user tersebut saja.
+- Membuka halaman detail tidak mengubah status pencatatan; status hanya berubah lewat `PATCH /submissions/{submission}/recording`.
 
 ### `GET /submissions/{submission}/edit` — `submissions.edit`
 
@@ -655,7 +657,7 @@ props = {
 }
 ```
 
-- Membuka halaman edit ini juga menandai submission sudah dibaca untuk user yang sedang login (`submission_reads`, idempotent) sehingga `is_new` menjadi `false` dan `submissionNewCount` berkurang untuk user tersebut saja.
+- Membuka halaman edit tidak mengubah status pencatatan dan halaman edit tidak menampilkan kontrol status.
 
 ### `PUT /submissions/{submission}` — `submissions.update`
 
@@ -669,9 +671,17 @@ Body:
 
 - `base_revision_no` wajib integer; `change_reason` nullable string maks 500.
 - Validasi jawaban memakai schema versi submission (aturan final yang sama dengan submit). Upload file baru memakai `POST /files` dengan `submission_id` = submission ini.
-- Transaksi: kunci row submission; jika `current_revision_no != base_revision_no` → error validasi `base_revision_no` (`"Submission telah diubah oleh pengguna lain. Muat ulang halaman sebelum menyimpan."`); buat revisi baru; update `current_revision_no`, `last_edited_by`, `last_edited_at`; activity log `submission_edited`; commit. **Tidak ada email.** Edit tidak mengubah `submission_reads`/tidak menghidupkan kembali penanda "Baru".
+- Transaksi: kunci row submission; jika `current_revision_no != base_revision_no` → error validasi `base_revision_no` (`"Submission telah diubah oleh pengguna lain. Muat ulang halaman sebelum menyimpan."`); buat revisi baru; update `current_revision_no`, `last_edited_by`, `last_edited_at`; activity log `submission_edited`; commit. **Tidak ada email.** Edit tidak mengubah `recorded_at`/`recorded_by` dan tidak mengubah status pencatatan.
 - Sukses: redirect ke `submissions.show` dengan `flash.success = "Perubahan tersimpan sebagai revisi baru."`.
 - Error: redirect back dengan `errors.answers.<fieldId>` / `errors.answers` / `errors.base_revision_no` / `errors.change_reason` / `errors.submission`.
+
+### `PATCH /submissions/{submission}/recording` — `submissions.recording.update`
+
+Inertia. Permission: `submissions.view` atau `submissions.delete` (Gate `view`; submission terhapus hanya Admin). Body `{ "recorded": boolean }`.
+
+- `recorded=true` mengisi `submissions.recorded_at` (UTC now) + `recorded_by` (user saat ini) dan mencatat activity log `submission_recorded`; `recorded=false` mengosongkan keduanya dan mencatat `submission_unrecorded`. Status yang sama berulang bersifat idempotent (tidak menambah log).
+- Sukses: redirect back dengan `flash.success = "Submission ditandai Sudah Dicatat."` atau `"Submission ditandai Belum Dicatat."`; error validasi `recorded`.
+- Status ini global untuk semua user dan tidak mengubah revisi/jawaban submission.
 
 ### `DELETE /submissions/{submission}` — `submissions.destroy`
 
@@ -679,7 +689,7 @@ Inertia. **Hanya Admin**. Soft delete; activity log `submission_deleted`; redire
 
 ### `POST /submissions/{submission}/restore` — `submissions.restore`
 
-Inertia. **Hanya Admin**. Restore soft delete; activity log `submission_restored`; menandai sudah dibaca untuk semua pengguna (`submission_reads`) sehingga tidak muncul kembali sebagai "Baru"; redirect back dengan `flash.success = "Submission dipulihkan."`
+Inertia. **Hanya Admin**. Restore soft delete; activity log `submission_restored`; status pencatatan (`recorded_at`/`recorded_by`) tidak diubah dan submission yang dipulihkan kembali mengikuti status tersebut di daftar/badge; redirect back dengan `flash.success = "Submission dipulihkan."`
 
 ## 6A. Admin — kategori form
 
@@ -908,7 +918,7 @@ props = {
 };
 ```
 
-Log yang ditampilkan mencakup aksi form (`form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`), template (`template_created`, `template_used`, `template_updated`, `template_deleted`), submission (`submission_submitted`, `submission_edited`, `submission_deleted`, `submission_restored`, `submission_exported`), pengguna/undangan, role, email konfirmasi, sinkronisasi Google Sheets, integrasi Google Tag Manager (`form_gtm_updated`), penghapusan form (`form_deleted`), dan 2FA (`two_factor_enabled`, `two_factor_switched`, `two_factor_disabled`, `two_factor_recovery_used`, `two_factor_recovery_regenerated`, `two_factor_reset`, `two_factor_email_failed`). `subject_url` hanya diisi jika viewer punya permission untuk membuka objek tersebut (`forms.manage`, `submissions.view`/`submissions.delete`, `users.manage`, `roles.manage`, `forms.templates.manage`). Migration backfill menambahkan log `form_created` untuk form lama yang belum punya log tersebut dengan waktu pembuatan asli dan `metadata.backfilled=true`.
+Log yang ditampilkan mencakup aksi form (`form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`), template (`template_created`, `template_used`, `template_updated`, `template_deleted`), submission (`submission_submitted`, `submission_edited`, `submission_recorded`, `submission_unrecorded`, `submission_deleted`, `submission_restored`, `submission_exported`), pengguna/undangan, role, email konfirmasi, sinkronisasi Google Sheets, integrasi Google Tag Manager (`form_gtm_updated`), penghapusan form (`form_deleted`), dan 2FA (`two_factor_enabled`, `two_factor_switched`, `two_factor_disabled`, `two_factor_recovery_used`, `two_factor_recovery_regenerated`, `two_factor_reset`, `two_factor_email_failed`). `subject_url` hanya diisi jika viewer punya permission untuk membuka objek tersebut (`forms.manage`, `submissions.view`/`submissions.delete`, `users.manage`, `roles.manage`, `forms.templates.manage`). Migration backfill menambahkan log `form_created` untuk form lama yang belum punya log tersebut dengan waktu pembuatan asli dan `metadata.backfilled=true`.
 
 ## 8. Ringkasan route name
 
@@ -943,6 +953,7 @@ submissions.edit
 submissions.update
 submissions.destroy
 submissions.restore
+submissions.recording.update
 
 admin.categories.index
 admin.categories.store

@@ -12,7 +12,7 @@ import { DataTable } from '@/components/app/data-table';
 import type { DataTableColumn } from '@/components/app/data-table';
 import { FilterBar } from '@/components/app/filter-bar';
 import { PageHeader } from '@/components/app/page-header';
-import { NewSubmissionBadge } from '@/components/app/status-badge';
+import { SubmissionRecordingBadge } from '@/components/app/status-badge';
 import { ExportButtons } from '@/components/submissions/export-buttons';
 import type { ExportFilterValues } from '@/components/submissions/export-buttons';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -339,7 +339,7 @@ export default function FormSubmissionsIndex({
                         {formatDateTime(row.submitted_at)}
                     </time>
                     <div className="flex flex-wrap items-center gap-1">
-                        {row.is_new && <NewSubmissionBadge />}
+                        <SubmissionRecordingBadge recorded={row.is_recorded} />
                         <Badge variant="outline">
                             Rev {row.current_revision_no}
                         </Badge>

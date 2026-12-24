@@ -55,7 +55,7 @@ export function NavMain({
                                     tooltip={{
                                         children:
                                             badge !== null
-                                                ? `${item.title} (${badge} baru)`
+                                                ? `${item.title} (${badge} belum dicatat)`
                                                 : item.title,
                                     }}
                                     className={cn(
@@ -82,8 +82,8 @@ export function NavMain({
                                 </SidebarMenuButton>
                                 {badgeLabel !== null && (
                                     <SidebarMenuBadge
-                                        aria-label={`${badge} data baru`}
-                                        title={`${badge} data baru`}
+                                        aria-label={`${badge} belum dicatat`}
+                                        title={`${badge} belum dicatat`}
                                         className="rounded-full bg-brand-accent font-semibold text-foreground"
                                     >
                                         {badgeLabel}

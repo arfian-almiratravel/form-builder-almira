@@ -65,6 +65,8 @@ final class ActivityHistoryService
         'template_deleted' => 'Menghapus template',
         'submission_submitted' => 'Mengirim submission',
         'submission_edited' => 'Mengedit submission',
+        'submission_recorded' => 'Menandai sudah dicatat',
+        'submission_unrecorded' => 'Menandai belum dicatat',
         'submission_deleted' => 'Menghapus submission',
         'submission_restored' => 'Memulihkan submission',
         'submission_exported' => 'Mengekspor submission',
@@ -371,6 +373,8 @@ final class ActivityHistoryService
             'submission_edited' => ($revision = $this->metadataInt($metadata, 'revision_no')) !== null
                 ? "Perubahan tersimpan sebagai revisi {$revision}."
                 : 'Submission diedit.',
+            'submission_recorded' => 'Submission ditandai sudah dicatat.',
+            'submission_unrecorded' => 'Submission ditandai belum dicatat.',
             'submission_deleted' => 'Submission dipindahkan ke sampah.',
             'submission_restored' => 'Submission dipulihkan dari sampah.',
             'submission_exported' => $this->exportSummary($metadata),

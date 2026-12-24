@@ -32,7 +32,6 @@ final class SubmissionService
         private readonly FormSchemaReader $reader,
         private readonly ActivityLogger $activityLogger,
         private readonly GoogleSheetSyncDispatcher $sheetSyncDispatcher,
-        private readonly SubmissionReadService $submissionReads,
     ) {}
 
     /**
@@ -142,11 +141,6 @@ final class SubmissionService
 
                 if ($draft !== null) {
                     $draft->delete();
-                }
-
-                if ($user !== null) {
-                    // Submission milik sendiri otomatis dianggap sudah dibaca.
-                    $this->submissionReads->markRead($submission, $user);
                 }
 
                 $this->activityLogger->log(

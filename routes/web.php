@@ -116,6 +116,10 @@ Route::middleware(['auth'])->group(function () {
         ->whereNumber('submission')
         ->middleware('can:submissions.delete')
         ->name('submissions.restore');
+    Route::patch('/submissions/{submission}/recording', [SubmissionController::class, 'updateRecording'])
+        ->whereNumber('submission')
+        ->middleware('can:view-submissions')
+        ->name('submissions.recording.update');
 
     Route::get('/files/{file}', [FileController::class, 'show'])->name('files.show');
     Route::get('/files/{file}/download', [FileController::class, 'download'])->name('files.download');

@@ -73,7 +73,7 @@ class SubmissionIndexTest extends T04TestCase
 
                     return array_keys($first) === [
                         'id', 'form_id', 'form_slug', 'form_name', 'form_version_no', 'created_by', 'submitted_at',
-                        'current_revision_no', 'last_edited_at', 'last_edited_by', 'is_deleted', 'deleted_at', 'is_new',
+                        'current_revision_no', 'last_edited_at', 'last_edited_by', 'is_deleted', 'deleted_at', 'is_recorded',
                     ]
                         && $first['id'] === $expectedLatest->id
                         && $first['form_id'] === $expectedLatest->form_id
@@ -88,7 +88,7 @@ class SubmissionIndexTest extends T04TestCase
                         && $first['last_edited_by'] === null
                         && $first['is_deleted'] === false
                         && $first['deleted_at'] === null
-                        && $first['is_new'] === false;
+                        && $first['is_recorded'] === false;
                 })
                 ->where('auth.user.id', $cs->id)
                 ->where('auth.can.deleteSubmissions', false)
