@@ -432,9 +432,12 @@ export default function FormFill({
 
     useEffect(() => {
         if (embed?.submitted_event) {
-            notifyEmbedSubmitted(embed.submitted_event);
+            notifyEmbedSubmitted(
+                embed.submitted_event,
+                embed.meta_submit_event,
+            );
         }
-    }, [embed?.submitted_event]);
+    }, [embed?.submitted_event, embed?.meta_submit_event]);
 
     const fieldIdsInSchema = useMemo(
         () => new Set(answerableFieldList(schema).map((field) => field.id)),

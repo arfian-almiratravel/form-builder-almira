@@ -420,11 +420,13 @@ props = {
   metaPixel: {                      // null jika Meta Pixel form nonaktif/tidak valid atau user login (bukan tamu)
     enabled: boolean
     pixel_id: string                // hanya angka 10-20 digit
+    submit_event: string            // event submit terpilih: Almira.FormSubmitted (custom) atau event standar Meta (Opsi B, selain PageView)
     page_view: boolean              // true hanya di halaman form normal; false di halaman sukses
     submitted_event: MetaPixelSubmittedEvent | null // Almira.FormSubmitted; hanya sekali dari flash sesi
   } | null
   embed: {                          // null di halaman standalone; objek di mode embed (?embed=1)
     submitted_event: EmbedSubmittedEvent | null // Almira.FormSubmitted; sekali dari flash sesi (iframe tidak memuat tracking)
+    meta_submit_event: string       // event Meta Pixel terpilih untuk snippet Embed di landing page
   } | null
 }
 
@@ -457,12 +459,12 @@ type GtmEventPayload = {
 - Halaman publik tidak menambah field metadata otomatis; identitas pengisi (mis. nama/No. WhatsApp) dibuat manual oleh Admin sebagai field form biasa. Halaman publik memakai honeypot anti-bot serta `noindex, nofollow`.
 - Tamu yang berhasil submit diarahkan ke `/forms/{slug}?submitted=1` (halaman sukses); user login tetap ke `submissions.show`.
 - **Google Tag Manager**: hanya untuk form `published` dengan `gtm_enabled=true` dan `gtm_container_id` valid, serta **hanya untuk pengunjung tamu (tanpa login)**. Snippet resmi GTM (`<script>` di `<head>` + `<noscript>` di awal `<body>`) dirender server-side dari prop `gtm` dan tidak pernah dimuat di builder, preview, daftar form internal, submission internal, login, atau untuk user yang login. Event `Almira.FormPageView` dipush ke `dataLayer` sekali saat halaman form normal terbuka (bukan pada `?submitted=1`); `Almira.FormSubmitted` hanya disimpan sebagai flash sesi saat `SubmissionService::submit` mengembalikan `status=created` untuk tamu dan GTM aktif, lalu dikonsumsi sekali oleh `GET /forms/{slug}?submitted=1`. Event tidak dikirim saat validasi gagal, retry idempotent (`existing`), reload halaman sukses, atau submit/edit oleh user login. Payload hanya `event`, `event_id`, `form_id`, `form_slug`, `form_name`, `page_url` (tanpa jawaban/PII). Halaman sukses tetap memuat container GTM agar event submitted dapat diproses.
-- **Meta Pixel**: aturan pemuatan sama seperti GTM (form `published`, `meta_pixel_enabled=true`, `meta_pixel_id` valid `^[0-9]{10,20}$`, hanya tamu; null untuk user login). Base code resmi Meta Pixel (`connect.facebook.net/en_US/fbevents.js`) dirender server-side di `<head>` dengan `fbq('init', PIXEL_ID)` saja; `<noscript>` image PageView dan `fbq('track', 'PageView')` hanya dipicu di halaman form normal (bukan `?submitted=1`). Event `Almira.FormSubmitted` dipanggil via `fbq('trackCustom', 'Almira.FormSubmitted', {form_id, form_slug, form_name}, {eventID: event_id})` sekali dari flash sesi saat submission tamu baru (`status=created`) berhasil; tidak dikirim saat validasi gagal, retry idempotent, reload halaman sukses, edit, atau submit user login. Payload non-PII tanpa jawaban/nama/email/HP/file. GTM dan Meta Pixel boleh aktif bersamaan; halaman sukses tetap memuat base code Pixel untuk memproses event submit tanpa PageView tambahan.
+- **Meta Pixel**: aturan pemuatan sama seperti GTM (form `published`, `meta_pixel_enabled=true`, `meta_pixel_id` valid `^[0-9]{10,20}$`, hanya tamu; null untuk user login). Base code resmi Meta Pixel (`connect.facebook.net/en_US/fbevents.js`) dirender server-side di `<head>` dengan `fbq('init', PIXEL_ID)` saja; `<noscript>` image PageView dan `fbq('track', 'PageView')` hanya dipicu di halaman form normal (bukan `?submitted=1`). Event submit yang dipanggil mengikuti pilihan `meta_pixel_submit_event` per form: default custom `Almira.FormSubmitted` via `fbq('trackCustom', 'Almira.FormSubmitted', {form_id, form_slug, form_name}, {eventID: event_id})`, atau event standar Meta via `fbq('track', submit_event, {form_id, form_slug, form_name}, {eventID: event_id})` (Opsi B: `ViewContent`, `AddToCart`, `InitiateCheckout`, `AddCustomerInfo`, `AddPaymentInfo`, `Purchase`, `AddToWishlist`, `Lead`, `CompleteRegistration`, `Contact`, `CustomizeProduct`, `Donate`, `FindLocation`, `Schedule`, `Search`, `StartTrial`, `Subscribe`). Event dikirim sekali dari flash sesi saat submission tamu baru (`status=created`) berhasil; tidak dikirim saat validasi gagal, retry idempotent, reload halaman sukses, edit, atau submit user login. Payload non-PII tanpa jawaban/nama/email/HP/file. GTM dan Meta Pixel boleh aktif bersamaan; halaman sukses tetap memuat base code Pixel untuk memproses event submit tanpa PageView tambahan. `PageView` tetap dikirim terpisah saat halaman normal dibuka (tidak dapat dipilih sebagai event submit).
 - **Mode embed (`?embed=1`)**: untuk form `published`. Halaman selalu diperlakukan sebagai tamu (mengabaikan sesi login staf), `draft=null`, `files={}`, `upgradeNotice=null`, `gtm=null`, dan `metaPixel=null` sehingga iframe tidak memuat GTM/Meta Pixel. Route `GET /forms/{form}` mengirim header `Content-Security-Policy: frame-ancestors 'self' https://almiratravel.co.id https://*.almiratravel.co.id`; nginx tidak mengirim `X-Frame-Options` untuk path `/forms/{slug}` (halaman internal/login tetap `SAMEORIGIN`). Di mode embed, frontend tidak memicu `PageView`/`Almira.FormPageView`; setelah submit tamu baru (`status=created`) berhasil, server menyimpan flash `embed_submitted_event` (`event: 'Almira.FormSubmitted'`, `event_id` UUID, `form_id`, `form_slug`, `form_name`) yang dikonsumsi sekali oleh redirect `?submitted=1&embed=1` menjadi props `embed.submitted_event` (reload/validasi gagal/retry idempotent tidak membawa event). Frontend mengirim pesan ke halaman induk via `postMessage` (target `*`, tanpa jawaban/PII):
     - `{ source: 'almira-form', type: 'resize', height: number }` setiap tinggi konten berubah;
-    - `{ source: 'almira-form', type: 'submitted', event: 'Almira.FormSubmitted', event_id, form_id, form_slug, form_name }` sekali per `event_id`;
+    - `{ source: 'almira-form', type: 'submitted', event: 'Almira.FormSubmitted', event_id, form_id, form_slug, form_name, meta_event, meta_custom: boolean }` sekali per `event_id` (`meta_event` = event submit terpilih dari props `embed.meta_submit_event`; `meta_custom` true hanya untuk `Almira.FormSubmitted`);
     - parent boleh mengirim `{ source: 'almira-form-parent', type: 'request-height' }`; child hanya merespons dengan mengirim ulang pesan `resize` (tanpa data sensitif).
-      Snippet embed di `/admin/forms` meneruskan event `submitted` ke `dataLayer` WordPress (GTM) dan memanggil `fbq('trackCustom', 'Almira.FormSubmitted', {...}, {eventID})` di halaman WordPress (Meta Pixel) bila tersedia.
+      Snippet embed di `/admin/forms` meneruskan event `submitted` ke `dataLayer` WordPress dengan `event: 'Almira.FormSubmitted'` (plus `meta_event`; GTM trigger tetap stabil) dan memanggil Meta Pixel landing page sesuai pilihan: `fbq('trackCustom', meta_event, {...}, {eventID})` bila custom, atau `fbq('track', meta_event, {...}, {eventID})` bila event standar (bila `fbq` tersedia di halaman). Karena `meta_event` dibawa lewat `postMessage`, perubahan pilihan event pada form otomatis berlaku pada snippet Embed versi terbaru yang sudah terpasang.
 
 ### `PUT /forms/{form}/draft` - `forms.draft.save`
 
@@ -801,7 +803,7 @@ Inertia. Permission: `google_tag_manager.manage`. Body `{ enabled: boolean, cont
 
 ## 6E. Admin - integrasi Meta Pixel
 
-Integrasi terstruktur per form tanpa input script/OAuth/API key: Admin hanya mengisi toggle aktif dan **Pixel ID** (hanya angka 10-20 digit). Permission: `meta_pixel.manage` (grup Integrasi; default hanya role Admin). CS/guest ditolak dari route admin (403/redirect login). Base code Meta Pixel dipasang aplikasi; lihat perilaku pemuatan dan event di `GET /forms/{form}` (`forms.fill`). Peringatan privasi/script pihak ketiga, tidak ada banner consent bawaan, dan peringatan double-count bila Pixel ID yang sama juga dipasang lewat GTM ditampilkan di halaman Admin; halaman sukses tidak memicu PageView tambahan.
+Integrasi terstruktur per form tanpa input script/OAuth/API key: Admin hanya mengisi toggle aktif, **Pixel ID** (hanya angka 10-20 digit), dan **Event Meta Pixel saat submit berhasil** (dropdown single-select: custom `Almira.FormSubmitted` default, atau event standar Meta selain `PageView` sesuai Opsi B). Permission: `meta_pixel.manage` (grup Integrasi; default hanya role Admin). CS/guest ditolak dari route admin (403/redirect login). Base code Meta Pixel dipasang aplikasi; lihat perilaku pemuatan dan event di `GET /forms/{form}` (`forms.fill`). Peringatan privasi/script pihak ketiga, tidak ada banner consent bawaan, peringatan double-count bila Pixel ID yang sama juga dipasang lewat GTM, dan peringatan Opsi B (event standar seperti `Purchase`/`AddPaymentInfo`/`AddCustomerInfo` membutuhkan data yang mungkin tidak tersedia di form sehingga dapat membuat laporan/optimasi iklan tidak akurat) ditampilkan di halaman Admin; halaman sukses tidak memicu PageView tambahan.
 
 ### `GET /admin/forms/{form}/integrations/meta-pixel` — `admin.forms.meta-pixel.edit`
 
@@ -810,16 +812,17 @@ Halaman: `admin/forms/meta-pixel`. Permission: `meta_pixel.manage`. Props:
 ```ts
 props = {
   form: { id: number; slug: string; name: string; status: 'draft' | 'published' | 'archived' };
-  metaPixel: { enabled: boolean; pixel_id: string | null };
+  metaPixel: { enabled: boolean; pixel_id: string | null; submit_event: string };
 }
 ```
 
 ### `PUT /admin/forms/{form}/integrations/meta-pixel` — `admin.forms.meta-pixel.update`
 
-Inertia. Permission: `meta_pixel.manage`. Body `{ enabled: boolean, pixel_id: string | null }`.
+Inertia. Permission: `meta_pixel.manage`. Body `{ enabled: boolean, pixel_id: string | null, submit_event?: string }`.
 
 - `pixel_id` di-trim; wajib diisi saat `enabled=true`; jika diisi harus cocok `^[0-9]{10,20}$`. Jika `enabled=false`, boleh kosong/null atau tetap menyimpan ID valid yang ada. Error validasi pada `pixel_id`/`enabled`.
-- Menyimpan `forms.meta_pixel_enabled` + `forms.meta_pixel_id` (tidak membuat versi/schema baru, tidak menyalin ke template); activity log `form_meta_pixel_updated` dengan metadata aman `form_id`, `meta_pixel_enabled`, `meta_pixel_id`.
+- `submit_event` opsional; jika dikirim harus salah satu dari daftar tetap `Almira.FormSubmitted`, `ViewContent`, `AddToCart`, `InitiateCheckout`, `AddCustomerInfo`, `AddPaymentInfo`, `Purchase`, `AddToWishlist`, `Lead`, `CompleteRegistration`, `Contact`, `CustomizeProduct`, `Donate`, `FindLocation`, `Schedule`, `Search`, `StartTrial`, `Subscribe` (single-select; `PageView` tidak termasuk). Nilai di-trim; `PageView`/nama lain/`lead` (case-sensitive) ditolak `errors.submit_event`. Jika field tidak dikirim, nilai tersimpan dipertahankan (form lama default `Almira.FormSubmitted`).
+- Menyimpan `forms.meta_pixel_enabled` + `forms.meta_pixel_id` + `forms.meta_pixel_submit_event` (tidak membuat versi/schema baru, tidak menyalin ke template); activity log `form_meta_pixel_updated` dengan metadata aman `form_id`, `meta_pixel_enabled`, `meta_pixel_id`, `meta_pixel_submit_event`; ringkasan aktivasi menyebut ID dan event.
 - Sukses redirect ke halaman edit dengan `flash.success = "Integrasi Meta Pixel diaktifkan."` atau `"Integrasi Meta Pixel disimpan (nonaktif)."`.
 
 ## 7. Admin - pengguna, role, dan undangan

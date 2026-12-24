@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import type { RefObject } from 'react';
+import { META_PIXEL_CUSTOM_SUBMIT_EVENT } from '@/lib/meta-pixel-events';
 import type { EmbedSubmittedEvent } from '@/types';
 
 export const EMBED_MESSAGE_SOURCE = 'almira-form';
@@ -21,7 +22,10 @@ function postToParent(message: Record<string, unknown>): void {
  * Kirim event submit tamu baru ke halaman induk (landing page WordPress)
  * tepat sekali per event_id. Payload hanya metadata form non-PII.
  */
-export function notifyEmbedSubmitted(event: EmbedSubmittedEvent): void {
+export function notifyEmbedSubmitted(
+    event: EmbedSubmittedEvent,
+    metaSubmitEvent: string,
+): void {
     if (sentSubmittedEventIds.has(event.event_id)) {
         return;
     }
@@ -34,6 +38,8 @@ export function notifyEmbedSubmitted(event: EmbedSubmittedEvent): void {
         form_id: event.form_id,
         form_slug: event.form_slug,
         form_name: event.form_name,
+        meta_event: metaSubmitEvent,
+        meta_custom: metaSubmitEvent === META_PIXEL_CUSTOM_SUBMIT_EVENT,
     });
 }
 

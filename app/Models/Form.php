@@ -20,6 +20,7 @@ use Illuminate\Support\Str;
  * @property string|null $gtm_container_id
  * @property bool $meta_pixel_enabled
  * @property string|null $meta_pixel_id
+ * @property string $meta_pixel_submit_event
  * @property int|null $current_version_id
  * @property int $created_by
  * @property Carbon|null $created_at
@@ -42,6 +43,7 @@ class Form extends Model
         'gtm_container_id',
         'meta_pixel_enabled',
         'meta_pixel_id',
+        'meta_pixel_submit_event',
         'current_version_id',
         'created_by',
     ];

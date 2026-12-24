@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\MetaPixelService;
 use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateFormMetaPixelRequest extends FormRequest
 {
@@ -26,6 +27,14 @@ class UpdateFormMetaPixelRequest extends FormRequest
                 'pixel_id' => $trimmed === '' ? null : $trimmed,
             ]);
         }
+
+        $submitEvent = $this->input('submit_event');
+
+        if (is_string($submitEvent)) {
+            $this->merge([
+                'submit_event' => trim($submitEvent),
+            ]);
+        }
     }
 
     /**
@@ -43,6 +52,12 @@ class UpdateFormMetaPixelRequest extends FormRequest
                 'max:20',
                 'regex:'.MetaPixelService::PIXEL_ID_PATTERN,
             ],
+            'submit_event' => [
+                'nullable',
+                'string',
+                'max:50',
+                Rule::in(MetaPixelService::SUBMIT_EVENTS),
+            ],
         ];
     }
 
@@ -58,6 +73,9 @@ class UpdateFormMetaPixelRequest extends FormRequest
             'pixel_id.string' => 'Pixel ID tidak valid.',
             'pixel_id.max' => 'Pixel ID maksimal 20 karakter.',
             'pixel_id.regex' => 'Pixel ID hanya boleh berisi angka (10-20 digit).',
+            'submit_event.string' => 'Event Meta Pixel tidak valid.',
+            'submit_event.max' => 'Event Meta Pixel tidak valid.',
+            'submit_event.in' => 'Event Meta Pixel tidak valid.',
         ];
     }
 }

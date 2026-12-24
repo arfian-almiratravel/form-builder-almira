@@ -7,13 +7,17 @@ use App\Http\Requests\Admin\UpdateFormMetaPixelRequest;
 use App\Models\Form;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\MetaPixelService;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class FormMetaPixelController extends Controller
 {
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly MetaPixelService $metaPixel,
+    ) {}
 
     public function edit(Form $form): Response
     {
@@ -27,6 +31,7 @@ class FormMetaPixelController extends Controller
             'metaPixel' => [
                 'enabled' => (bool) $form->meta_pixel_enabled,
                 'pixel_id' => $form->meta_pixel_id,
+                'submit_event' => $this->metaPixel->submitEvent($form),
             ],
         ]);
     }
@@ -37,9 +42,13 @@ class FormMetaPixelController extends Controller
         $enabled = (bool) $validated['enabled'];
         $pixelId = $validated['pixel_id'] ?? null;
         $normalizedPixelId = is_string($pixelId) && $pixelId !== '' ? $pixelId : null;
+        $submitEvent = isset($validated['submit_event']) && is_string($validated['submit_event']) && $validated['submit_event'] !== ''
+            ? $this->metaPixel->normalizeSubmitEvent($validated['submit_event'])
+            : $this->metaPixel->submitEvent($form);
 
         $form->meta_pixel_enabled = $enabled;
         $form->meta_pixel_id = $normalizedPixelId;
+        $form->meta_pixel_submit_event = $submitEvent;
         $form->save();
 
         $actor = $request->user();
@@ -49,6 +58,7 @@ class FormMetaPixelController extends Controller
                 'form_id' => $form->id,
                 'meta_pixel_enabled' => $enabled,
                 'meta_pixel_id' => $normalizedPixelId,
+                'meta_pixel_submit_event' => $submitEvent,
             ], $request->ip());
         }
 

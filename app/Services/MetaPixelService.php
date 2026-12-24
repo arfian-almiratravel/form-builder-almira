@@ -11,6 +11,33 @@ final class MetaPixelService
 
     public const EVENT_SUBMITTED = 'Almira.FormSubmitted';
 
+    /**
+     * Opsi B: semua event standar Meta dari daftar LandingPress (kecuali
+     * PageView) tersedia sebagai event submit; custom tetap default.
+     *
+     * @var list<string>
+     */
+    public const SUBMIT_EVENTS = [
+        self::EVENT_SUBMITTED,
+        'ViewContent',
+        'AddToCart',
+        'InitiateCheckout',
+        'AddCustomerInfo',
+        'AddPaymentInfo',
+        'Purchase',
+        'AddToWishlist',
+        'Lead',
+        'CompleteRegistration',
+        'Contact',
+        'CustomizeProduct',
+        'Donate',
+        'FindLocation',
+        'Schedule',
+        'Search',
+        'StartTrial',
+        'Subscribe',
+    ];
+
     public function isConfigured(Form $form): bool
     {
         return (bool) $form->meta_pixel_enabled
@@ -19,9 +46,26 @@ final class MetaPixelService
     }
 
     /**
+     * Event yang dikirim saat submit berhasil (standar Meta atau custom
+     * Almira.FormSubmitted); data lama/null fallback ke custom.
+     */
+    public function submitEvent(Form $form): string
+    {
+        return $this->normalizeSubmitEvent($form->meta_pixel_submit_event);
+    }
+
+    public function normalizeSubmitEvent(mixed $event): string
+    {
+        return is_string($event) && in_array($event, self::SUBMIT_EVENTS, true)
+            ? $event
+            : self::EVENT_SUBMITTED;
+    }
+
+    /**
      * @return array{
      *     enabled: bool,
      *     pixel_id: string,
+     *     submit_event: string,
      *     page_view: bool,
      *     submitted_event: array{event: string, event_id: string, form_id: int, form_slug: string, form_name: string}|null
      * }|null
@@ -35,6 +79,7 @@ final class MetaPixelService
         return [
             'enabled' => true,
             'pixel_id' => $form->meta_pixel_id,
+            'submit_event' => $this->submitEvent($form),
             'page_view' => ! $submitted,
             'submitted_event' => $submitted ? $this->normalizeSubmittedEvent($form, $submittedEvent) : null,
         ];

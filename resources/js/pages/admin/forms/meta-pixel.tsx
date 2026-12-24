@@ -13,12 +13,20 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    META_PIXEL_CUSTOM_SUBMIT_EVENT,
+    META_PIXEL_SUBMIT_EVENTS,
+} from '@/lib/meta-pixel-events';
 import type { AdminFormMetaPixelProps } from '@/types';
 
 type MetaPixelFormData = {
     enabled: boolean;
     pixel_id: string;
+    submit_event: string;
 };
+
+const SELECT_CLASS =
+    'flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20';
 
 export default function AdminFormMetaPixel({
     form,
@@ -27,6 +35,7 @@ export default function AdminFormMetaPixel({
     const pixelForm = useForm<MetaPixelFormData>({
         enabled: metaPixel.enabled,
         pixel_id: metaPixel.pixel_id ?? '',
+        submit_event: metaPixel.submit_event,
     });
 
     const submit = (event: React.FormEvent<HTMLFormElement>): void => {
@@ -46,6 +55,9 @@ export default function AdminFormMetaPixel({
     const enabledError = (
         pixelForm.errors as Record<string, string | undefined>
     ).enabled;
+    const submitEventError = (
+        pixelForm.errors as Record<string, string | undefined>
+    ).submit_event;
 
     return (
         <>
@@ -113,6 +125,19 @@ export default function AdminFormMetaPixel({
                             mengirim event. Ad blocker atau Do Not Track dapat
                             membuat angka analitik Meta berbeda dari jumlah
                             submission.
+                        </p>
+                        <p>
+                            Semua event standar Meta (kecuali{' '}
+                            <code>PageView</code>) tersedia untuk event submit.
+                            Pilih hanya event yang sesuai aksi nyata form; event
+                            e-commerce seperti <code>Purchase</code>,{' '}
+                            <code>AddPaymentInfo</code>,{' '}
+                            <code>AddCustomerInfo</code>, <code>AddToCart</code>
+                            , dan lainnya membutuhkan data transaksi/produk yang
+                            mungkin tidak tersedia di form sehingga dapat
+                            membuat laporan/optimasi iklan tidak akurat.{' '}
+                            <code>PageView</code> tetap dikirim terpisah setiap
+                            halaman dibuka.
                         </p>
                     </AlertDescription>
                 </Alert>
@@ -207,6 +232,66 @@ export default function AdminFormMetaPixel({
                         )}
                     </div>
 
+                    <div className="space-y-1.5">
+                        <Label htmlFor="meta-pixel-submit-event">
+                            Event Meta Pixel saat submit berhasil
+                        </Label>
+                        <select
+                            id="meta-pixel-submit-event"
+                            name="submit_event"
+                            value={pixelForm.data.submit_event}
+                            onChange={(event) => {
+                                pixelForm.setData(
+                                    'submit_event',
+                                    event.target.value,
+                                );
+                                pixelForm.clearErrors('submit_event');
+                            }}
+                            disabled={pixelForm.processing}
+                            className={SELECT_CLASS}
+                            aria-invalid={submitEventError ? true : undefined}
+                            aria-describedby={
+                                submitEventError
+                                    ? 'meta-pixel-submit-event-error'
+                                    : 'meta-pixel-submit-event-hint'
+                            }
+                        >
+                            <option value={META_PIXEL_CUSTOM_SUBMIT_EVENT}>
+                                Custom — {META_PIXEL_CUSTOM_SUBMIT_EVENT}{' '}
+                                (default)
+                            </option>
+                            {META_PIXEL_SUBMIT_EVENTS.filter(
+                                (event) =>
+                                    event !== META_PIXEL_CUSTOM_SUBMIT_EVENT,
+                            ).map((event) => (
+                                <option key={event} value={event}>
+                                    {event}
+                                </option>
+                            ))}
+                        </select>
+                        {submitEventError ? (
+                            <p
+                                id="meta-pixel-submit-event-error"
+                                role="alert"
+                                className="text-sm text-destructive"
+                            >
+                                {submitEventError}
+                            </p>
+                        ) : (
+                            <p
+                                id="meta-pixel-submit-event-hint"
+                                className="text-xs text-muted-foreground"
+                            >
+                                Dikirim sekali saat submit tamu baru berhasil
+                                dengan <code>eventID</code>; PageView tetap
+                                dikirim terpisah saat halaman dibuka. Custom
+                                memakai <code>trackCustom</code>, event standar
+                                memakai <code>track</code>. Pilihan ini juga
+                                dipakai snippet Embed.
+                            </p>
+                        )}
+                    </div>
+
                     <div className="flex items-center gap-3">
                         <Button type="submit" disabled={pixelForm.processing}>
                             {pixelForm.processing ? (
@@ -229,6 +314,7 @@ export default function AdminFormMetaPixel({
                             {metaPixel.pixel_id
                                 ? ` · ${metaPixel.pixel_id}`
                                 : ''}
+                            {` · event ${metaPixel.submit_event}`}
                         </p>
                     </div>
                 </form>
@@ -256,7 +342,7 @@ export default function AdminFormMetaPixel({
                         </li>
                         <li>
                             Tempel Pixel ID di formulir ini, aktifkan integrasi,
-                            lalu simpan.
+                            pilih event saat submit berhasil, lalu simpan.
                         </li>
                         <li>
                             Uji di jendela incognito (tamu) pada{' '}
@@ -265,8 +351,8 @@ export default function AdminFormMetaPixel({
                         </li>
                         <li>
                             Pastikan event <code>PageView</code> muncul sekali
-                            saat halaman dibuka dan{' '}
-                            <code>Almira.FormSubmitted</code> muncul sekali
+                            saat halaman dibuka dan event submit terpilih (
+                            <code>{metaPixel.submit_event}</code>) muncul sekali
                             setelah submit tamu baru berhasil.
                         </li>
                     </ol>
@@ -284,15 +370,22 @@ export default function AdminFormMetaPixel({
                         </div>
                         <div className="space-y-1">
                             <p className="font-medium text-foreground">
-                                <code>Almira.FormSubmitted</code> (custom)
+                                <code>{metaPixel.submit_event}</code>{' '}
+                                {metaPixel.submit_event ===
+                                META_PIXEL_CUSTOM_SUBMIT_EVENT
+                                    ? '(custom)'
+                                    : '(standar Meta)'}
                             </p>
                             <p className="text-muted-foreground">
                                 Dikirim sekali dengan <code>eventID</code>{' '}
                                 (UUID) hanya setelah server mengonfirmasi
-                                submission tamu baru berhasil. Tidak dikirim
-                                saat validasi gagal, retry idempotent, reload
-                                halaman sukses, edit submission, atau submit
-                                user login.
+                                submission tamu baru berhasil. Event mengikuti
+                                pilihan pada formulir di atas: custom memakai{' '}
+                                <code>trackCustom</code>, event standar memakai{' '}
+                                <code>track</code>. Tidak dikirim saat validasi
+                                gagal, retry idempotent, reload halaman sukses,
+                                edit submission, atau submit user login. Snippet
+                                Embed di Kelola Form memakai event yang sama.
                             </p>
                         </div>
                         <p className="text-xs text-muted-foreground">

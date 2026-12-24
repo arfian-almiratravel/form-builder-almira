@@ -46,11 +46,13 @@ export type EmbedSubmittedEvent = MetaPixelSubmittedEvent;
 
 export type FormFillEmbed = {
     submitted_event: EmbedSubmittedEvent | null;
+    meta_submit_event: string;
 };
 
 export type FormFillMetaPixel = {
     enabled: boolean;
     pixel_id: string;
+    submit_event: string;
     page_view: boolean;
     submitted_event: MetaPixelSubmittedEvent | null;
 };
@@ -241,6 +243,7 @@ export type AdminFormMetaPixelProps = {
     metaPixel: {
         enabled: boolean;
         pixel_id: string | null;
+        submit_event: string;
     };
 };
 

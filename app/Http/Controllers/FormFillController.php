@@ -164,7 +164,10 @@ class FormFillController extends Controller
             'upgradeNotice' => $migration['migrated'] ? DraftService::UPGRADE_NOTICE : null,
             'submitted' => $submitted,
             'embed' => $embed
-                ? ['submitted_event' => $embedSubmittedEvent]
+                ? [
+                    'submitted_event' => $embedSubmittedEvent,
+                    'meta_submit_event' => $this->metaPixel->submitEvent($form),
+                ]
                 : null,
             'gtm' => $user === null && ! $embed
                 ? $this->gtm->fillProps($form, $submitted, $gtmSubmittedEvent)

@@ -612,8 +612,13 @@ final class ActivityHistoryService
     {
         $enabled = $metadata['meta_pixel_enabled'] ?? null;
         $pixelId = $this->metadataString($metadata, 'meta_pixel_id');
+        $submitEvent = $this->metadataString($metadata, 'meta_pixel_submit_event');
 
         if ($enabled === true) {
+            if ($pixelId !== null && $submitEvent !== null) {
+                return "Integrasi Meta Pixel diaktifkan (ID {$pixelId}, event {$submitEvent}).";
+            }
+
             return $pixelId !== null
                 ? "Integrasi Meta Pixel diaktifkan (ID {$pixelId})."
                 : 'Integrasi Meta Pixel diaktifkan.';

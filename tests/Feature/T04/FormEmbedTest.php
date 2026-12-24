@@ -89,6 +89,7 @@ class FormEmbedTest extends T04TestCase
                 ->where('files', [])
                 ->where('upgradeNotice', null)
                 ->where('embed.submitted_event', null)
+                ->where('embed.meta_submit_event', 'Almira.FormSubmitted')
                 ->where('gtm', null)
                 ->where('metaPixel', null)
             );
@@ -106,7 +107,27 @@ class FormEmbedTest extends T04TestCase
                 ->where('embed', null)
                 ->where('gtm.enabled', true)
                 ->where('metaPixel.enabled', true)
+                ->where('metaPixel.submit_event', 'Almira.FormSubmitted')
                 ->where('metaPixel.page_view', true)
+            );
+
+        // Pilihan event submit (Opsi B) ikut terkirim ke props embed & standalone.
+        $form->forceFill(['meta_pixel_submit_event' => 'Lead'])->save();
+
+        $this->get($embedUrl)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('forms/fill')
+                ->where('embed.meta_submit_event', 'Lead')
+                ->where('metaPixel', null)
+            );
+
+        $this->get(route('forms.fill', $form))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('forms/fill')
+                ->where('metaPixel.submit_event', 'Lead')
+                ->where('embed', null)
             );
 
         // Mode embed untuk staf login tetap tamu: tanpa draft dan tanpa integrasi form.

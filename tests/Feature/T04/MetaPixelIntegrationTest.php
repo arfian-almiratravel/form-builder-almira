@@ -85,6 +85,7 @@ class MetaPixelIntegrationTest extends T04TestCase
                 ->where('form.status', 'published')
                 ->where('metaPixel.enabled', false)
                 ->where('metaPixel.pixel_id', null)
+                ->where('metaPixel.submit_event', 'Almira.FormSubmitted')
                 ->where('auth.can.manageMetaPixel', true)
             );
 
@@ -136,6 +137,7 @@ class MetaPixelIntegrationTest extends T04TestCase
             'form_id' => $form->id,
             'meta_pixel_enabled' => true,
             'meta_pixel_id' => self::PIXEL_ID,
+            'meta_pixel_submit_event' => 'Almira.FormSubmitted',
         ], $firstLog->metadata);
 
         // Nonaktifkan tetap menyimpan ID valid.
@@ -197,6 +199,7 @@ class MetaPixelIntegrationTest extends T04TestCase
                 ->where('submitted', false)
                 ->where('metaPixel.enabled', true)
                 ->where('metaPixel.pixel_id', self::PIXEL_ID)
+                ->where('metaPixel.submit_event', 'Almira.FormSubmitted')
                 ->where('metaPixel.page_view', true)
                 ->where('metaPixel.submitted_event', null)
             );
@@ -387,6 +390,7 @@ class MetaPixelIntegrationTest extends T04TestCase
         $schemaJson = json_encode($form->currentVersion()->firstOrFail()->schema, JSON_THROW_ON_ERROR);
         $this->assertStringNotContainsString('meta_pixel_enabled', $schemaJson);
         $this->assertStringNotContainsString('meta_pixel_id', $schemaJson);
+        $this->assertStringNotContainsString('meta_pixel_submit_event', $schemaJson);
 
         $templates = app(FormTemplateService::class);
         $template = $templates->createFromForm($form, $admin, 'Template Meta Pixel');
@@ -394,5 +398,109 @@ class MetaPixelIntegrationTest extends T04TestCase
 
         $this->assertFalse($newForm->meta_pixel_enabled);
         $this->assertNull($newForm->meta_pixel_id);
+        $this->assertSame('Almira.FormSubmitted', $newForm->fresh()?->meta_pixel_submit_event);
+    }
+
+    public function test_meta_pixel_submit_event_selection_validation_and_props(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $form = $this->makeFormWithMetaPixel($admin, 'Form Meta Pixel Event');
+        $url = "/admin/forms/{$form->slug}/integrations/meta-pixel";
+
+        $this->assertSame('Almira.FormSubmitted', $form->meta_pixel_submit_event);
+
+        foreach (['PageView', 'NotAnEvent', 'lead'] as $invalid) {
+            $this->actingAs($admin)
+                ->from($url)
+                ->put($url, [
+                    'enabled' => true,
+                    'pixel_id' => self::PIXEL_ID,
+                    'submit_event' => $invalid,
+                ])
+                ->assertSessionHasErrors('submit_event');
+        }
+
+        $this->actingAs($admin)
+            ->from($url)
+            ->put($url, [
+                'enabled' => true,
+                'pixel_id' => self::PIXEL_ID,
+                'submit_event' => 'Lead',
+            ])
+            ->assertRedirect($url)
+            ->assertSessionHasNoErrors();
+
+        $form->refresh();
+        $this->assertSame('Lead', $form->meta_pixel_submit_event);
+
+        $log = ActivityLog::query()
+            ->where('action', 'form_meta_pixel_updated')
+            ->latest('id')
+            ->firstOrFail();
+        $this->assertEquals([
+            'form_id' => $form->id,
+            'meta_pixel_enabled' => true,
+            'meta_pixel_id' => self::PIXEL_ID,
+            'meta_pixel_submit_event' => 'Lead',
+        ], $log->metadata);
+
+        $this->actingAs($admin)
+            ->get(route('admin.history.index', ['action' => 'form_meta_pixel_updated']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('activities.data.0.summary', 'Integrasi Meta Pixel diaktifkan (ID '.self::PIXEL_ID.', event Lead).')
+            );
+
+        // Form yang sudah menyimpan event Lead mengirim prop submit_event ke halaman publik.
+        auth()->logout();
+        $this->get(route('forms.fill', $form))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('forms/fill')
+                ->where('metaPixel.enabled', true)
+                ->where('metaPixel.submit_event', 'Lead')
+                ->where('metaPixel.page_view', true)
+            );
+
+        // Mengirim PUT tanpa submit_event mempertahankan event tersimpan.
+        $this->actingAs($admin)
+            ->from($url)
+            ->put($url, [
+                'enabled' => false,
+                'pixel_id' => self::PIXEL_ID,
+            ])
+            ->assertRedirect($url)
+            ->assertSessionHasNoErrors();
+
+        $form->refresh();
+        $this->assertSame('Lead', $form->meta_pixel_submit_event);
+        $this->assertFalse($form->meta_pixel_enabled);
+
+        // Event standar non-submit yang tersedia di Opsi B juga valid.
+        foreach (['Purchase', 'AddPaymentInfo', 'CompleteRegistration', 'Subscribe'] as $event) {
+            $this->actingAs($admin)
+                ->from($url)
+                ->put($url, [
+                    'enabled' => true,
+                    'pixel_id' => self::PIXEL_ID,
+                    'submit_event' => $event,
+                ])
+                ->assertRedirect($url)
+                ->assertSessionHasNoErrors();
+
+            $this->assertSame($event, $form->refresh()->meta_pixel_submit_event);
+        }
+
+        $this->actingAs($admin)
+            ->from($url)
+            ->put($url, [
+                'enabled' => true,
+                'pixel_id' => self::PIXEL_ID,
+                'submit_event' => 'Almira.FormSubmitted',
+            ])
+            ->assertRedirect($url)
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('Almira.FormSubmitted', $form->refresh()->meta_pixel_submit_event);
     }
 }

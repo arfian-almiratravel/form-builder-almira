@@ -18,8 +18,8 @@ export function formEmbedUrl(slug: string): string {
 /**
  * Snippet iframe + listener untuk landing page WordPress:
  * - auto-height via postMessage resize;
- * - push Almira.FormSubmitted ke dataLayer WordPress (GTM);
- * - panggil fbq trackCustom dengan eventID (Meta Pixel landing page).
+ * - push Almira.FormSubmitted (+ meta_event) ke dataLayer WordPress (GTM);
+ * - panggil fbq trackCustom/track sesuai event submit form dengan eventID.
  */
 export function buildFormEmbedSnippet(slug: string, name: string): string {
     const origin =
@@ -55,21 +55,24 @@ export function buildFormEmbedSnippet(slug: string, name: string): string {
       frame.style.height = Math.ceil(data.height) + "px";
     }
     if (data.type === "submitted") {
+      var metaEvent = typeof data.meta_event === "string" && data.meta_event !== "" ? data.meta_event : "Almira.FormSubmitted";
+      var metaCustom = data.meta_custom === true || metaEvent === "Almira.FormSubmitted";
       window.dataLayer = window.dataLayer || [];
       window.dataLayer.push({
         event: "Almira.FormSubmitted",
         event_id: data.event_id,
         form_id: data.form_id,
         form_slug: data.form_slug,
-        form_name: data.form_name
+        form_name: data.form_name,
+        meta_event: metaEvent
       });
       if (typeof window.fbq === "function") {
-        window.fbq(
-          "trackCustom",
-          "Almira.FormSubmitted",
-          { form_id: data.form_id, form_slug: data.form_slug, form_name: data.form_name },
-          { eventID: data.event_id }
-        );
+        var payload = { form_id: data.form_id, form_slug: data.form_slug, form_name: data.form_name };
+        if (metaCustom) {
+          window.fbq("trackCustom", metaEvent, payload, { eventID: data.event_id });
+        } else {
+          window.fbq("track", metaEvent, payload, { eventID: data.event_id });
+        }
       }
     }
   });
