@@ -7,6 +7,7 @@ use App\Models\ActivityLog;
 use App\Models\File;
 use App\Models\Form;
 use App\Models\FormSheetIntegration;
+use App\Models\FormVersion;
 use App\Models\Submission;
 use App\Models\SubmissionDraft;
 use App\Models\User;
@@ -110,7 +111,7 @@ class FormDeletionTest extends TestCase
             ->delete($url, ['confirmation_name' => '  '.$form->name.'  '])
             ->assertRedirect(route('admin.forms.index'))
             ->assertSessionHasNoErrors()
-            ->assertSessionHas('success', 'Form draft dihapus permanen.');
+            ->assertSessionHas('success', 'Form dihapus permanen.');
 
         $this->assertDatabaseMissing('forms', ['id' => $form->id]);
         $this->assertDatabaseMissing('form_versions', ['id' => $draft->id]);
@@ -150,7 +151,62 @@ class FormDeletionTest extends TestCase
             );
     }
 
-    public function test_delete_rejects_draft_with_submission_and_non_draft_forms(): void
+    public function test_admin_can_permanently_delete_archived_form_without_submissions_but_published_must_be_archived_first(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $form = $this->createFormViaService($admin, 'Form Arsip Tanpa Submission');
+        $draft = $this->setDraftSchema($form, $this->validSingleFieldSchema());
+        $this->actingAs($admin)
+            ->postJson(route('admin.forms.publish', $form), ['version_id' => $draft->id])
+            ->assertOk();
+
+        // Published tidak dapat dihapus langsung meskipun belum ada submission.
+        $this->actingAs($admin)
+            ->from(route('admin.forms.index'))
+            ->delete(route('admin.forms.destroy', $form), [
+                'confirmation_name' => $form->name,
+            ])
+            ->assertRedirect(route('admin.forms.index'))
+            ->assertSessionHasErrors(['form' => 'Form yang sudah dipublikasikan harus diarsipkan terlebih dahulu sebelum dapat dihapus permanen.']);
+        $this->assertDatabaseHas('forms', ['id' => $form->id]);
+
+        // Setelah diarsipkan dan tanpa submission, hapus permanen diizinkan.
+        $this->actingAs($admin)
+            ->postJson(route('admin.forms.archive', $form))
+            ->assertOk();
+        $form->refresh();
+        $this->assertSame(FormStatus::Archived, $form->status);
+
+        $this->actingAs($admin)
+            ->get(route('admin.forms.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('forms', function ($forms) use ($form): bool {
+                    $forms = collect($forms)->map(fn ($row) => (array) $row)->keyBy('id');
+
+                    return ($forms[$form->id]['status'] ?? null) === 'archived'
+                        && ($forms[$form->id]['can_delete'] ?? null) === true;
+                })
+            );
+
+        $versionsCount = FormVersion::query()->where('form_id', $form->id)->count();
+        $this->assertGreaterThan(0, $versionsCount);
+
+        $this->actingAs($admin)
+            ->from(route('admin.forms.index'))
+            ->delete(route('admin.forms.destroy', $form), [
+                'confirmation_name' => $form->name,
+            ])
+            ->assertRedirect(route('admin.forms.index'))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', 'Form dihapus permanen.');
+
+        $this->assertDatabaseMissing('forms', ['id' => $form->id]);
+        $this->assertSame(0, FormVersion::query()->where('form_id', $form->id)->count());
+        $this->assertSame(1, ActivityLog::query()->where('action', 'form_deleted')->count());
+    }
+
+    public function test_delete_rejects_draft_with_submission_published_and_archived_with_submissions(): void
     {
         $admin = User::factory()->admin()->create();
 
@@ -193,16 +249,30 @@ class FormDeletionTest extends TestCase
                 'confirmation_name' => $published->name,
             ])
             ->assertRedirect(route('admin.forms.index'))
-            ->assertSessionHasErrors(['form' => 'Hanya form berstatus draft yang dapat dihapus permanen.']);
+            ->assertSessionHasErrors(['form' => 'Form yang sudah dipublikasikan harus diarsipkan terlebih dahulu sebelum dapat dihapus permanen.']);
 
         $this->assertSame(FormStatus::Published, $published->fresh()->status);
         $this->assertDatabaseHas('forms', ['id' => $published->id]);
 
-        // Form archived juga ditolak.
+        // Form archived yang pernah punya submission (meski sudah soft-deleted) ditolak.
         $this->actingAs($admin)
             ->postJson(route('admin.forms.archive', $published))
             ->assertOk();
-        $this->assertSame(FormStatus::Archived, $published->fresh()->status);
+        $published->refresh();
+        $this->assertSame(FormStatus::Archived, $published->status);
+        $this->assertNotNull($published->current_version_id);
+
+        $trashedSubmission = Submission::query()->create([
+            'form_id' => $published->id,
+            'form_version_id' => $published->current_version_id,
+            'created_by' => $admin->id,
+            'submitted_at' => now('UTC'),
+            'current_revision_no' => 1,
+            'last_edited_by' => null,
+            'last_edited_at' => null,
+            'idempotency_key' => (string) Str::uuid(),
+        ]);
+        $trashedSubmission->delete();
 
         $this->actingAs($admin)
             ->from(route('admin.forms.index'))
@@ -210,10 +280,21 @@ class FormDeletionTest extends TestCase
                 'confirmation_name' => $published->name,
             ])
             ->assertRedirect(route('admin.forms.index'))
-            ->assertSessionHasErrors(['form' => 'Hanya form berstatus draft yang dapat dihapus permanen.']);
+            ->assertSessionHasErrors(['form' => 'Form yang sudah memiliki submission tidak dapat dihapus permanen.']);
 
         $this->assertSame(FormStatus::Archived, $published->fresh()->status);
         $this->assertDatabaseHas('forms', ['id' => $published->id]);
         $this->assertSame(0, ActivityLog::query()->where('action', 'form_deleted')->count());
+
+        $this->actingAs($admin)
+            ->get(route('admin.forms.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('forms', function ($forms) use ($published): bool {
+                    $forms = collect($forms)->map(fn ($row) => (array) $row)->keyBy('id');
+
+                    return ($forms[$published->id]['can_delete'] ?? null) === false;
+                })
+            );
     }
 }

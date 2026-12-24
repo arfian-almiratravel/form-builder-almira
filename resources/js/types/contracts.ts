@@ -130,6 +130,7 @@ export type AdminFormListItem = {
     published_version_no: number | null;
     published_revision_no: number | null;
     submissions_count: number;
+    can_delete: boolean;
     updated_at: string;
 };
 

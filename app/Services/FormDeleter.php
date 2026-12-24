@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Enums\FormStatus;
-use App\Enums\FormVersionStatus;
 use App\Models\File;
 use App\Models\Form;
 use App\Models\FormAsset;
@@ -21,8 +20,8 @@ final class FormDeleter
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     /**
-     * Hapus permanen form yang masih draft dan belum pernah memiliki
-     * submission, termasuk versi draft, draft pengguna, aset, file draft,
+     * Hapus permanen form berstatus draft atau arsip yang belum pernah
+     * memiliki submission, termasuk versi, draft pengguna, aset, file draft,
      * dan integrasi yang bergantung padanya.
      *
      * @throws ValidationException
@@ -40,29 +39,15 @@ final class FormDeleter
                 abort(404);
             }
 
-            if ($locked->status !== FormStatus::Draft) {
+            if (! in_array($locked->status, [FormStatus::Draft, FormStatus::Archived], true)) {
                 throw ValidationException::withMessages([
-                    'form' => ['Hanya form berstatus draft yang dapat dihapus permanen.'],
+                    'form' => ['Form yang sudah dipublikasikan harus diarsipkan terlebih dahulu sebelum dapat dihapus permanen.'],
                 ]);
             }
 
             if (Submission::withTrashed()->where('form_id', $locked->id)->exists()) {
                 throw ValidationException::withMessages([
                     'form' => ['Form yang sudah memiliki submission tidak dapat dihapus permanen.'],
-                ]);
-            }
-
-            $hasPublishedVersion = FormVersion::query()
-                ->where('form_id', $locked->id)
-                ->whereIn('status', [
-                    FormVersionStatus::Published->value,
-                    FormVersionStatus::Archived->value,
-                ])
-                ->exists();
-
-            if ($hasPublishedVersion) {
-                throw ValidationException::withMessages([
-                    'form' => ['Form yang pernah dipublikasikan tidak dapat dihapus permanen.'],
                 ]);
             }
 

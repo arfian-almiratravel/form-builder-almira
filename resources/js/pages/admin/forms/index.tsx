@@ -405,21 +405,19 @@ export default function AdminFormsIndex({
                             Arsipkan
                         </Button>
                     )}
-                    {canManageForms &&
-                        row.status === 'draft' &&
-                        row.submissions_count === 0 && (
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                disabled={refreshing || archiving || deleting}
-                                onClick={() => openDelete(row)}
-                            >
-                                <Trash2 aria-hidden="true" />
-                                Hapus Permanen
-                            </Button>
-                        )}
+                    {canManageForms && row.can_delete && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                            disabled={refreshing || archiving || deleting}
+                            onClick={() => openDelete(row)}
+                        >
+                            <Trash2 aria-hidden="true" />
+                            Hapus Permanen
+                        </Button>
+                    )}
                 </div>
             ),
         },
@@ -974,10 +972,10 @@ export default function AdminFormsIndex({
                         closeDelete();
                     }
                 }}
-                title="Hapus permanen form draft?"
+                title="Hapus permanen form?"
                 description={
                     deleteTarget
-                        ? `Form "${deleteTarget.name}" akan dihapus permanen beserta draft, aset, dan file draftnya. Tindakan ini tidak dapat dibatalkan. Form hanya dapat dihapus jika masih draft dan belum pernah memiliki submission.`
+                        ? `Form "${deleteTarget.name}" akan dihapus permanen beserta seluruh versi, draft, aset, dan file draftnya. Tindakan ini tidak dapat dibatalkan. Form hanya dapat dihapus jika berstatus draft atau arsip dan belum pernah memiliki submission.`
                         : undefined
                 }
                 confirmLabel={deleting ? 'Menghapus...' : 'Ya, hapus permanen'}

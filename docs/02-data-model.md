@@ -128,7 +128,7 @@ Index: `status`, `current_version_id`, `slug` (unique).
 
 Aturan tambahan: konfigurasi Google Tag Manager disimpan di kolom `forms.gtm_enabled` dan `forms.gtm_container_id`, tidak ikut di `form_versions.schema` (tidak berubah saat publish/versi baru), tidak disalin saat membuat form dari template, dan hanya dimuat di halaman publik `/forms/{slug}` untuk pengunjung tamu saat form `published` serta integrasi aktif. Validasi Container ID ketat `^GTM-[A-Z0-9]{7}$`.
 
-Penghapusan permanen: hanya form berstatus `draft` yang belum pernah memiliki submission (termasuk submission terhapus) dan tidak memiliki versi published/archived yang dapat dihapus permanen oleh pengguna dengan permission `forms.manage`; konfirmasi wajib mengetik nama form. Penghapusan ikut menghapus `form_versions` draft, `submission_drafts`, `form_assets` + file fisiknya, `files` draft + file fisiknya, serta `form_sheet_integrations`/log sinkronisasinya (cascade), sedangkan log aktivitas `form_deleted` tetap disimpan untuk audit. Form published/archived atau yang sudah punya submission hanya dapat diarsipkan.
+Penghapusan permanen: hanya form berstatus `draft` atau `archived` yang belum pernah memiliki submission (termasuk submission terhapus) yang dapat dihapus permanen oleh pengguna dengan permission `forms.manage`; konfirmasi wajib mengetik nama form. Form `published` harus diarsipkan terlebih dahulu. Penghapusan ikut menghapus seluruh `form_versions` (termasuk published/archived), `submission_drafts`, `form_assets` + file fisiknya, `files` draft + file fisiknya, serta `form_sheet_integrations`/log sinkronisasinya (cascade), sedangkan log aktivitas `form_deleted` tetap disimpan untuk audit. Form yang sudah punya submission (termasuk soft-deleted) tidak dapat dihapus permanen dan hanya dapat diarsipkan.
 
 Catatan slug: form lama di-backfill dari `name` saat migration; slug tidak berubah saat kategori, isi form, atau nomor revisi berubah.
 
@@ -425,7 +425,7 @@ Metadata aman contoh: `form_id`, `submission_id`, `revision_no`, `format`, `filt
 
 - User tidak dihapus di MVP; hanya dinonaktifkan. FK user memakai restrict/nullOnDelete sesuai konteks.
 - Role tidak dapat dihapus selama masih dipakai `users.role_id` (restrict); `permission_role` cascade saat role/permission dihapus; `user_invitations` cascade saat user dihapus secara teknis.
-- Form tidak dihapus pada alur normal; form published/archived hanya diarsipkan. Form `draft` tanpa submission dapat dihapus permanen (cascade ke versi draft, aset, draft pengguna, file draft, integrasi Sheets; log `form_deleted` tetap ada).
+- Form tidak dihapus pada alur normal; form published hanya diarsipkan. Form `draft` atau `archived` tanpa submission dapat dihapus permanen (cascade ke seluruh versi, aset, draft pengguna, file draft, integrasi Sheets; log `form_deleted` tetap ada).
 - Template tidak memiliki FK ke form; `created_by` restrict. Menghapus template tidak mengubah form yang pernah dibuat darinya.
 - Submission soft delete; `submission_revisions` dan `files` tidak ikut terhapus.
 - Draft cascade saat user/form dihapus secara teknis.

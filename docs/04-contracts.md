@@ -287,9 +287,9 @@ JSON. Hanya Admin. Tanpa body. Idempotent. Sukses 200:
 
 Inertia. Permission: `forms.manage` (CS/guest ditolak 403/redirect login). Body: `{ "confirmation_name": string }`; wajib diisi dan sama dengan nama form (setelah trim).
 
-- Hanya untuk form berstatus `draft` yang belum pernah memiliki submission (termasuk submission soft-deleted) dan tidak memiliki versi published/archived. Form published/archived atau yang sudah punya submission ditolak dengan `errors.form`; nama konfirmasi salah/kosong ditolak dengan `errors.confirmation_name`.
-- Penghapusan permanen dalam transaksi: form, `form_versions` draft, `submission_drafts`, `form_assets`, `files` draft, dan `form_sheet_integrations` beserta log sinkronisasinya ikut terhapus (cascade); file fisik aset dan file draft dihapus setelah commit. Log aktivitas lama tetap tersimpan dan ditambahkan `form_deleted` (metadata aman `form_id`, `form_name`, `form_slug`); ringkasan riwayat `Form "<nama>" dihapus permanen.`.
-- Sukses: redirect ke `admin.forms.index` dengan `flash.success = "Form draft dihapus permanen."`.
+- Hanya untuk form berstatus `draft` atau `archived` yang belum pernah memiliki submission (termasuk submission soft-deleted). Form `published` harus diarsipkan terlebih dahulu; form published atau yang sudah punya submission ditolak dengan `errors.form`; nama konfirmasi salah/kosong ditolak dengan `errors.confirmation_name`.
+- Penghapusan permanen dalam transaksi: form, seluruh `form_versions` (termasuk published/archived untuk form arsip), `submission_drafts`, `form_assets`, `files` draft, dan `form_sheet_integrations` beserta log sinkronisasinya ikut terhapus (cascade); file fisik aset dan file draft dihapus setelah commit. Log aktivitas lama tetap tersimpan dan ditambahkan `form_deleted` (metadata aman `form_id`, `form_name`, `form_slug`); ringkasan riwayat `Form "<nama>" dihapus permanen.`.
+- Sukses: redirect ke `admin.forms.index` dengan `flash.success = "Form dihapus permanen."`.
 
 ### `GET /admin/forms/{form}/preview` - `admin.forms.preview`
 

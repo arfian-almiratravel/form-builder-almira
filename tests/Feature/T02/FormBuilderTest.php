@@ -103,17 +103,19 @@ class FormBuilderTest extends TestCase
                     return count($forms) === 2
                         && $forms[0]['name'] === 'Form Lama'
                         && $forms[1]['name'] === 'Form Baru'
-                        && array_keys($forms[0]) === ['id', 'slug', 'name', 'category', 'status', 'published_version_no', 'published_revision_no', 'submissions_count', 'updated_at']
+                        && array_keys($forms[0]) === ['id', 'slug', 'name', 'category', 'status', 'published_version_no', 'published_revision_no', 'submissions_count', 'can_delete', 'updated_at']
                         && $forms[0]['slug'] === 'form-lama'
                         && $forms[0]['category']['name'] === 'Umum'
                         && $forms[0]['status'] === 'published'
                         && $forms[0]['published_version_no'] === 1
                         && $forms[0]['published_revision_no'] === 1
                         && $forms[0]['submissions_count'] === 0
+                        && $forms[0]['can_delete'] === false
                         && $forms[1]['status'] === 'draft'
                         && $forms[1]['published_version_no'] === null
                         && $forms[1]['published_revision_no'] === null
                         && $forms[1]['submissions_count'] === 0
+                        && $forms[1]['can_delete'] === true
                         && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/', $forms[0]['updated_at']) === 1
                         && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/', $forms[1]['updated_at']) === 1;
                 })

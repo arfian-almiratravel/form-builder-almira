@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\FormStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\DeleteFormRequest;
 use App\Http\Requests\Admin\PublishFormRequest;
@@ -43,7 +44,12 @@ class FormController extends Controller
         $user = $request->user();
         $forms = Form::query()
             ->with(['currentVersion', 'category'])
-            ->withCount('submissions')
+            ->withCount([
+                'submissions',
+                'submissions as all_submissions_count' => static function ($query): void {
+                    $query->withTrashed();
+                },
+            ])
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
             ->get();
@@ -60,6 +66,8 @@ class FormController extends Controller
             'published_version_no' => $form->currentVersion?->version_no,
             'published_revision_no' => $form->currentVersion?->revision_no,
             'submissions_count' => (int) ($form->submissions_count ?? 0),
+            'can_delete' => in_array($form->status, [FormStatus::Draft, FormStatus::Archived], true)
+                && (int) ($form->all_submissions_count ?? 0) === 0,
             'updated_at' => Iso8601::utcRequired($form->updated_at ?? Carbon::now('UTC')),
         ])->all();
 
@@ -225,7 +233,7 @@ class FormController extends Controller
 
         return redirect()
             ->route('admin.forms.index')
-            ->with('success', 'Form draft dihapus permanen.');
+            ->with('success', 'Form dihapus permanen.');
     }
 
     public function archive(Request $request, Form $form, FormArchiver $archiver): JsonResponse
