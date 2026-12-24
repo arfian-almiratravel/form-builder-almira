@@ -78,6 +78,7 @@ class FormEmbedTest extends T04TestCase
 
         $embed->assertOk()
             ->assertHeader('Content-Security-Policy', self::FRAME_POLICY)
+            ->assertHeaderMissing('X-Frame-Options')
             ->assertDontSee('connect.facebook.net', false)
             ->assertDontSee('googletagmanager.com', false)
             ->assertInertia(fn (Assert $page) => $page
@@ -96,6 +97,7 @@ class FormEmbedTest extends T04TestCase
         $this->get(route('forms.fill', $form))
             ->assertOk()
             ->assertHeader('Content-Security-Policy', self::FRAME_POLICY)
+            ->assertHeaderMissing('X-Frame-Options')
             ->assertSee('googletagmanager.com/gtm.js?id=', false)
             ->assertSee('GTM-AB12CD3', false)
             ->assertSee('connect.facebook.net/en_US/fbevents.js', false)

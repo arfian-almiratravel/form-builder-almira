@@ -17,6 +17,7 @@ final class PublicFormFramePolicy
     public function handle(Request $request, Closure $next): Response
     {
         $response = $next($request);
+        $response->headers->remove('X-Frame-Options');
         $response->headers->set('Content-Security-Policy', 'frame-ancestors '.self::FRAME_ANCESTORS);
 
         return $response;
