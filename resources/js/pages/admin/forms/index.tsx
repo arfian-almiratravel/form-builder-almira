@@ -1091,8 +1091,8 @@ export default function AdminFormsIndex({
                     }
                 }}
             >
-                <DialogContent className="max-w-2xl">
-                    <DialogHeader>
+                <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-4 overflow-hidden sm:max-w-2xl">
+                    <DialogHeader className="shrink-0 pr-8">
                         <DialogTitle>Embed Form ke Landing Page</DialogTitle>
                         <DialogDescription>
                             Tempel kode berikut di halaman WordPress (Custom
@@ -1102,7 +1102,7 @@ export default function AdminFormsIndex({
                         </DialogDescription>
                     </DialogHeader>
 
-                    <div className="space-y-4">
+                    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
                         <Alert>
                             <Info aria-hidden="true" />
                             <AlertTitle>Tracking di landing page</AlertTitle>
@@ -1134,17 +1134,25 @@ export default function AdminFormsIndex({
                                 id="embed-snippet"
                                 value={embedSnippet}
                                 readOnly
-                                rows={16}
+                                rows={10}
                                 spellCheck={false}
-                                className="font-mono text-xs"
+                                className="min-h-40 font-mono text-xs"
                                 onFocus={(event) =>
                                     event.currentTarget.select()
                                 }
                             />
+                            <p className="text-xs text-muted-foreground">
+                                Kode lengkap dapat disalin dengan tombol{' '}
+                                <span className="font-medium text-foreground">
+                                    Salin Kode Embed
+                                </span>
+                                ; scroll di dalam kotak kode untuk melihat
+                                sisanya.
+                            </p>
                         </div>
                     </div>
 
-                    <DialogFooter>
+                    <DialogFooter className="shrink-0">
                         <DialogClose asChild>
                             <Button type="button" variant="outline">
                                 Tutup
