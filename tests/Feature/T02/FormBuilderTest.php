@@ -110,7 +110,7 @@ class FormBuilderTest extends TestCase
                         && $forms[0]['published_version_no'] === 1
                         && $forms[0]['published_revision_no'] === 1
                         && $forms[0]['submissions_count'] === 0
-                        && $forms[0]['can_delete'] === false
+                        && $forms[0]['can_delete'] === true
                         && $forms[1]['status'] === 'draft'
                         && $forms[1]['published_version_no'] === null
                         && $forms[1]['published_revision_no'] === null

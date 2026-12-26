@@ -1077,7 +1077,7 @@ export default function AdminFormsIndex({
                 title="Hapus permanen form?"
                 description={
                     deleteTarget
-                        ? `Form "${deleteTarget.name}" akan dihapus permanen beserta seluruh versi, draft, aset, dan file draftnya. Tindakan ini tidak dapat dibatalkan. Form hanya dapat dihapus jika berstatus draft atau arsip dan belum pernah memiliki submission.`
+                        ? `Form "${deleteTarget.name}" akan dihapus permanen beserta seluruh versi, draft, aset, file draft, seluruh submission/responden (termasuk revisi dan file unggahannya), integrasi, dan file importnya. Tindakan ini tidak dapat dibatalkan.`
                         : undefined
                 }
                 confirmLabel={deleting ? 'Menghapus...' : 'Ya, hapus permanen'}
@@ -1091,6 +1091,18 @@ export default function AdminFormsIndex({
                 onConfirm={confirmDelete}
             >
                 <div className="space-y-2">
+                    {deleteTarget && deleteTarget.submissions_count > 0 && (
+                        <Alert variant="destructive">
+                            <AlertTitle>
+                                Form memiliki {deleteTarget.submissions_count}{' '}
+                                submission aktif
+                            </AlertTitle>
+                            <AlertDescription>
+                                Seluruh submission/responden, revisi, dan file
+                                terkait juga akan dihapus permanen.
+                            </AlertDescription>
+                        </Alert>
+                    )}
                     <div className="space-y-1.5">
                         <Label htmlFor="delete-form-confirmation">
                             Ketik nama form untuk konfirmasi

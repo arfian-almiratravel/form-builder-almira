@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Enums\FormStatus;
 use App\Models\File;
 use App\Models\Form;
 use App\Models\FormAsset;
@@ -13,7 +12,6 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\ValidationException;
 use Throwable;
 
 final class FormDeleter
@@ -21,11 +19,9 @@ final class FormDeleter
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     /**
-     * Hapus permanen form berstatus draft atau arsip yang belum pernah
-     * memiliki submission, termasuk versi, draft pengguna, aset, file draft,
-     * dan integrasi yang bergantung padanya.
-     *
-     * @throws ValidationException
+     * Hapus permanen form dalam status apa pun (draft/published/archived),
+     * termasuk seluruh versi, draft pengguna, aset, file, submission beserta
+     * revisinya, integrasi, dan file import yang bergantung padanya.
      */
     public function deleteDraft(Form $form, User $actor, ?string $ipAddress = null): void
     {
@@ -40,19 +36,13 @@ final class FormDeleter
                 abort(404);
             }
 
-            if (! in_array($locked->status, [FormStatus::Draft, FormStatus::Archived], true)) {
-                throw ValidationException::withMessages([
-                    'form' => ['Form yang sudah dipublikasikan harus diarsipkan terlebih dahulu sebelum dapat dihapus permanen.'],
-                ]);
-            }
-
-            if (Submission::withTrashed()->where('form_id', $locked->id)->exists()) {
-                throw ValidationException::withMessages([
-                    'form' => ['Form yang sudah memiliki submission tidak dapat dihapus permanen.'],
-                ]);
-            }
-
             $versionIds = FormVersion::query()
+                ->where('form_id', $locked->id)
+                ->pluck('id')
+                ->map(static fn (mixed $id): int => (int) $id)
+                ->all();
+
+            $submissionIds = Submission::withTrashed()
                 ->where('form_id', $locked->id)
                 ->pluck('id')
                 ->map(static fn (mixed $id): int => (int) $id)
@@ -72,8 +62,19 @@ final class FormDeleter
                 ];
             }
 
-            if ($versionIds !== []) {
-                foreach (File::query()->whereIn('form_version_id', $versionIds)->get(['disk', 'path']) as $file) {
+            $fileQuery = File::query()->where(function ($query) use ($versionIds, $submissionIds): void {
+                if ($versionIds !== []) {
+                    $query->whereIn('form_version_id', $versionIds);
+                }
+
+                if ($submissionIds !== []) {
+                    $method = $versionIds !== [] ? 'orWhereIn' : 'whereIn';
+                    $query->{$method}('submission_id', $submissionIds);
+                }
+            });
+
+            if ($versionIds !== [] || $submissionIds !== []) {
+                foreach ($fileQuery->get(['disk', 'path']) as $file) {
                     $storedFiles[] = [
                         'disk' => (string) $file->disk,
                         'path' => (string) $file->path,
@@ -87,10 +88,17 @@ final class FormDeleter
                 'form_slug' => $locked->slug,
             ], $ipAddress);
 
-            // Import yang belum/tidak menghasilkan submission ikut dibersihkan;
-            // file fisiknya dihapus setelah commit bersama file form lainnya.
+            // Hard delete seluruh submission (termasuk yang sudah di sampah);
+            // FK cascade menghapus revisi, log Telegram, dan log sinkronisasi.
+            if ($submissionIds !== []) {
+                Submission::withTrashed()->where('form_id', $locked->id)->forceDelete();
+            }
+
+            // Import beserta baris error-nya dihapus sebelum form dihapus.
             SubmissionImport::query()->where('form_id', $locked->id)->delete();
 
+            // Hapus form; cascade menghapus versi, draft, aset, file, dan
+            // integrasi/form yang bergantung padanya.
             $locked->delete();
         });
 
