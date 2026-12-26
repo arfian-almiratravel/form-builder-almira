@@ -910,7 +910,7 @@ JSON, permission `telegram.manage`. Body `{ recipients: [{ chat_id, title? }] }`
 
 - Hanya saat `SubmissionService::submit` menghasilkan `status=created` (semua pengisi); form harus `telegram_enabled=true`, punya recipients valid, dan token bot global tersedia. Retry idempotent, edit, soft delete/restore tidak membuat notifikasi.
 - Untuk setiap submission baru dibuat baris `telegram_notification_logs` (`status=pending`) per chat tujuan lalu job queue `SendTelegramSubmissionNotification` (`tries=3`, backoff) dikirim setelah commit.
-- Job memformat pesan HTML Telegram: nama form, ID submission, waktu WIB, pengisi, **semua jawaban terisi** (label + nilai terformat termasuk nama file; nilai di-escape HTML; maks aman di bawah 4096 karakter dengan penanda terpotong), dan link detail `/submissions/{id}`. Tidak mengirim token/URL file bertanda tangan.
+- Job memformat pesan HTML Telegram: nama form, ID submission, waktu WIB, pengisi, dan **semua jawaban terisi** (label + nilai terformat termasuk nama file; nilai di-escape HTML; maks aman di bawah 4096 karakter dengan penanda terpotong); tanpa link detail. Tidak mengirim token/URL file bertanda tangan.
 - Job mengirim ke baris `pending`/`failed` yang belum `sent`; sukses -> `status=sent`, `sent_at`, `error_message=null`; gagal non-retryable -> `failed`; gagal retryable (jaringan/429/5xx) memperbarui `attempts`/`error_message` lalu melempar exception agar di-retry; baris `sent` tidak dikirim ulang.
 
 ## 7. Admin - pengguna, role, dan undangan

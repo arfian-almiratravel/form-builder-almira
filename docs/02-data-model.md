@@ -376,7 +376,7 @@ Aturan Telegram:
 - `telegram_enabled=true` mensyaratkan minimal satu chat tujuan dan token bot global sudah tersimpan.
 - Notifikasi hanya dibuat untuk submission baru (`status=created`), untuk semua pengisi (tamu maupun user login); edit/delete/restore tidak membuat notifikasi.
 - Job queue `SendTelegramSubmissionNotification` mengirim pesan ke tiap chat tujuan (diproses per baris log; baris `sent` tidak dikirim ulang saat retry); kegagalan retryable (jaringan/429/5xx) di-retry dengan backoff; kegagalan tidak membatalkan submission dan tidak mengubah data jawaban.
-- Pesan Telegram memuat nama form, ID submission, waktu WIB, pengisi, seluruh jawaban terisi (label + nilai terformat, termasuk nama file), dan link detail internal; pesan dibatasi aman di bawah batas 4096 karakter Telegram; tidak ada token/URL bertanda tangan file.
+- Pesan Telegram memuat nama form, ID submission, waktu WIB, pengisi, dan seluruh jawaban terisi (label + nilai terformat, termasuk nama file); tanpa link detail; pesan dibatasi aman di bawah batas 4096 karakter Telegram; tidak ada token/URL bertanda tangan file.
 
 ### 2.8 `submission_revisions`
 

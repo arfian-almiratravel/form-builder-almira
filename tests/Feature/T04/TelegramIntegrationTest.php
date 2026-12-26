@@ -624,7 +624,8 @@ class TelegramIntegrationTest extends T04TestCase
         $this->assertStringNotContainsString('Budi <Test>', $message);
         $this->assertStringContainsString('Catatan', $message);
         $this->assertStringContainsString('Jamaah prioritas', $message);
-        $this->assertStringContainsString('/submissions/'.$submission->id, $message);
+        $this->assertStringNotContainsString('/submissions/', $message);
+        $this->assertStringNotContainsString('Lihat detail submission', $message);
         $this->assertStringContainsString('Publik', $message);
 
         // Retry hanya mengirim ulang chat yang gagal.

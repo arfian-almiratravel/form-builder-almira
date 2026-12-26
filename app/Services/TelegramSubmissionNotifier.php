@@ -144,14 +144,13 @@ final class TelegramSubmissionNotifier
             $answerLines[] = 'Tidak ada jawaban.';
         }
 
-        $footer = '<a href="'.$this->escape(url('/submissions/'.$submission->id)).'">Lihat detail submission</a>';
         $body = $lines;
         $truncated = false;
 
         foreach ($answerLines as $answerLine) {
             $candidate = implode("\n", array_merge($body, [$answerLine]));
 
-            if (mb_strlen($candidate, 'UTF-8') > self::MAX_MESSAGE_LENGTH - mb_strlen($footer, 'UTF-8') - 80) {
+            if (mb_strlen($candidate, 'UTF-8') > self::MAX_MESSAGE_LENGTH - 80) {
                 $truncated = true;
                 break;
             }
@@ -162,9 +161,6 @@ final class TelegramSubmissionNotifier
         if ($truncated) {
             $body[] = '<i>… sebagian jawaban tidak ditampilkan karena batas panjang pesan.</i>';
         }
-
-        $body[] = '';
-        $body[] = $footer;
 
         return implode("\n", $body);
     }
