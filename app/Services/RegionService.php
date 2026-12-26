@@ -62,6 +62,45 @@ final class RegionService
     /**
      * Whether a region code exists at the given level.
      */
+    /**
+     * Cari kode wilayah berdasarkan nama (case-insensitive). Bila parentCode
+     * diberikan (level selain provinsi), pencarian dibatasi ke induk tersebut.
+     *
+     * @return list<string> maksimal $limit kode (urut kode)
+     */
+    public function findCodesByName(
+        RegionLevel $level,
+        string $name,
+        ?string $parentCode = null,
+        int $limit = 2,
+    ): array {
+        $trimmed = trim($name);
+
+        if ($trimmed === '') {
+            return [];
+        }
+
+        $query = $this->queryFor($level);
+
+        if ($level !== RegionLevel::Province && $parentCode !== null && $parentCode !== '') {
+            $query->where($this->parentColumn($level), $parentCode);
+        }
+
+        $query->whereRaw('LOWER(name) = ?', [mb_strtolower($trimmed, 'UTF-8')]);
+
+        $codes = [];
+
+        foreach ($query->orderBy('code')->limit(max(1, min(10, $limit)))->get() as $row) {
+            $code = $row->getAttribute('code');
+
+            if (is_string($code)) {
+                $codes[] = $code;
+            }
+        }
+
+        return $codes;
+    }
+
     public function exists(RegionLevel $level, string $code): bool
     {
         return $this->queryFor($level)->whereKey($code)->exists();

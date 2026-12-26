@@ -20,6 +20,8 @@ final class PermissionCatalog
 
     public const SUBMISSIONS_DELETE = 'submissions.delete';
 
+    public const SUBMISSIONS_IMPORT = 'submissions.import';
+
     public const USERS_MANAGE = 'users.manage';
 
     public const ROLES_MANAGE = 'roles.manage';
@@ -79,6 +81,11 @@ final class PermissionCatalog
                 'group' => 'Submission',
                 'label' => 'Hapus, pulihkan, dan lihat sampah',
                 'description' => 'Memindahkan submission ke sampah, memulihkannya, dan melihat filter sampah.',
+            ],
+            self::SUBMISSIONS_IMPORT => [
+                'group' => 'Submission',
+                'label' => 'Import data submission',
+                'description' => 'Mengunggah file CSV/XLSX, memetakan kolom, dan mengimpor submission historis ke form.',
             ],
             self::USERS_MANAGE => [
                 'group' => 'Administrasi',

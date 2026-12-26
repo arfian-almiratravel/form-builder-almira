@@ -21,6 +21,7 @@ use App\Http\Controllers\FormFillController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\RegionController;
 use App\Http\Controllers\SubmissionController;
+use App\Http\Controllers\SubmissionImportController;
 use App\Http\Controllers\TwoFactorChallengeController;
 use App\Http\Middleware\NoStoreResponse;
 use App\Http\Middleware\PublicFormFramePolicy;
@@ -110,6 +111,23 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/submissions/export', [SubmissionController::class, 'export'])
         ->middleware('can:submissions.export')
         ->name('submissions.export');
+
+    Route::middleware('can:submissions.import')->group(function () {
+        Route::get('/submissions/import', [SubmissionImportController::class, 'index'])
+            ->name('submissions.import.index');
+        Route::post('/submissions/import', [SubmissionImportController::class, 'store'])
+            ->name('submissions.import.store');
+        Route::get('/submissions/import/{submissionImport}/mapping', [SubmissionImportController::class, 'editMapping'])
+            ->whereNumber('submissionImport')
+            ->name('submissions.import.mapping');
+        Route::post('/submissions/import/{submissionImport}/mapping', [SubmissionImportController::class, 'storeMapping'])
+            ->whereNumber('submissionImport')
+            ->name('submissions.import.mapping.save');
+        Route::get('/submissions/import/{submissionImport}', [SubmissionImportController::class, 'show'])
+            ->whereNumber('submissionImport')
+            ->name('submissions.import.show');
+    });
+
     Route::get('/submissions/{submission}', [SubmissionController::class, 'show'])
         ->whereNumber('submission')
         ->middleware('can:view-submissions')

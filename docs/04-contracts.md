@@ -31,6 +31,7 @@ type SharedProps = {
             exportSubmissions: boolean; // submissions.export
             editSubmissions: boolean; // submissions.edit
             deleteSubmissions: boolean; // submissions.delete
+            importSubmissions: boolean; // submissions.import
             manageUsers: boolean; // users.manage
             manageRoles: boolean; // roles.manage
             manageGoogleSheets: boolean; // google_sheets.manage
@@ -50,9 +51,9 @@ type SharedProps = {
 ```
 
 - RBAC berbasis database (`roles`, `permissions`, `permission_role`). Role Admin sistem selalu memiliki semua permission; role CS/Operasional/Manager dapat diubah Admin dan role kustom dapat dibuat lewat `/admin/roles`. Permission efektif dihitung dari role user dan `is_active=true`; frontend memakai `auth.can` untuk menampilkan/menyembunyikan aksi, backend menegakkan Gate/middleware `can:<permission>` dan Policy di setiap route admin/submission/file.
-- Area `/admin/*` memerlukan `auth` + `can:access-admin` (salah satu permission area admin) lalu middleware permission per grup: `forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `google_sheets.manage`, `google_tag_manager.manage`, `meta_pixel.manage`, `telegram.manage`, `users.manage`, `roles.manage`, `history.view`. Route submission memakai `submissions.view`/`submissions.delete` (`view-submissions`), `submissions.export`, `submissions.edit`, `submissions.delete`.
+- Area `/admin/*` memerlukan `auth` + `can:access-admin` (salah satu permission area admin) lalu middleware permission per grup: `forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `google_sheets.manage`, `google_tag_manager.manage`, `meta_pixel.manage`, `telegram.manage`, `users.manage`, `roles.manage`, `history.view`. Route submission memakai `submissions.view`/`submissions.delete` (`view-submissions`), `submissions.export`, `submissions.edit`, `submissions.delete`; import data memakai `submissions.import`.
 - Default role: Admin (semua), CS (`submissions.view`, `submissions.export`, `submissions.edit`), Operasional (`forms.manage`, `forms.publish`, `submissions.view`, `submissions.export`, `submissions.edit`, `submissions.delete`), Manager (permission Operasional + `forms.categories.manage`, `forms.templates.manage`, `history.view`).
-- Halaman `/submissions` dan `/forms/{form}/submissions` dapat diakses jika user punya `submissions.view` atau `submissions.delete`; filter `trashed` dan aksi hapus/restore khusus `submissions.delete`; edit khusus `submissions.edit`; export khusus `submissions.export`.
+- Halaman `/submissions` dan `/forms/{form}/submissions` dapat diakses jika user punya `submissions.view` atau `submissions.delete`; filter `trashed` dan aksi hapus/restore khusus `submissions.delete`; edit khusus `submissions.edit`; export khusus `submissions.export`. Tombol **Import Data** di `/submissions` dan item sidebar hanya tampil jika `auth.can.importSubmissions`; halaman `/submissions/import*` khusus permission `submissions.import` (tidak memerlukan `submissions.view`).
 - Status pencatatan **Belum Dicatat / Sudah Dicatat** bersifat global per submission: `submissions.recorded_at=null` berarti Belum Dicatat (default submission baru), `recorded_at` terisi + `recorded_by` berarti Sudah Dicatat. Semua user aktif dengan `submissions.view` atau `submissions.delete` dapat mengubah status lewat `PATCH /submissions/{submission}/recording`; semua user melihat status yang sama. Badge `submissionUnrecordedCount` adalah jumlah submission aktif (tidak terhapus) berstatus Belum Dicatat dan ditampilkan di menu **Semua Submission**; guest/tanpa akses menerima 0. Membuka detail/edit tidak mengubah status; edit tidak mengubah status; soft delete/restore mempertahankan status dan submission terhapus tidak dihitung di badge. Data lama saat migration dianggap Sudah Dicatat (baseline `recorded_at = submitted_at`, `recorded_by = null`). Fitur `submission_reads`/`submissions_new_since` lama sudah dihapus.
 - Error validasi Inertia: redirect back dengan `errors` standar Laravel. Key error jawaban dinamis: `answers.<fieldId>`; error umum jawaban: `answers`; error revisi: `base_revision_no`; error upload: `file`; error user: nama field.
 - Endpoint JSON:
@@ -736,6 +737,77 @@ Inertia. **Hanya Admin**. Soft delete; activity log `submission_deleted`; redire
 ### `POST /submissions/{submission}/restore` — `submissions.restore`
 
 Inertia. **Hanya Admin**. Restore soft delete; activity log `submission_restored`; status pencatatan (`recorded_at`/`recorded_by`) tidak diubah dan submission yang dipulihkan kembali mengikuti status tersebut di daftar/badge; redirect back dengan `flash.success = "Submission dipulihkan."`
+
+## 6.1 Import data submission
+
+Semua route memakai `auth` + middleware `can:submissions.import` (FormRequest juga memeriksa permission). Route memakai binding numerik `{submissionImport}`. Tanggal/waktu di props ISO 8601 UTC.
+
+| Method | Path                                             | Name                              | Keterangan                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------ | ------------------------------------------------ | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/submissions/import`                            | `submissions.import.index`        | Halaman `submissions/import/index`. Props `{formOptions: Array<{id,name,slug,published_version_no,published_revision_no}>, imports: {data: SubmissionImportRow[], meta: PaginationMeta, links: PaginationLinks}}`; `formOptions` hanya form `published` dengan versi published aktif.                                                                                                                                                               |
+| POST   | `/submissions/import`                            | `submissions.import.store`        | Multipart `{form_id, file}`. `file` wajib CSV/TXT/XLSX maks 10 MB; `form_id` wajib form published berversi published. File disimpan privat di disk `imports` (`storage/app/private/imports`), dianalisis parser (deteksi mode `columns`/`pairs`, jumlah baris, kolom sumber), lalu redirect `submissions.import.mapping` + `flash.success`. Error validasi `file`/`form_id` (file dihapus bila gagal).                                              |
+| GET    | `/submissions/import/{submissionImport}/mapping` | `submissions.import.mapping`      | Halaman `submissions/import/mapping`. Hanya status `uploaded`; status lain redirect ke detail. Bila form tidak lagi published/file hilang redirect index + `flash.error`. Props di bawah.                                                                                                                                                                                                                                                           |
+| POST   | `/submissions/import/{submissionImport}/mapping` | `submissions.import.mapping.save` | Body `{mapping: Record<string,string>}`. Validasi mapping terhadap schema versi published saat ini; menyimpan `mapping` + `form_version_id` versi tersebut, status `queued`, lalu dispatch `ProcessSubmissionImportJob` (queue). Redirect `submissions.import.show` + `flash.success` (`"Import dijadwalkan..."` atau `"Import selesai diproses."` untuk queue sync). Error validasi `mapping`; bila sudah diproses redirect detail + `flash.info`. |
+| GET    | `/submissions/import/{submissionImport}`         | `submissions.import.show`         | Halaman `submissions/import/show`. Props di bawah; error paginasi 20 baris (`page`). Frontend melakukan partial reload `import` + `failedRows` tiap 2 detik selama status `queued`/`processing`.                                                                                                                                                                                                                                                    |
+
+Tipe props:
+
+```ts
+type SubmissionImportRow = {
+    id: number
+    form: { id: number; name: string; slug: string; status: string }
+    form_version: { id: number; version_no: number; revision_no: number } | null
+    original_name: string
+    file_size: number
+    file_extension: string
+    source_mode: 'columns' | 'pairs'
+    status: 'uploaded' | 'queued' | 'processing' | 'completed' | 'completed_with_errors' | 'failed'
+    total_rows: number
+    processed_rows: number
+    imported_rows: number
+    skipped_rows: number
+    failed_rows: number
+    error_message: string | null
+    created_by: { id: number; name: string } | null
+    created_at: string
+    started_at: string | null
+    finished_at: string | null
+}
+
+type SubmissionImportSourceColumn = { key: string; label: string; kind: 'column' | 'metadata' | 'pair' }
+type SubmissionImportTargetField = { id: string; label: string; type: string } // file_upload tidak ditawarkan
+
+mappingProps = {
+    import: SubmissionImportRow
+    targetVersion: { id: number; version_no: number; revision_no: number }
+    sourceKeys: SubmissionImportSourceColumn[]
+    targetFields: SubmissionImportTargetField[]
+    mapping: Record<string, string> // source key => field ID | __ignore | __old_id | __submitted_at
+    previewRows: Array<{ row_number: number; values: Record<string, string> }> // maks 5 baris data
+}
+
+showProps = {
+    import: SubmissionImportRow
+    mappingRows: Array<{ source_key: string; source_label: string; source_kind: string; target: string; target_label: string }>
+    failedRows: {
+        data: Array<{ id: number; row_number: number; errors: Array<{ field: string; message: string }> }>
+        meta: PaginationMeta
+        links: PaginationLinks
+    }
+}
+```
+
+Aturan parser, mapping, dan normalisasi:
+
+- **Deteksi format**: baris direktif `sep=,`/`sep=;`/`sep=<tab>` dilewati; delimiter CSV dideteksi otomatis (`,` `;` tab `|`), BOM UTF-8 didukung, field kutip multiline didukung, encoding non-UTF-8 ditolak dengan pesan aman. XLSX dibaca via PhpSpreadsheet (format sel tanggal/angka dipertahankan).
+- **Mode `columns`**: baris header = kolom; source key `col:<index>`; nilai hash fallback memakai seluruh kolom.
+- **Mode `pairs`**: header `Nama n`/`Nilai n` (setelah kolom metadata seperti `Waktu`, `Status`, `URL`, `CS - Nama`, `CS - Telepon`) menandai mode pasangan; label aktual diambil dari sel `Nama` tiap baris data sehingga pasangan tambahan di luar header ikut terbaca; source key metadata `col:<index>` (`kind=metadata`), pasangan `pair:<labelKey>` (`kind=pair`). Hash fallback = `Waktu` + seluruh pasangan label/nilai (key diurutkan).
+- **Saran mapping otomatis**: metadata `Waktu` -> `__submitted_at`; `Status`/`URL`/`CS - Nama`/`CS - Telepon` -> `__ignore`; kolom/pasangan lain dicocokkan case/punctuation-insensitive dengan label/key field answerable (kecuali `file_upload`). Admin dapat mengubah manual. Satu target field/`__old_id`/`__submitted_at` maksimal satu kolom sumber; minimal satu kolom dipetakan ke field answerable; target `file_upload` ditolak.
+- **Normalisasi longgar**: required/min/max/minLength/maxLength/conditional logic form saat ini tidak ditegakkan; nilai kosong menjadi `null` (`[]` untuk file upload); teks/textarea/phone trim outer whitespace dan menormalkan newline (leading 0 telepon dipertahankan); email divalidasi format; number/currency/stepper diparse ke integer (format Indonesia `Rp 4.000.000,-`, `1.500.000,00`, `-2.500`, `(1.000)`); `date_parts` dan `__submitted_at` menerima format Indonesia/umum (`Kamis, 2 Oktober 2025 2:41 pm`, `14/02/2023 09:30`, ISO) dan dikonversi Asia/Jakarta -> UTC/`YYYY-MM-DD`; select/radio mencocokkan value atau label opsi (case-insensitive); region_select menerima kode atau nama wilayah (dicari dalam induk terpilih bila field induk dipetakan), nama ambigu/tidak ditemukan menjadi error baris; `file_upload` tidak diimpor (diganti `[]`).
+- **Dedup**: `import_source_id` = trim ID lama (maks 191) bila `__old_id` dipetakan dan sel terisi; selain itu `hash:<sha256>` fallback. Sebelum menyimpan, cek `submissions` dengan `withTrashed()` pada `(form_id, import_source_id)`; duplikat menambah `skipped_rows` tanpa error row. Unique index mencegah balapan.
+- **Baris berhasil**: `Submission` + `SubmissionRevision` revisi 1 dalam transaksi per baris; `created_by=null`, `guest_token=null`, info pengiriman `null`, `recorded_at=submitted_at`, `recorded_by=null`, `edited_by=null`, `submitted_at` dari `__submitted_at` (kosong -> waktu mulai proses), `idempotency_key=UUID`, answers kanonik semua field answerable. Tidak mengirim email, Telegram, Google Sheets, Meta Pixel/GTM, atau activity log submit.
+- **Baris gagal**: tidak ada submission dibuat; `SubmissionImportError` mencatat `row_number` + daftar `{field, message}` (tanpa nilai mentah). Error tak terduga per baris tidak membatalkan baris lain. Kegagalan fatal (file hilang/rusak, form/versi berubah) mengisi `status=failed` + `error_message` aman.
+- **Status akhir**: `completed` bila tidak ada baris gagal (termasuk bila semua duplikat dilewati); `completed_with_errors` bila ada baris gagal; `failed` untuk kegagalan fatal. Import tidak memerlukan `submissions.view`; tautan ke daftar submission hanya tampil bila user punya akses tersebut.
 
 ## 6A. Admin — kategori form
 

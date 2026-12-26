@@ -28,6 +28,7 @@ export type AuthCan = {
     exportSubmissions: boolean;
     editSubmissions: boolean;
     deleteSubmissions: boolean;
+    importSubmissions: boolean;
     manageUsers: boolean;
     manageRoles: boolean;
     manageGoogleSheets: boolean;

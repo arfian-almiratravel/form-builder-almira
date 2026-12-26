@@ -150,6 +150,14 @@ class Form extends Model
     }
 
     /**
+     * @return HasMany<SubmissionImport, $this>
+     */
+    public function submissionImports(): HasMany
+    {
+        return $this->hasMany(SubmissionImport::class);
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function creator(): BelongsTo

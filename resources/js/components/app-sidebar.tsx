@@ -2,6 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import {
     BookOpen,
     FileText,
+    FileUp,
     History,
     LayoutGrid,
     Settings2,
@@ -38,6 +39,14 @@ export function AppSidebar() {
             href: '/submissions',
             icon: FileText,
             badge: submissionUnrecordedCount,
+        });
+    }
+
+    if (auth.can.importSubmissions) {
+        mainNavItems.push({
+            title: 'Import Data',
+            href: '/submissions/import',
+            icon: FileUp,
         });
     }
 

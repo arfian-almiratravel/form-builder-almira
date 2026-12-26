@@ -62,6 +62,7 @@ class HandleInertiaRequests extends Middleware
                     'exportSubmissions' => $user?->hasPermission(PermissionCatalog::SUBMISSIONS_EXPORT) ?? false,
                     'editSubmissions' => $user?->hasPermission(PermissionCatalog::SUBMISSIONS_EDIT) ?? false,
                     'deleteSubmissions' => $user?->hasPermission(PermissionCatalog::SUBMISSIONS_DELETE) ?? false,
+                    'importSubmissions' => $user?->hasPermission(PermissionCatalog::SUBMISSIONS_IMPORT) ?? false,
                     'manageUsers' => $user?->hasPermission(PermissionCatalog::USERS_MANAGE) ?? false,
                     'manageRoles' => $user?->hasPermission(PermissionCatalog::ROLES_MANAGE) ?? false,
                     'manageGoogleSheets' => $user?->hasPermission(PermissionCatalog::GOOGLE_SHEETS_MANAGE) ?? false,

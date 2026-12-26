@@ -1,5 +1,5 @@
-import { Head, router, usePage } from '@inertiajs/react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { ChevronLeft, ChevronRight, FileUp } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { FilterBar } from '@/components/app/filter-bar';
@@ -106,6 +106,7 @@ export default function SubmissionsIndex({
     const { auth } = page.props;
     const canDelete = auth.can.deleteSubmissions === true;
     const canExport = auth.can.exportSubmissions === true;
+    const canImport = auth.can.importSubmissions === true;
 
     const serverErrors = useMemo(
         () =>
@@ -349,13 +350,25 @@ export default function SubmissionsIndex({
                     title="Semua Submission"
                     description="Lihat, filter, dan ekspor submission dari seluruh form. Untuk tampilan per form, buka menu Respons pada form terkait."
                     actions={
-                        canExport ? (
-                            <ExportButtons
-                                formId={selectedFormId}
-                                filters={exportFilters}
-                                canDelete={canDelete}
-                                disabledReason={dateRangeError}
-                            />
+                        canExport || canImport ? (
+                            <>
+                                {canImport && (
+                                    <Button asChild variant="outline">
+                                        <Link href="/submissions/import">
+                                            <FileUp aria-hidden="true" />
+                                            Import Data
+                                        </Link>
+                                    </Button>
+                                )}
+                                {canExport && (
+                                    <ExportButtons
+                                        formId={selectedFormId}
+                                        filters={exportFilters}
+                                        canDelete={canDelete}
+                                        disabledReason={dateRangeError}
+                                    />
+                                )}
+                            </>
                         ) : undefined
                     }
                 />

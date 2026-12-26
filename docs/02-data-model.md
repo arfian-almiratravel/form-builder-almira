@@ -11,6 +11,10 @@ forms 1──* form_versions
 forms 1──* form_assets
 forms 1──* submissions
 form_versions 1──* submissions
+forms 1──* submission_imports
+form_versions 1──* submission_imports
+submission_imports 1──* submission_import_errors
+submission_imports 1──* submissions
 form_versions 1──* files
 users 1──* submission_drafts
 forms 1──* submission_drafts
@@ -74,7 +78,7 @@ Aturan:
 | `roles`           | `id`, `name` unique (100), `slug` unique (100), `description` nullable, `is_system` bool, timestamps | role Admin sistem tidak dapat diubah/dihapus; role dipakai user tidak dapat dihapus |
 | `permission_role` | `role_id` FK cascade, `permission_id` FK cascade, primary key gabungan                               | pemetaan permission per role                                                        |
 
-Permission default: `forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `submissions.view`, `submissions.export`, `submissions.edit`, `submissions.delete`, `users.manage`, `roles.manage`, `google_sheets.manage`, `google_tag_manager.manage`, `meta_pixel.manage`, `telegram.manage`, `history.view`. Permission `google_tag_manager.manage`, `meta_pixel.manage`, dan `telegram.manage` berada di grup Integrasi dan default hanya dimiliki role Admin (dapat diberikan ke role kustom lewat `/admin/roles`).
+Permission default: `forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `submissions.view`, `submissions.export`, `submissions.edit`, `submissions.delete`, `submissions.import`, `users.manage`, `roles.manage`, `google_sheets.manage`, `google_tag_manager.manage`, `meta_pixel.manage`, `telegram.manage`, `history.view`. Permission `submissions.import` berada di grup Submission dan default hanya dimiliki role Admin (dapat diberikan ke role kustom lewat `/admin/roles`); `google_tag_manager.manage`, `meta_pixel.manage`, dan `telegram.manage` berada di grup Integrasi dan default hanya dimiliki role Admin.
 
 Role seed: Admin (sistem, semua permission), CS (`submissions.view`, `submissions.export`, `submissions.edit`), Operasional (`forms.manage`, `forms.publish`, `submissions.view`, `submissions.export`, `submissions.edit`, `submissions.delete`), Manager (permission Operasional + `forms.categories.manage`, `forms.templates.manage`, `history.view`). User lama dipetakan `admin` → Admin dan `cs` → CS tanpa kehilangan data.
 
@@ -129,7 +133,7 @@ Index: `status`, `current_version_id`, `slug` (unique).
 
 Aturan tambahan: konfigurasi Google Tag Manager disimpan di kolom `forms.gtm_enabled` dan `forms.gtm_container_id`, tidak ikut di `form_versions.schema` (tidak berubah saat publish/versi baru), tidak disalin saat membuat form dari template, dan hanya dimuat di halaman publik `/forms/{slug}` untuk pengunjung tamu saat form `published` serta integrasi aktif. Validasi Container ID ketat `^GTM-[A-Z0-9]{7}$`. Konfigurasi Meta Pixel mengikuti pola yang sama di `forms.meta_pixel_enabled`, `forms.meta_pixel_id`, dan `forms.meta_pixel_submit_event` dengan validasi `^[0-9]{10,20}$`; base code Pixel hanya dimuat untuk tamu di halaman publik `/forms/{slug}` saat form `published` dan integrasi aktif. Pilihan event submit disimpan di `forms.meta_pixel_submit_event` (default `Almira.FormSubmitted`) dan divalidasi terhadap daftar tetap: `Almira.FormSubmitted`, `ViewContent`, `AddToCart`, `InitiateCheckout`, `AddCustomerInfo`, `AddPaymentInfo`, `Purchase`, `AddToWishlist`, `Lead`, `CompleteRegistration`, `Contact`, `CustomizeProduct`, `Donate`, `FindLocation`, `Schedule`, `Search`, `StartTrial`, `Subscribe` (semua event standar dari Opsi B; `PageView` tetap event page load terpisah).
 
-Penghapusan permanen: hanya form berstatus `draft` atau `archived` yang belum pernah memiliki submission (termasuk submission terhapus) yang dapat dihapus permanen oleh pengguna dengan permission `forms.manage`; konfirmasi wajib mengetik nama form. Form `published` harus diarsipkan terlebih dahulu. Penghapusan ikut menghapus seluruh `form_versions` (termasuk published/archived), `submission_drafts`, `form_assets` + file fisiknya, `files` draft + file fisiknya, serta `form_sheet_integrations`/log sinkronisasinya (cascade), sedangkan log aktivitas `form_deleted` tetap disimpan untuk audit. Form yang sudah punya submission (termasuk soft-deleted) tidak dapat dihapus permanen dan hanya dapat diarsipkan.
+Penghapusan permanen: hanya form berstatus `draft` atau `archived` yang belum pernah memiliki submission (termasuk submission terhapus) yang dapat dihapus permanen oleh pengguna dengan permission `forms.manage`; konfirmasi wajib mengetik nama form. Form `published` harus diarsipkan terlebih dahulu. Penghapusan ikut menghapus seluruh `form_versions` (termasuk published/archived), `submission_drafts`, `form_assets` + file fisiknya, `files` draft + file fisiknya, serta `form_sheet_integrations`/log sinkronisasinya (cascade); record `submission_imports`/`submission_import_errors` dan file import privatnya ikut dibersihkan; log aktivitas `form_deleted` tetap disimpan untuk audit. Form yang sudah punya submission (termasuk soft-deleted) tidak dapat dihapus permanen dan hanya dapat diarsipkan.
 
 Catatan slug: form lama di-backfill dari `name` saat migration; slug tidak berubah saat kategori, isi form, atau nomor revisi berubah.
 
@@ -308,25 +312,27 @@ Aturan:
 
 ### 2.7 `submissions`
 
-| Kolom                      | Tipe                   | Aturan                                                                                                        |
-| -------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `id`                       | bigint unsigned PK     |                                                                                                               |
-| `form_id`                  | FK `forms.id`          |                                                                                                               |
-| `form_version_id`          | FK `form_versions.id`  | versi saat submit pertama; tidak berubah saat edit                                                            |
-| `created_by`               | FK `users.id` nullable | CS/Admin yang submit; `null` untuk pengisi publik (tanpa login)                                               |
-| `guest_token`              | char(36) nullable      | token browser tamu untuk idempotency dan kepemilikan file                                                     |
-| `submitter_ip`             | varchar(45) nullable   | IP pengirim saat submit (IPv4/IPv6); `null` untuk data lama                                                   |
-| `submitter_user_agent`     | varchar(512) nullable  | User-Agent browser saat submit (dipotong maks 512); `null` data lama                                          |
-| `submitter_page_url`       | varchar(2048) nullable | URL halaman pengiriman (landing page untuk embed, halaman form standalone); `null` jika tidak valid/data lama |
-| `submitted_at`             | timestamp              | waktu submit final pertama                                                                                    |
-| `current_revision_no`      | unsigned int           | default 1; menunjuk revisi aktif                                                                              |
-| `last_edited_by`           | FK `users.id` nullable |                                                                                                               |
-| `last_edited_at`           | timestamp nullable     |                                                                                                               |
-| `recorded_at`              | timestamp nullable     | waktu ditandai **Sudah Dicatat**; `null` = **Belum Dicatat**                                                  |
-| `recorded_by`              | FK `users.id` nullable | pengguna yang menandai Sudah Dicatat; `null` untuk data baseline                                              |
-| `idempotency_key`          | char(36)               | unique; dikirim frontend saat submit                                                                          |
-| `deleted_at`               | timestamp nullable     | soft delete (hanya Admin)                                                                                     |
-| `created_at`, `updated_at` | timestamp              |                                                                                                               |
+| Kolom                      | Tipe                                              | Aturan                                                                                                        |
+| -------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `id`                       | bigint unsigned PK                                |                                                                                                               |
+| `form_id`                  | FK `forms.id`                                     |                                                                                                               |
+| `form_version_id`          | FK `form_versions.id`                             | versi saat submit pertama; tidak berubah saat edit                                                            |
+| `created_by`               | FK `users.id` nullable                            | CS/Admin yang submit; `null` untuk pengisi publik (tanpa login)                                               |
+| `guest_token`              | char(36) nullable                                 | token browser tamu untuk idempotency dan kepemilikan file                                                     |
+| `submitter_ip`             | varchar(45) nullable                              | IP pengirim saat submit (IPv4/IPv6); `null` untuk data lama                                                   |
+| `submitter_user_agent`     | varchar(512) nullable                             | User-Agent browser saat submit (dipotong maks 512); `null` data lama                                          |
+| `submitter_page_url`       | varchar(2048) nullable                            | URL halaman pengiriman (landing page untuk embed, halaman form standalone); `null` jika tidak valid/data lama |
+| `submitted_at`             | timestamp                                         | waktu submit final pertama                                                                                    |
+| `current_revision_no`      | unsigned int                                      | default 1; menunjuk revisi aktif                                                                              |
+| `last_edited_by`           | FK `users.id` nullable                            |                                                                                                               |
+| `last_edited_at`           | timestamp nullable                                |                                                                                                               |
+| `recorded_at`              | timestamp nullable                                | waktu ditandai **Sudah Dicatat**; `null` = **Belum Dicatat**                                                  |
+| `recorded_by`              | FK `users.id` nullable                            | pengguna yang menandai Sudah Dicatat; `null` untuk data baseline                                              |
+| `submission_import_id`     | FK `submission_imports.id` nullable, nullOnDelete | batch import asal bila submission hasil import historis                                                       |
+| `import_source_id`         | varchar(191) nullable                             | kunci duplikat import per form: ID submission lama atau `hash:<sha256>`; unique `(form_id, import_source_id)` |
+| `idempotency_key`          | char(36)                                          | unique; dikirim frontend saat submit                                                                          |
+| `deleted_at`               | timestamp nullable                                | soft delete (hanya Admin)                                                                                     |
+| `created_at`, `updated_at` | timestamp                                         |                                                                                                               |
 
 Index: `(form_id, submitted_at)`, `created_by`, `deleted_at`, `form_version_id`, `guest_token`, `recorded_at`.
 
@@ -339,6 +345,7 @@ Aturan:
 - **Status pencatatan** bersifat global per submission: `recorded_at = null` berarti **Belum Dicatat** (default untuk submission baru setelah fitur aktif), `recorded_at` terisi berarti **Sudah Dicatat**. Semua user aktif dengan permission `submissions.view` atau `submissions.delete` dapat mengubah status; perubahan mengisi/mengosongkan `recorded_at` dan `recorded_by`, dicatat di activity log (`submission_recorded`/`submission_unrecorded`). Migration mengisi `recorded_at = submitted_at` untuk data lama sebagai baseline Sudah Dicatat (`recorded_by = null`). Melihat detail/edit tidak mengubah status; edit tidak mengubah status; soft delete/restore tidak mengubah status; submission terhapus tidak dihitung di badge `submissionUnrecordedCount`.
 - **Info pengiriman** disimpan pada submission saat dibuat (`status=created`) untuk semua submission (tamu maupun user login): `submitter_ip` dari `$request->ip()`, `submitter_user_agent` dari `User-Agent` (trim, maks 512 karakter), dan `submitter_page_url` dari field `page_url` yang dikirim frontend (standalone: URL halaman form; embed: URL halaman landing induk dari snippet WordPress via `postMessage`). URL hanya diterima jika `http`/`https` valid dan maks 2048 karakter; URL tidak valid/terlalu panjang diabaikan (`null`) tanpa menggagalkan submit. Retry idempotent/ edit tidak menimpa info pengiriman; data lama bernilai `null`. IP/UA/URL tidak masuk metadata activity log dan tidak ditambahkan ke kolom export.
 - Tabel `submission_reads` dan kolom `users.submissions_new_since` dari fitur penanda baca per-user sudah dihapus oleh migration `2026_12_24_000016`.
+- **Submission hasil import historis**: `submission_import_id` menunjuk batch `submission_imports`, `import_source_id` menyimpan ID submission lama (bila kolomnya dipetakan dan terisi) atau `hash:<sha256>` dari Waktu + pasangan label/nilai (atau seluruh kolom untuk mode kolom standar) sebagai kunci duplikat per form; unique `(form_id, import_source_id)` juga menghitung submission terhapus (soft delete). Baris duplikat dilewati. Nilai default: `created_by=null` (tampil Publik), `guest_token=null`, `submitter_ip`/`submitter_user_agent`/`submitter_page_url=null`, `recorded_at=submitted_at` (Sudah Dicatat), `recorded_by=null`, revisi 1 `edited_by=null`, `submitted_at` dari kolom Tanggal Submit Lama (Asia/Jakarta -> UTC) atau waktu import. Answers berisi seluruh field answerable (file upload `[]`, field tanpa mapping `null`) tanpa menegakkan required/min/max/conditional logic saat ini; tidak memicu email/Telegram/Google Sheets/Meta Pixel/GTM.
 
 ### 2.7a `telegram_bot_settings`
 
@@ -377,6 +384,44 @@ Aturan Telegram:
 - Notifikasi hanya dibuat untuk submission baru (`status=created`), untuk semua pengisi (tamu maupun user login); edit/delete/restore tidak membuat notifikasi.
 - Job queue `SendTelegramSubmissionNotification` mengirim pesan ke tiap chat tujuan (diproses per baris log; baris `sent` tidak dikirim ulang saat retry); kegagalan retryable (jaringan/429/5xx) di-retry dengan backoff; kegagalan tidak membatalkan submission dan tidak mengubah data jawaban.
 - Pesan Telegram memuat nama form, ID submission, waktu WIB, pengisi, dan seluruh jawaban terisi (label + nilai terformat, termasuk nama file); tanpa link detail; pesan dibatasi aman di bawah batas 4096 karakter Telegram; tidak ada token/URL bertanda tangan file.
+
+### 2.7c `submission_imports`
+
+Batch upload file CSV/XLSX form builder lama untuk diimpor sebagai submission historis ke satu form published.
+
+| Kolom                                                                          | Tipe                           | Aturan                                                                                                            |
+| ------------------------------------------------------------------------------ | ------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `id`                                                                           | bigint unsigned PK             |                                                                                                                   |
+| `form_id`                                                                      | FK `forms.id` cascade          | form tujuan (harus `published` saat upload/mapping/start; mapping disimpan ke versi current published)            |
+| `form_version_id`                                                              | FK `form_versions.id` cascade  | versi published yang dipakai saat mapping disimpan / job berjalan                                                 |
+| `created_by`                                                                   | FK `users.id` nullable         | Admin pengunggah; `null` bila user dihapus                                                                        |
+| `original_name`                                                                | varchar(255)                   | nama file asli                                                                                                    |
+| `disk`, `file_path`                                                            | varchar(30), varchar(255)      | lokasi file privat (disk `imports`, root `storage/app/private/imports`)                                           |
+| `file_size`, `file_extension`                                                  | unsigned bigint, varchar(10)   | ukuran byte; ekstensi `csv`/`txt`/`xlsx`                                                                          |
+| `source_mode`                                                                  | varchar(20)                    | `columns` (header = field) atau `pairs` (metadata + pasangan `Nama n`/`Nilai n` termasuk pasangan di luar header) |
+| `source_columns`                                                               | JSON nullable                  | daftar kolom sumber terdeteksi `[{key, label, kind}]`; `kind`: `column`/`metadata`/`pair`                         |
+| `status`                                                                       | varchar(30) default `uploaded` | `uploaded`, `queued`, `processing`, `completed`, `completed_with_errors`, `failed`                                |
+| `mapping`                                                                      | JSON nullable                  | peta `source key => target field ID / __ignore / __old_id / __submitted_at`                                       |
+| `total_rows`, `processed_rows`, `imported_rows`, `skipped_rows`, `failed_rows` | unsigned int default 0         | jumlah baris data, diproses, berhasil, duplikat dilewati, gagal                                                   |
+| `error_message`                                                                | text nullable                  | pesan kegagalan fatal yang aman ditampilkan (tanpa data mentah)                                                   |
+| `started_at`, `finished_at`                                                    | timestamp nullable             | waktu mulai/selesai job                                                                                           |
+| `created_at`, `updated_at`                                                     | timestamp                      |                                                                                                                   |
+
+Index: `(form_id, status)`, `created_at`. Job `ProcessSubmissionImportJob` (queue database, tries 1, timeout 1800 detik) memproses baris secara streaming (CSV) atau per chunk (XLSX), membungkus tiap baris dalam transaksi, memperbarui counter berkala, dan mencatat error per baris di `submission_import_errors`. Form/tujuan yang berubah versi/status setelah mapping disimpan membuat job gagal dengan pesan aman.
+
+### 2.7d `submission_import_errors`
+
+Laporan baris gagal per batch import.
+
+| Kolom                      | Tipe                               | Aturan                                                                                            |
+| -------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `id`                       | bigint unsigned PK                 |                                                                                                   |
+| `submission_import_id`     | FK `submission_imports.id` cascade | batch import asal                                                                                 |
+| `row_number`               | unsigned int                       | nomor baris sumber (1-based, termasuk baris header)                                               |
+| `errors`                   | JSON                               | daftar `[{field: string, message: string}]`; hanya label field dan pesan aman, tanpa nilai mentah |
+| `created_at`, `updated_at` | timestamp                          |                                                                                                   |
+
+Index: `(submission_import_id, row_number)`.
 
 ### 2.8 `submission_revisions`
 
@@ -453,7 +498,8 @@ Metadata aman contoh: `form_id`, `submission_id`, `revision_no`, `format`, `filt
 
 - User tidak dihapus di MVP; hanya dinonaktifkan. FK user memakai restrict/nullOnDelete sesuai konteks.
 - Role tidak dapat dihapus selama masih dipakai `users.role_id` (restrict); `permission_role` cascade saat role/permission dihapus; `user_invitations` cascade saat user dihapus secara teknis.
-- Form tidak dihapus pada alur normal; form published hanya diarsipkan. Form `draft` atau `archived` tanpa submission dapat dihapus permanen (cascade ke seluruh versi, aset, draft pengguna, file draft, integrasi Sheets; log `form_deleted` tetap ada).
+- Form tidak dihapus pada alur normal; form published hanya diarsipkan. Form `draft` atau `archived` tanpa submission dapat dihapus permanen (cascade ke seluruh versi, aset, draft pengguna, file draft, integrasi Sheets; record `submission_imports`/`submission_import_errors` dan file import privatnya ikut dibersihkan; log `form_deleted` tetap ada).
+- `submission_imports` cascade saat form/versi dihapus; `submission_import_errors` cascade saat batch import dihapus; `submissions.submission_import_id` nullOnDelete bila batch dihapus.
 - Template tidak memiliki FK ke form; `created_by` restrict. Menghapus template tidak mengubah form yang pernah dibuat darinya.
 - Submission soft delete; `submission_revisions` dan `files` tidak ikut terhapus.
 - Draft cascade saat user/form dihapus secara teknis.
@@ -473,3 +519,4 @@ Metadata aman contoh: `form_id`, `submission_id`, `revision_no`, `format`, `filt
 10. Published schema tidak boleh diubah; perubahan hanya lewat publish versi draft baru.
 11. Template adalah snapshot mandiri; form yang dibuat dari template memiliki aset gambar sendiri (bukan berbagi `assetId` dengan form sumber).
 12. Setiap user memiliki tepat satu `role_id` valid; role Admin sistem selalu memiliki semua permission; maksimal satu undangan belum diterima (`accepted_at=null`) per user dan hanya untuk user dengan `password_set_at=null`.
+13. `submissions.idempotency_key` unik; `(form_id, import_source_id)` unik bila `import_source_id` terisi; setiap baris import yang berhasil memiliki tepat satu revisi awal (`revision_no=1`) dan status Sudah Dicatat (`recorded_at` terisi).

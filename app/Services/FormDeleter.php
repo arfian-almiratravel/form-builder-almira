@@ -8,6 +8,7 @@ use App\Models\Form;
 use App\Models\FormAsset;
 use App\Models\FormVersion;
 use App\Models\Submission;
+use App\Models\SubmissionImport;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -64,6 +65,13 @@ final class FormDeleter
                 ];
             }
 
+            foreach (SubmissionImport::query()->where('form_id', $locked->id)->get(['disk', 'file_path']) as $import) {
+                $storedFiles[] = [
+                    'disk' => (string) $import->disk,
+                    'path' => (string) $import->file_path,
+                ];
+            }
+
             if ($versionIds !== []) {
                 foreach (File::query()->whereIn('form_version_id', $versionIds)->get(['disk', 'path']) as $file) {
                     $storedFiles[] = [
@@ -78,6 +86,10 @@ final class FormDeleter
                 'form_name' => $locked->name,
                 'form_slug' => $locked->slug,
             ], $ipAddress);
+
+            // Import yang belum/tidak menghasilkan submission ikut dibersihkan;
+            // file fisiknya dihapus setelah commit bersama file form lainnya.
+            SubmissionImport::query()->where('form_id', $locked->id)->delete();
 
             $locked->delete();
         });

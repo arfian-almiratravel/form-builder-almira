@@ -21,21 +21,28 @@ export function NavMain({
 }) {
     const { currentUrl } = useCurrentUrl();
     const { isMobile, setOpenMobile } = useSidebar();
-
-    const isActive = (item: NavItem): boolean => {
+    const itemsWithPaths = items.map((item) => {
         const href = toUrl(item.href);
         const path = href.startsWith('http') ? new URL(href).pathname : href;
 
-        return currentUrl === path || currentUrl.startsWith(`${path}/`);
-    };
+        return {
+            item,
+            path,
+            matches: currentUrl === path || currentUrl.startsWith(`${path}/`),
+        };
+    });
+    const activePath =
+        itemsWithPaths
+            .filter((entry) => entry.matches)
+            .sort((a, b) => b.path.length - a.path.length)[0]?.path ?? null;
 
     return (
         <nav aria-label={label}>
             <SidebarGroup className="px-2 py-0">
                 <SidebarGroupLabel>{label}</SidebarGroupLabel>
                 <SidebarMenu>
-                    {items.map((item) => {
-                        const active = item.isActive ?? isActive(item);
+                    {itemsWithPaths.map(({ item, path }) => {
+                        const active = item.isActive ?? path === activePath;
                         const badge =
                             typeof item.badge === 'number' && item.badge > 0
                                 ? item.badge

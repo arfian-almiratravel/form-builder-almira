@@ -572,3 +572,119 @@ export type AdminHistoryIndexProps = {
         links: PaginationLinks;
     };
 };
+
+export type SubmissionImportStatus =
+    | 'uploaded'
+    | 'queued'
+    | 'processing'
+    | 'completed'
+    | 'completed_with_errors'
+    | 'failed';
+
+export type SubmissionImportSourceMode = 'columns' | 'pairs';
+
+export type SubmissionImportSourceColumn = {
+    key: string;
+    label: string;
+    kind: 'column' | 'metadata' | 'pair';
+};
+
+export type SubmissionImportFormSummary = {
+    id: number;
+    name: string;
+    slug: string;
+    status: string;
+};
+
+export type SubmissionImportVersionSummary = {
+    id: number;
+    version_no: number;
+    revision_no: number;
+};
+
+export type SubmissionImportRow = {
+    id: number;
+    form: SubmissionImportFormSummary;
+    form_version: SubmissionImportVersionSummary | null;
+    original_name: string;
+    file_size: number;
+    file_extension: string;
+    source_mode: SubmissionImportSourceMode;
+    status: SubmissionImportStatus;
+    total_rows: number;
+    processed_rows: number;
+    imported_rows: number;
+    skipped_rows: number;
+    failed_rows: number;
+    error_message: string | null;
+    created_by: { id: number; name: string } | null;
+    created_at: string;
+    started_at: string | null;
+    finished_at: string | null;
+};
+
+export type SubmissionImportFormOption = {
+    id: number;
+    name: string;
+    slug: string;
+    published_version_no: number;
+    published_revision_no: number;
+};
+
+export type SubmissionImportsIndexProps = {
+    formOptions: SubmissionImportFormOption[];
+    imports: {
+        data: SubmissionImportRow[];
+        meta: PaginationMeta;
+        links: PaginationLinks;
+    };
+};
+
+export type SubmissionImportTargetField = {
+    id: string;
+    label: string;
+    type: string;
+};
+
+export type SubmissionImportPreviewRow = {
+    row_number: number;
+    values: Record<string, string>;
+};
+
+export type SubmissionImportMappingProps = {
+    import: SubmissionImportRow;
+    targetVersion: SubmissionImportVersionSummary;
+    sourceKeys: SubmissionImportSourceColumn[];
+    targetFields: SubmissionImportTargetField[];
+    mapping: Record<string, string>;
+    previewRows: SubmissionImportPreviewRow[];
+};
+
+export type SubmissionImportMappingRow = {
+    source_key: string;
+    source_label: string;
+    source_kind: string;
+    target: string;
+    target_label: string;
+};
+
+export type SubmissionImportErrorItem = {
+    field: string;
+    message: string;
+};
+
+export type SubmissionImportFailedRow = {
+    id: number;
+    row_number: number;
+    errors: SubmissionImportErrorItem[];
+};
+
+export type SubmissionImportsShowProps = {
+    import: SubmissionImportRow;
+    mappingRows: SubmissionImportMappingRow[];
+    failedRows: {
+        data: SubmissionImportFailedRow[];
+        meta: PaginationMeta;
+        links: PaginationLinks;
+    };
+};

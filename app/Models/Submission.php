@@ -24,6 +24,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $last_edited_at
  * @property Carbon|null $recorded_at
  * @property int|null $recorded_by
+ * @property int|null $submission_import_id
+ * @property string|null $import_source_id
  * @property string $idempotency_key
  * @property Carbon|null $deleted_at
  * @property Carbon|null $created_at
@@ -33,6 +35,7 @@ use Illuminate\Support\Carbon;
  * @property-read User|null $creator
  * @property-read User|null $lastEditor
  * @property-read User|null $recorder
+ * @property-read SubmissionImport|null $submissionImport
  * @property-read Collection<int, SubmissionRevision> $revisions
  * @property-read Collection<int, File> $files
  */
@@ -57,6 +60,8 @@ class Submission extends Model
         'last_edited_at',
         'recorded_at',
         'recorded_by',
+        'submission_import_id',
+        'import_source_id',
         'idempotency_key',
     ];
 
@@ -75,6 +80,7 @@ class Submission extends Model
             'last_edited_at' => 'datetime',
             'recorded_at' => 'datetime',
             'recorded_by' => 'integer',
+            'submission_import_id' => 'integer',
             'deleted_at' => 'datetime',
         ];
     }
@@ -132,6 +138,14 @@ class Submission extends Model
     public function recordedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recorded_by');
+    }
+
+    /**
+     * @return BelongsTo<SubmissionImport, $this>
+     */
+    public function submissionImport(): BelongsTo
+    {
+        return $this->belongsTo(SubmissionImport::class);
     }
 
     public function isRecorded(): bool
