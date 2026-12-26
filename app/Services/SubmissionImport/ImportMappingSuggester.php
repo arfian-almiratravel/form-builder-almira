@@ -114,7 +114,7 @@ final class ImportMappingSuggester
     /**
      * @return list<string>
      */
-    private function ignoreKeys(): array
+    public function ignoreKeys(): array
     {
         return [
             'status',
@@ -131,7 +131,7 @@ final class ImportMappingSuggester
     /**
      * @return list<string>
      */
-    private function dateKeys(): array
+    public function dateKeys(): array
     {
         return [
             'waktu',
@@ -155,7 +155,7 @@ final class ImportMappingSuggester
     /**
      * @return list<string>
      */
-    private function oldIdKeys(): array
+    public function oldIdKeys(): array
     {
         return [
             'id',

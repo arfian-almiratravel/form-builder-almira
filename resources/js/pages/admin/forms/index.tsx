@@ -6,6 +6,7 @@ import {
     FilePlus2,
     FileSpreadsheet,
     FileText,
+    FileUp,
     Globe,
     Info,
     Loader2,
@@ -621,6 +622,35 @@ export default function AdminFormsIndex({
                             akan diarahkan ke builder setelah form dibuat.
                         </DialogDescription>
                     </DialogHeader>
+
+                    <div className="rounded-lg border border-dashed border-border bg-muted/30 p-3">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="space-y-0.5">
+                                <p className="text-sm font-medium text-foreground">
+                                    Punya data export form lama?
+                                </p>
+                                <p className="text-xs text-muted-foreground">
+                                    Buat form baru dari file CSV/XLSX; field dan
+                                    tipe disusun otomatis lalu bisa dikonfirmasi
+                                    sebelum disimpan.
+                                </p>
+                            </div>
+                            <Button
+                                asChild
+                                variant="outline"
+                                size="sm"
+                                className="shrink-0"
+                            >
+                                <Link
+                                    href="/admin/forms/import"
+                                    onClick={() => setCreateOpen(false)}
+                                >
+                                    <FileUp aria-hidden="true" />
+                                    Buat Form dari Import
+                                </Link>
+                            </Button>
+                        </div>
+                    </div>
 
                     <form
                         id="create-form"

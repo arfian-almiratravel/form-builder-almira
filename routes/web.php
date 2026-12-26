@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\FormCategoryController;
 use App\Http\Controllers\Admin\FormController;
 use App\Http\Controllers\Admin\FormGoogleSheetController;
 use App\Http\Controllers\Admin\FormGoogleTagManagerController;
+use App\Http\Controllers\Admin\FormImportController;
 use App\Http\Controllers\Admin\FormMetaPixelController;
 use App\Http\Controllers\Admin\FormTelegramController;
 use App\Http\Controllers\Admin\FormTemplateController;
@@ -161,6 +162,14 @@ Route::middleware(['auth', 'can:access-admin'])->prefix('admin')->group(function
     Route::middleware('can:forms.manage')->group(function () {
         Route::get('/forms', [FormController::class, 'index'])->name('admin.forms.index');
         Route::post('/forms', [FormController::class, 'store'])->name('admin.forms.store');
+        Route::get('/forms/import', [FormImportController::class, 'index'])->name('admin.forms.import.index');
+        Route::post('/forms/import/analyze', [FormImportController::class, 'analyze'])->name('admin.forms.import.analyze');
+        Route::get('/forms/import/{token}', [FormImportController::class, 'review'])
+            ->where('token', '[0-9a-fA-F-]{36}')
+            ->name('admin.forms.import.review');
+        Route::post('/forms/import/{token}', [FormImportController::class, 'store'])
+            ->where('token', '[0-9a-fA-F-]{36}')
+            ->name('admin.forms.import.store');
         Route::get('/forms/{form}/builder', [FormController::class, 'builder'])->name('admin.forms.builder');
         Route::put('/forms/{form}/builder', [FormController::class, 'save'])->name('admin.forms.builder.save');
         Route::put('/forms/{form}/category', [FormController::class, 'updateCategory'])

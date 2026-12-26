@@ -688,3 +688,36 @@ export type SubmissionImportsShowProps = {
         links: PaginationLinks;
     };
 };
+
+export type FormImportWizardProposedField = {
+    source_key: string;
+    source_label: string;
+    source_kind: string;
+    default_label: string;
+    suggested_type: string;
+    preview_value: string;
+};
+
+export type FormImportWizardExcludedColumn = {
+    source_key: string;
+    source_label: string;
+    target_label: string;
+};
+
+export type FormImportWizardData = {
+    token: string;
+    original_name: string;
+    source_mode: SubmissionImportSourceMode;
+    total_rows: number;
+    default_name: string;
+    proposed_fields: FormImportWizardProposedField[];
+    excluded_columns: FormImportWizardExcludedColumn[];
+    preview_rows: SubmissionImportPreviewRow[];
+};
+
+export type FormImportWizardProps = {
+    wizard: FormImportWizardData | null;
+    categories: FormCategoryOption[];
+    default_category_id: number | null;
+    allowed_field_types: string[];
+};

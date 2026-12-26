@@ -155,13 +155,54 @@ props = {
 
 Urut `updated_at` desc. Tidak ada pagination (jumlah form internal kecil).
 
-### `POST /admin/forms` — `admin.forms.store`
+### `POST /admin/forms` - `admin.forms.store`
 
 Inertia. Body: `{ name: string, category_id?: number, template_id?: number|null }` (`name` wajib 1–255; `category_id` opsional, default kategori aktif bernama `Umum`; jika dikirim harus kategori aktif; `template_id` opsional, jika dikirim harus ada di `form_templates`). Hanya Admin.
 
 - Tanpa `template_id`: membuat form `status=draft` dengan slug unik dari `name` (`Str::slug`, fallback `form`, akhiran `-2`, `-3`, dst bila duplikat), versi draft v1 dengan schema default: satu section kosong berjudul `"Bagian 1"`, `header.title = name`, settings default lain sesuai `docs/03-form-schema.md`.
 - Dengan `template_id`: membuat form `status=draft` dengan slug unik dari `name` dan versi draft v1 yang schema-nya disalin dari template (lihat `POST /admin/templates/{template}/use`).
   Sukses: redirect ke `admin.forms.builder` (memakai slug). Error: `errors.name`, `errors.category_id`, `errors.template_id`.
+
+### Buat form dari import data (wizard) - permission `forms.manage`
+
+Dialog **Buat Form Baru** di `/admin/forms` memiliki pilihan **Buat Form dari Import** menuju wizard. Semua route berada di area admin (`auth` + `can:access-admin`) dan middleware `can:forms.manage`. Aksi `publish_import` pada simpan akhir juga mewajibkan `forms.publish` dan `submissions.import` (jika tidak dimiliki → 403); aksi `draft` cukup `forms.manage`.
+
+| Method | Path                          | Name                         | Keterangan                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------ | ----------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET    | `/admin/forms/import`         | `admin.forms.import.index`   | Halaman `admin/forms/import` langkah 1 (upload). Props `{wizard: null, categories: Array<{id,name,is_active}>, default_category_id: number                                                                                                                                                                                                                                                 | null, allowed_field_types: string[]}`; `categories` hanya kategori aktif. |
+| POST   | `/admin/forms/import/analyze` | `admin.forms.import.analyze` | Multipart `{file}` CSV/TXT/XLSX maks 10 MB. File disimpan sementara privat di disk `imports` (`form-wizard/{uuid}.{ext}` + metadata `form-wizard/{uuid}.json`), dianalisis parser yang sama dengan Import Data. Gagal validasi → redirect back `errors.file` + file dihapus. Sukses → redirect `admin.forms.import.review` + `flash.success`. File sementara >24 jam dibersihkan otomatis. |
+| GET    | `/admin/forms/import/{token}` | `admin.forms.import.review`  | Halaman `admin/forms/import` langkah 2 (konfirmasi). `{token}` UUID file sementara; token/file hilang/kedaluwarsa → redirect `admin.forms.import.index` + `flash.error`. Props di bawah.                                                                                                                                                                                                   |
+| POST   | `/admin/forms/import/{token}` | `admin.forms.import.store`   | Body `{name, category_id?: number                                                                                                                                                                                                                                                                                                                                                          | null, action: 'draft'                                                     | 'publish_import', fields: Array<{source_key, include?: boolean, label, type, required?: boolean}>}`. Validasi request: `name`wajib 1–255,`category_id`nullable kategori aktif,`fields`1–200,`label`1–200,`type`salah satu`text | textarea | email | phone | number | currency | stepper | date_parts`, `required`/`include`boolean. Error validasi`fields`, `fields.<i>.label/type/source_key`, `wizard`. |
+
+Props review (`wizard`):
+
+```ts
+wizard = {
+    token: string
+    original_name: string
+    source_mode: 'columns' | 'pairs'
+    total_rows: number
+    default_name: string // dari nama file (buang ekstensi, akhiran "(n)", ambil segmen setelah " - " terakhir)
+    proposed_fields: Array<{
+        source_key: string
+        source_label: string
+        source_kind: string
+        default_label: string // label di-trim/maks 200 karakter
+        suggested_type: string
+        preview_value: string // contoh nilai terisi pertama dari 5 baris pratinjau
+    }>
+    excluded_columns: Array<{ source_key: string; source_label: string; target_label: string }>
+    preview_rows: Array<{ row_number: number; values: Record<string, string> }>
+}
+```
+
+Aturan wizard:
+
+- **Kolom dikecualikan dari field**: kolom metadata mode pasangan (`kind=metadata`: `Waktu`, `Status`, `URL`, `CS - Nama`, `CS - Telepon`, dst.) dan pada mode kolom header yang cocok alias khusus (`Status`/`URL`/`CS *` diabaikan; `Waktu`/tanggal → Tanggal Submit Lama; `ID`/`ID Submission Lama` → ID Submission Lama; hanya special target pertama yang dipakai). Kolom ini tampil di `excluded_columns`, bukan `proposed_fields`. Jika tidak ada calon field sama sekali, analisis file ditolak `errors.file`.
+- **Tebakan tipe otomatis** dari label (case/punctuation-insensitive): mengandung email → `email`; whatsapp/wa/telepon/telp/phone/handphone/hp/mobile → `phone`; tanggal/tgl/lahir/birth/date → `date_parts`; nominal/gaji/salary/currency/harga/biaya/tarif/rupiah → `currency`; umur/usia/jumlah/quantity/qty → `number`; ceritakan/alasan/kenapa/mengapa/karya/deskripsi/penjelasan/catatan/pesan/komentar/pengalaman/motivasi/kelebihan/kekurangan/harapan/kritik/saran → `textarea`; selain itu `text`. Tipe dapat diubah manual ke `allowed_field_types` (tipe select/radio/region/file upload diatur lanjut di builder).
+- **Pembuatan schema**: field diproses sesuai urutan input yang `include=true` (default `true` bila `include` tidak dikirim); ID field `fld_<slug label>` unik format `^fld_[a-z0-9_]{4,48}$`, key unik format `^[a-z][a-z0-9_]{0,63}$`; label/tipe/required dari input; width 12; validasi default (`text` 0–255, `textarea` 0–5000, `currency` 0–999999999999, `stepper` 0–9999); section pertama `Bagian 1`; settings default dengan `header.title = name`.
+- **Aksi `draft`**: membuat form draft + draft v1 berisi schema di atas (activity log `form_created`), menghapus file sementara, redirect `admin.forms.builder` + `flash.success`. Tidak membuat SubmissionImport.
+- **Aksi `publish_import`**: dalam satu transaksi membuat form draft, menyimpan schema, publish (validasi publish lengkap; activity log `form_created` + `form_published`, draft kerja v2 otomatis), menyalin file sementara ke file final `imports/{uuid}.{ext}`, membuat `SubmissionImport` status `uploaded` dengan `form_version_id` versi published, `source_columns`, `total_rows`, `mapping` terisi otomatis (kolom terpilih → field ID baru; kolom metadata → `__old_id`/`__submitted_at`/`__ignore`; kolom tidak dipilih → `__ignore`) tervalidasi, lalu menghapus file sementara dan redirect `submissions.import.mapping` + `flash.success`. Import belum dijalankan sampai admin menekan **Mulai Import** di halaman mapping. Jika publish/mapping gagal, transaksi rollback dan file final dihapus; file sementara tetap untuk perbaikan.
 
 ### `GET /admin/forms/{form}/builder` — `admin.forms.builder`
 

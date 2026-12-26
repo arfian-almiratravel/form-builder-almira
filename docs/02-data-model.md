@@ -407,7 +407,7 @@ Batch upload file CSV/XLSX form builder lama untuk diimpor sebagai submission hi
 | `started_at`, `finished_at`                                                    | timestamp nullable             | waktu mulai/selesai job                                                                                           |
 | `created_at`, `updated_at`                                                     | timestamp                      |                                                                                                                   |
 
-Index: `(form_id, status)`, `created_at`. Job `ProcessSubmissionImportJob` (queue database, tries 1, timeout 1800 detik) memproses baris secara streaming (CSV) atau per chunk (XLSX), membungkus tiap baris dalam transaksi, memperbarui counter berkala, dan mencatat error per baris di `submission_import_errors`. Form/tujuan yang berubah versi/status setelah mapping disimpan membuat job gagal dengan pesan aman.
+Index: `(form_id, status)`, `created_at`. Job `ProcessSubmissionImportJob` (queue database, tries 1, timeout 1800 detik) memproses baris secara streaming (CSV) atau per chunk (XLSX), membungkus tiap baris dalam transaksi, memperbarui counter berkala, dan mencatat error per baris di `submission_import_errors`. Form/tujuan yang berubah versi/status setelah mapping disimpan membuat job gagal dengan pesan aman. Wizard **Buat Form dari Import Data** tidak menambah tabel: file sementara disimpan di disk `imports` pada `form-wizard/{uuid}.{ext}` + metadata `form-wizard/{uuid}.json` (dibersihkan otomatis setelah 24 jam atau segera setelah form draft dibuat / file disalin ke path final `SubmissionImport`).
 
 ### 2.7d `submission_import_errors`
 
