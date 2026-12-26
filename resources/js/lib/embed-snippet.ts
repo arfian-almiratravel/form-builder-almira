@@ -43,8 +43,11 @@ export function buildFormEmbedSnippet(slug: string, name: string): string {
   var frame = document.getElementById(${JSON.stringify(frameId)});
   if (!frame) return;
   var postToFrame = function (payload) {
-    if (frame.contentWindow) {
+    if (!frame.contentWindow) return;
+    try {
       frame.contentWindow.postMessage(payload, origin);
+    } catch (error) {
+      // iframe belum siap/belum selesai navigasi; kirim ulang saat load atau request child.
     }
   };
   var requestHeight = function () {
@@ -90,8 +93,6 @@ export function buildFormEmbedSnippet(slug: string, name: string): string {
     requestHeight();
     sendPageUrl();
   });
-  requestHeight();
-  sendPageUrl();
 })();
 </script>`;
 }

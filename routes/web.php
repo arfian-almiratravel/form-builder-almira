@@ -64,6 +64,16 @@ Route::post('/forms/{form}/submit', [FormFillController::class, 'submit'])
     ->middleware('throttle:60,1')
     ->name('forms.submit');
 
+// Submit & upload file publik mode embed: stateless (tanpa cookie sesi/CSRF)
+// sehingga tetap berjalan saat iframe lintas domain memblokir cookie pihak ketiga.
+Route::post('/embed/forms/{form}/submit', [FormFillController::class, 'submitEmbed'])
+    ->middleware('throttle:60,1')
+    ->name('forms.embed.submit');
+
+Route::post('/embed/files', [FileController::class, 'storeEmbed'])
+    ->middleware('throttle:60,1')
+    ->name('files.embed.store');
+
 // Upload file publik (tamu memakai guest_token; user login memakai akun).
 Route::post('/files', [FileController::class, 'store'])
     ->middleware('throttle:60,1')

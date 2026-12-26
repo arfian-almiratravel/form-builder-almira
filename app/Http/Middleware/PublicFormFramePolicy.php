@@ -12,7 +12,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class PublicFormFramePolicy
 {
-    public const FRAME_ANCESTORS = "'self' https://almiratravel.co.id https://*.almiratravel.co.id";
+    public const FRAME_ANCESTORS = "'self' https://almiratravel.co.id https://*.almiratravel.co.id https://umrohalmiratravel.com https://*.umrohalmiratravel.com";
 
     public function handle(Request $request, Closure $next): Response
     {

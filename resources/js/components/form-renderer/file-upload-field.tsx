@@ -200,8 +200,9 @@ export function FileUploadField({
                     formData.append('embed', '1');
                 }
 
+                const uploadUrl = embed ? '/embed/files' : '/files';
                 const response = await apiUpload<UploadFileResponse>(
-                    '/files',
+                    uploadUrl,
                     formData,
                     (percent) => setProgress(percent),
                 );

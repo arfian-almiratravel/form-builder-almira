@@ -22,7 +22,13 @@ import { pushGtmEvent } from '@/lib/gtm';
 import { ApiError, apiJson, getCookie } from '@/lib/http';
 import { trackMetaPixel } from '@/lib/meta-pixel';
 import { isAnswerableField, settingsFromSchema } from '@/lib/schema-utils';
-import type { AnswerValue, Answers, FileMeta, FormFillProps } from '@/types';
+import type {
+    AnswerValue,
+    Answers,
+    EmbedSubmittedEvent,
+    FileMeta,
+    FormFillProps,
+} from '@/types';
 
 type ScrollRequest = {
     id: number;
@@ -87,6 +93,14 @@ type DraftSaveResponse = {
             answers: Record<string, unknown>;
             updated_at: string;
         };
+    };
+};
+
+type EmbedSubmitResponse = {
+    data: {
+        status: 'created' | 'existing';
+        submission_id: number;
+        submitted_event: EmbedSubmittedEvent | null;
     };
 };
 
@@ -380,6 +394,7 @@ export default function FormFill({
     const [saveError, setSaveError] = useState<SaveErrorState | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [confirmOpen, setConfirmOpen] = useState(false);
+    const [embedCompleted, setEmbedCompleted] = useState(false);
     const [idempotencyKey] = useState<string>(() =>
         readOrCreateIdempotencyKey(submitStorageKey),
     );
@@ -907,43 +922,102 @@ export default function FormFill({
                 schema,
                 answersRef.current,
             ).answers;
+            const payload = {
+                answers: finalAnswers,
+                idempotency_key: idempotencyKey,
+                ...(isGuest && guestToken !== null
+                    ? { guest_token: guestToken }
+                    : {}),
+                ...(isEmbed ? { embed: true } : {}),
+                website: honeypot,
+                page_url: getSubmitPageUrl(isEmbed),
+            };
 
-            router.post(
-                `/forms/${form.slug}/submit`,
-                {
-                    answers: finalAnswers,
-                    idempotency_key: idempotencyKey,
-                    ...(isGuest && guestToken !== null
-                        ? { guest_token: guestToken }
-                        : {}),
-                    ...(isEmbed ? { embed: true } : {}),
-                    website: honeypot,
-                    page_url: getSubmitPageUrl(isEmbed),
-                },
-                {
-                    preserveState: true,
-                    preserveScroll: true,
-                    replace: true,
-                    onSuccess: () => {
-                        submittedRef.current = true;
-                        setConfirmOpen(false);
-                        removeDraftBackup(draftStorageKey);
-                        clearIdempotencyKey(submitStorageKey);
-                    },
-                    onError: (raw) => {
-                        const map = normalizeInertiaErrors(
-                            raw as unknown as Record<string, unknown>,
+            // Mode embed memakai endpoint stateless (tanpa cookie sesi/CSRF)
+            // agar tetap berjalan di iframe lintas domain yang memblokir
+            // cookie pihak ketiga.
+            if (isEmbed) {
+                try {
+                    const response = await apiJson<EmbedSubmitResponse>(
+                        `/embed/forms/${form.slug}/submit`,
+                        'POST',
+                        payload,
+                    );
+
+                    submittedRef.current = true;
+                    setConfirmOpen(false);
+                    removeDraftBackup(draftStorageKey);
+                    clearIdempotencyKey(submitStorageKey);
+
+                    if (response?.data?.submitted_event) {
+                        notifyEmbedSubmitted(
+                            response.data.submitted_event,
+                            embed?.meta_submit_event ?? 'Almira.FormSubmitted',
                         );
+                    }
+
+                    if (response?.data?.status === 'existing') {
+                        toast.info('Form ini sudah dikirim sebelumnya.');
+                    }
+
+                    if (typeof window !== 'undefined') {
+                        window.history.replaceState(
+                            {},
+                            '',
+                            `/forms/${form.slug}?submitted=1&embed=1`,
+                        );
+                    }
+
+                    setEmbedCompleted(true);
+                } catch (caught: unknown) {
+                    setConfirmOpen(false);
+
+                    if (
+                        caught instanceof ApiError &&
+                        Object.keys(caught.errors).length > 0
+                    ) {
+                        const map = caught.errors;
                         setErrors(map);
-                        setConfirmOpen(false);
                         requestScroll(map, answersRef.current);
-                    },
-                    onFinish: () => {
-                        submittingRef.current = false;
-                        setSubmitting(false);
-                    },
+                    } else {
+                        toast.error(
+                            caught instanceof ApiError &&
+                                caught.message.trim() !== ''
+                                ? caught.message
+                                : 'Gagal mengirim form. Silakan coba lagi.',
+                        );
+                    }
+                } finally {
+                    submittingRef.current = false;
+                    setSubmitting(false);
+                }
+
+                return;
+            }
+
+            router.post(`/forms/${form.slug}/submit`, payload, {
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+                onSuccess: () => {
+                    submittedRef.current = true;
+                    setConfirmOpen(false);
+                    removeDraftBackup(draftStorageKey);
+                    clearIdempotencyKey(submitStorageKey);
                 },
-            );
+                onError: (raw) => {
+                    const map = normalizeInertiaErrors(
+                        raw as unknown as Record<string, unknown>,
+                    );
+                    setErrors(map);
+                    setConfirmOpen(false);
+                    requestScroll(map, answersRef.current);
+                },
+                onFinish: () => {
+                    submittingRef.current = false;
+                    setSubmitting(false);
+                },
+            });
         })();
     };
 
@@ -1096,7 +1170,7 @@ export default function FormFill({
         </Head>
     );
 
-    if (submitted) {
+    if (submitted || embedCompleted) {
         return (
             <>
                 {head}

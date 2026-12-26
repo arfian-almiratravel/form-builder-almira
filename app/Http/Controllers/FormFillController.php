@@ -178,6 +178,47 @@ class FormFillController extends Controller
         ]);
     }
 
+    public function submitEmbed(SubmitFormRequest $request, Form $form, SubmissionService $submissions): JsonResponse
+    {
+        $this->ensureFillable($form);
+        $this->publishedVersion($form);
+
+        $validated = $request->validated();
+        $answers = is_array($validated['answers'] ?? null) ? $validated['answers'] : [];
+        $idempotencyKey = (string) $validated['idempotency_key'];
+        $guestTokenValue = $validated['guest_token'] ?? null;
+
+        if (! is_string($guestTokenValue) || $guestTokenValue === '') {
+            throw ValidationException::withMessages([
+                'guest_token' => ['Token pengisi tidak valid.'],
+            ]);
+        }
+
+        $rawPageUrl = $request->input('page_url');
+        $pageUrl = is_string($rawPageUrl) ? $rawPageUrl : null;
+
+        $result = $submissions->submit(
+            $form,
+            null,
+            $answers,
+            $idempotencyKey,
+            $request->ip(),
+            strtolower($guestTokenValue),
+            $request->userAgent(),
+            $pageUrl,
+        );
+
+        $created = $result['status'] === 'created';
+
+        return response()->json([
+            'data' => [
+                'status' => $result['status'],
+                'submission_id' => $result['submission']->id,
+                'submitted_event' => $created ? $this->embed->submittedEvent($form) : null,
+            ],
+        ]);
+    }
+
     public function saveDraft(SaveDraftRequest $request, Form $form, DraftService $drafts): RedirectResponse|JsonResponse
     {
         $this->ensureFillable($form);

@@ -28,7 +28,17 @@ class FileController extends Controller
 
     public function store(StoreFileRequest $request, FileStorageService $storage): JsonResponse
     {
-        $embed = $request->boolean('embed');
+        return $this->storeInternal($request, $storage, false);
+    }
+
+    public function storeEmbed(StoreFileRequest $request, FileStorageService $storage): JsonResponse
+    {
+        return $this->storeInternal($request, $storage, true);
+    }
+
+    private function storeInternal(StoreFileRequest $request, FileStorageService $storage, bool $forceGuest): JsonResponse
+    {
+        $embed = $forceGuest || $request->boolean('embed');
         $rawUser = $request->user();
         $user = $embed ? null : ($rawUser instanceof User ? $rawUser : null);
         $isGuest = $user === null;

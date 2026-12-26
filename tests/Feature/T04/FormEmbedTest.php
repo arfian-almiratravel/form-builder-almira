@@ -13,7 +13,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 class FormEmbedTest extends T04TestCase
 {
-    private const FRAME_POLICY = "frame-ancestors 'self' https://almiratravel.co.id https://*.almiratravel.co.id";
+    private const FRAME_POLICY = "frame-ancestors 'self' https://almiratravel.co.id https://*.almiratravel.co.id https://umrohalmiratravel.com https://*.umrohalmiratravel.com";
 
     /**
      * @return list<array<string, mixed>>
@@ -299,6 +299,105 @@ class FormEmbedTest extends T04TestCase
         $normalFile = File::query()->latest('id')->firstOrFail();
         $this->assertSame($cs->id, $normalFile->uploaded_by);
         $this->assertNull($normalFile->guest_token);
+    }
+
+    public function test_stateless_embed_submit_and_file_upload_work_for_cross_domain_iframe(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $cs = User::factory()->create();
+        $form = $this->makeEmbedForm($admin, 'Form Embed Lintas Domain');
+        $version = $this->publishedVersion($form);
+        $guestToken = (string) Str::uuid();
+        $key = (string) Str::uuid();
+        $pageUrl = 'https://www.umrohalmiratravel.com/test-form/';
+        $payload = [
+            'answers' => ['fld_nama' => 'Nama Lintas Domain'],
+            'idempotency_key' => $key,
+            'guest_token' => $guestToken,
+            'website' => '',
+            'page_url' => $pageUrl,
+        ];
+
+        // Endpoint stateless: meski ada sesi login, selalu tamu; tanpa flash sesi.
+        $response = $this->actingAs($cs)
+            ->withServerVariables([
+                'REMOTE_ADDR' => '175.158.42.201',
+                'HTTP_USER_AGENT' => 'Mozilla/5.0 CrossDomain Test',
+            ])
+            ->postJson(route('forms.embed.submit', $form), $payload);
+
+        $response->assertOk()
+            ->assertJsonPath('data.status', 'created')
+            ->assertJsonPath('data.submitted_event.event', 'Almira.FormSubmitted')
+            ->assertJsonPath('data.submitted_event.form_id', $form->id)
+            ->assertJsonPath('data.submitted_event.form_slug', $form->slug)
+            ->assertJsonPath('data.submitted_event.form_name', 'Form Embed Lintas Domain')
+            ->assertJsonStructure([
+                'data' => [
+                    'status',
+                    'submission_id',
+                    'submitted_event' => ['event', 'event_id', 'form_id', 'form_slug', 'form_name'],
+                ],
+            ])
+            ->assertSessionMissing('embed_submitted_event');
+
+        $this->assertTrue(Str::isUuid((string) $response->json('data.submitted_event.event_id')));
+        $this->assertStringNotContainsString('Nama Lintas Domain', $response->getContent());
+
+        $submission = Submission::query()->firstOrFail();
+        $this->assertNull($submission->created_by);
+        $this->assertSame($guestToken, $submission->guest_token);
+        $this->assertSame('175.158.42.201', $submission->submitter_ip);
+        $this->assertSame('Mozilla/5.0 CrossDomain Test', $submission->submitter_user_agent);
+        $this->assertSame($pageUrl, $submission->submitter_page_url);
+
+        // Retry idempotent mengembalikan existing tanpa event baru.
+        $retry = $this->actingAs($cs)->postJson(route('forms.embed.submit', $form), $payload);
+        $retry->assertOk()
+            ->assertJsonPath('data.status', 'existing')
+            ->assertJsonPath('data.submitted_event', null);
+        $this->assertSame(1, Submission::query()->count());
+
+        // Validasi gagal/honeypot mengembalikan 422 JSON dan tidak membuat submission.
+        $this->postJson(route('forms.embed.submit', $form), [
+            'answers' => [],
+            'idempotency_key' => (string) Str::uuid(),
+            'guest_token' => (string) Str::uuid(),
+        ])->assertStatus(422)->assertJsonValidationErrors('answers.fld_nama');
+
+        $this->postJson(route('forms.embed.submit', $form), [
+            'answers' => ['fld_nama' => 'Bot'],
+            'idempotency_key' => (string) Str::uuid(),
+            'guest_token' => (string) Str::uuid(),
+            'website' => 'https://spam.example',
+        ])->assertStatus(422)->assertJsonValidationErrors('website');
+
+        $this->postJson(route('forms.embed.submit', $form), [
+            'answers' => ['fld_nama' => 'Tanpa Token'],
+            'idempotency_key' => (string) Str::uuid(),
+        ])->assertStatus(422)->assertJsonValidationErrors('guest_token');
+
+        // Upload file embed stateless: selalu tamu dan mengembalikan signed URL.
+        $upload = $this->actingAs($cs)->post(route('files.embed.store'), [
+            'file' => $this->makeUploadedJpeg('embed-cross.jpg'),
+            'field_id' => 'fld_berkas',
+            'form_version_id' => $version->id,
+            'guest_token' => $guestToken,
+        ], ['Accept' => 'application/json']);
+
+        $upload->assertCreated();
+        $file = File::query()->firstOrFail();
+        $this->assertNull($file->uploaded_by);
+        $this->assertSame($guestToken, $file->guest_token);
+        $this->assertStringContainsString('/guest-files/'.$file->id.'?', (string) $upload->json('data.file.preview_url'));
+
+        $this->post(route('files.embed.store'), [
+            'file' => $this->makeUploadedJpeg('tanpa-token.jpg'),
+            'field_id' => 'fld_berkas',
+            'form_version_id' => $version->id,
+        ], ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('guest_token');
     }
 
     public function test_embed_success_ignores_malformed_or_other_form_submitted_event(): void

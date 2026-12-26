@@ -19,6 +19,13 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
+        // Endpoint tamu mode embed lintas domain: stateless, tidak memakai cookie
+        // sesi/CSRF (dilindungi force-guest, validasi server, honeypot, throttle).
+        $middleware->validateCsrfTokens(except: [
+            'embed/forms/*/submit',
+            'embed/files',
+        ]);
+
         $middleware->web(append: [
             HandleAppearance::class,
             HandleInertiaRequests::class,
