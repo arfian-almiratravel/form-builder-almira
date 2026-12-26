@@ -144,7 +144,7 @@ Tidak ada tipe lain di MVP (tidak ada checkbox group, multi-select, tabel, formu
 #### `date_parts`
 
 - `validation: { minDate?: 'YYYY-MM-DD', maxDate?: 'YYYY-MM-DD' }`; jika keduanya ada `minDate ≤ maxDate`.
-- Frontend menampilkan tiga dropdown hari/bulan/tahun; nilai jawaban selalu tanggal ISO lengkap `YYYY-MM-DD`.
+- Frontend menampilkan **datepicker kalender** (tombol pemicu + panel kalender bulanan dengan navigasi bulan, hari Minggu–Sabtu, tombol Hari ini/Hapus tanggal; tanggal di luar rentang min/max dinonaktifkan); nilai jawaban tetap tanggal ISO lengkap `YYYY-MM-DD` (format penyimpanan tidak berubah).
 - Validasi: tanggal kalender valid dan dalam rentang. `defaultValue` string ISO valid.
 
 #### `select` dan `radio`

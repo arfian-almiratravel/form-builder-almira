@@ -150,7 +150,7 @@ Layout 3 panel (desktop):
 
 1. **Topbar**: tombol kembali, nama form, badge versi draft (`Draft vN`), status publikasi, tombol **Riwayat** (hanya jika `auth.can.viewHistory`; membuka Sheet timeline aktivitas form), **Simpan Draft**, **Preview**, **Publish** (primary; konfirmasi; hanya tampil jika `auth.can.publishForms`).
 2. **Panel kiri — Palette** (lebar ~260px, scroll): field dikelompokkan:
-    - Input: Teks, Teks Panjang, Email, Telepon, Angka, Currency (Rp), Counter, Tanggal (hari/bulan/tahun)
+    - Input: Teks, Teks Panjang, Email, Telepon, Angka, Currency (Rp), Counter, Tanggal (datepicker kalender)
     - Pilihan: Dropdown, Radio
     - Wilayah: Provinsi, Kabupaten/Kota, Kecamatan, Desa. Menambah field wilayah apa pun dari palette (klik/drag) otomatis membuat satu rantai lengkap Provinsi → Kabupaten/Kota → Kecamatan → Desa berurutan di posisi field dan saling tertaut; field yang ditambahkan menjadi field terpilih, dan setiap penambahan membuat blok rantai baru (cocok untuk dua alamat). Label field hasil pembuatan otomatis tetap dapat diubah manual.
     - File: Upload File/Gambar
@@ -254,18 +254,18 @@ Layout 3 panel (desktop):
 
 ## 4. Komponen renderer per field
 
-| Tipe                      | Komponen                                    | Catatan                                                                     |
-| ------------------------- | ------------------------------------------- | --------------------------------------------------------------------------- |
-| text/textarea/email/phone | `Input` / `Textarea`                        | `type` sesuai; inputMode untuk phone; error + help                          |
-| number/currency           | `Input`                                     | number: integer; currency: prefix `Rp`, format ribuan, kirim integer        |
-| stepper                   | `Button` − / `Input` / `Button` +           | nilai integer, batas min/max                                                |
-| date_parts                | 3 `Select` (hari, bulan, tahun)             | urutan Indonesia; simpan ISO `YYYY-MM-DD`; hari menyesuaikan bulan/tahun    |
-| select                    | `Select` atau `Combobox`                    | placeholder; opsi dari schema                                               |
-| radio                     | `RadioGroup`                                | grid 1–3 kolom sesuai `layout.optionColumns`                                |
-| region_select             | `Select` (province) / `Combobox` searchable | reset anak saat induk berubah; loading/empty/error state                    |
-| file_upload               | dropzone + tombol upload + daftar file      | progress, preview/download, hapus; single vs multiple; `accept`; maks 4 MB  |
-| heading/paragraph/image   | blok statis                                 | image via `assets[assetId].url`; tidak punya error                          |
-| conditional               | wrapper                                     | field tidak dirender saat tidak terlihat; error field tersembunyi diabaikan |
+| Tipe                      | Komponen                                    | Catatan                                                                                                                                                                                                                                                                                     |
+| ------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| text/textarea/email/phone | `Input` / `Textarea`                        | `type` sesuai; inputMode untuk phone; error + help                                                                                                                                                                                                                                          |
+| number/currency           | `Input`                                     | number: integer; currency: prefix `Rp`, format ribuan, kirim integer                                                                                                                                                                                                                        |
+| stepper                   | `Button` − / `Input` / `Button` +           | nilai integer, batas min/max                                                                                                                                                                                                                                                                |
+| date_parts                | Datepicker: tombol pemicu + panel kalender  | tampilan shadcn-style (header bulan/tahun + navigasi, hari Min–Sab, 6/5 baris, hari luar bulan redup, tanggal terpilih/today, Hari ini & Hapus tanggal); minDate/maxDate menonaktifkan tanggal; klik luar/Esc menutup; di embed panel inline agar auto-height; nilai tetap ISO `YYYY-MM-DD` |
+| select                    | `Select` atau `Combobox`                    | placeholder; opsi dari schema                                                                                                                                                                                                                                                               |
+| radio                     | `RadioGroup`                                | grid 1–3 kolom sesuai `layout.optionColumns`                                                                                                                                                                                                                                                |
+| region_select             | `Select` (province) / `Combobox` searchable | reset anak saat induk berubah; loading/empty/error state                                                                                                                                                                                                                                    |
+| file_upload               | dropzone + tombol upload + daftar file      | progress, preview/download, hapus; single vs multiple; `accept`; maks 4 MB                                                                                                                                                                                                                  |
+| heading/paragraph/image   | blok statis                                 | image via `assets[assetId].url`; tidak punya error                                                                                                                                                                                                                                          |
+| conditional               | wrapper                                     | field tidak dirender saat tidak terlihat; error field tersembunyi diabaikan                                                                                                                                                                                                                 |
 
 ## 5. State wajib di setiap halaman
 

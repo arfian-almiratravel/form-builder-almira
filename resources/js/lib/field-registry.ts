@@ -127,7 +127,7 @@ export const PALETTE_ITEMS: PaletteItem[] = [
         id: 'date_parts',
         type: 'date_parts',
         label: 'Tanggal',
-        description: 'Hari / bulan / tahun',
+        description: 'Datepicker kalender',
         icon: CalendarDays,
         group: 'input',
         baseKey: 'tanggal',

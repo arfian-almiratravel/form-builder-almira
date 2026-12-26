@@ -7,10 +7,10 @@ import { computeVisibility, isValueEmpty } from '@/lib/conditional-logic';
 import { answersWithDefaults } from '@/lib/form-answers';
 import { formatCurrency, formatNumber } from '@/lib/format';
 import { isAnswerableField, settingsFromSchema } from '@/lib/schema-utils';
+import { DatePartsField } from './date-picker-field';
 import { FileUploadField } from './file-upload-field';
 import {
     CurrencyField,
-    DatePartsField,
     FORM_SELECT_CLASS,
     IntegerField,
     StepperField,
@@ -776,6 +776,7 @@ function RendererAnswerableField({
                         required={required}
                         minDate={field.validation?.minDate ?? null}
                         maxDate={field.validation?.maxDate ?? null}
+                        embedded={embed}
                     />
                 );
             case 'select': {
@@ -986,9 +987,7 @@ function RendererAnswerableField({
             <label
                 id={labelId}
                 htmlFor={
-                    field.type === 'radio' ||
-                    field.type === 'date_parts' ||
-                    field.type === 'file_upload'
+                    field.type === 'radio' || field.type === 'file_upload'
                         ? undefined
                         : inputId
                 }
