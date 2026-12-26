@@ -103,9 +103,15 @@ class PublicFormTest extends T03TestCase
                 ->where('submitted', false)
             );
 
-        // URL lama /fill tetap diarahkan ke URL publik kanonik.
+        // URL lama /fill tetap diarahkan ke URL publik kanonik /{slug}.
         $this->get('/forms/form-publik-jamaah/fill')
-            ->assertRedirect('/forms/form-publik-jamaah');
+            ->assertRedirect('/form-publik-jamaah');
+        $this->get('/forms/form-publik-jamaah')
+            ->assertRedirect('/form-publik-jamaah');
+
+        // Query string (embed/submitted) dipertahankan saat redirect.
+        $this->get('/forms/form-publik-jamaah?embed=1&submitted=1')
+            ->assertRedirect('/form-publik-jamaah?embed=1&submitted=1');
 
         // Form draft/arsip tetap 404 untuk publik.
         $this->get(route('forms.fill', $draftForm))->assertNotFound();

@@ -964,7 +964,7 @@ export default function FormFill({
                         window.history.replaceState(
                             {},
                             '',
-                            `/forms/${form.slug}?submitted=1&embed=1`,
+                            `/${form.slug}?submitted=1&embed=1`,
                         );
                     }
 

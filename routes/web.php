@@ -55,11 +55,19 @@ Route::middleware([NoStoreResponse::class])->group(function () {
         ->name('two-factor.challenge.resend');
 });
 
-// Halaman isi form publik (tanpa login) untuk jamaah maupun CS.
-Route::middleware(['throttle:60,1', NoStoreResponse::class, PublicFormFramePolicy::class])->group(function () {
-    Route::get('/forms/{form}', [FormFillController::class, 'fill'])->name('forms.fill');
-    Route::get('/forms/{form}/fill', fn (Form $form) => redirect()->route('forms.fill', $form))
-        ->name('forms.fill.legacy');
+// Redirect URL lama halaman isi form (/forms/{slug} dan /forms/{slug}/fill)
+// ke URL publik kanonik /{slug}; query string (?embed=1, ?submitted=1, dst)
+// dipertahankan agar link & snippet Embed WordPress lama tetap berjalan.
+$redirectLegacyForm = static function (Request $request, Form $form) {
+    $target = route('forms.fill', ['form' => $form->slug]);
+    $query = $request->getQueryString();
+
+    return redirect()->to($query !== null && $query !== '' ? $target.'?'.$query : $target, 301);
+};
+
+Route::middleware(['throttle:60,1'])->group(function () use ($redirectLegacyForm): void {
+    Route::get('/forms/{form}', $redirectLegacyForm)->name('forms.fill.legacy.main');
+    Route::get('/forms/{form}/fill', $redirectLegacyForm)->name('forms.fill.legacy');
 });
 
 Route::post('/forms/{form}/submit', [FormFillController::class, 'submit'])
@@ -301,3 +309,11 @@ Route::middleware(['auth', 'can:access-admin'])->prefix('admin')->group(function
 });
 
 require __DIR__.'/settings.php';
+
+// Halaman isi form publik & CS dengan URL kanonik root-level /{slug}.
+// Didaftarkan paling akhir agar tidak menutupi route statis seperti /login,
+// /forms, /admin, /settings, dll.; reserved slug juga dikecualikan oleh pola.
+Route::middleware(['throttle:60,1', NoStoreResponse::class, PublicFormFramePolicy::class])
+    ->get('/{form}', [FormFillController::class, 'fill'])
+    ->where('form', Form::routeSlugPattern())
+    ->name('forms.fill');

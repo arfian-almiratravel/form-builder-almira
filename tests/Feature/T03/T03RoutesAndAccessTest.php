@@ -14,7 +14,7 @@ class T03RoutesAndAccessTest extends T03TestCase
         $expected = [
             'regions.index' => 'regions/{level}',
             'forms.index' => 'forms',
-            'forms.fill' => 'forms/{form}',
+            'forms.fill' => '{form}',
             'forms.draft.save' => 'forms/{form}/draft',
             'forms.submit' => 'forms/{form}/submit',
             'files.store' => 'files',

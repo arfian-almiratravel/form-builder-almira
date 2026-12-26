@@ -118,7 +118,7 @@ export default function AdminFormMetaPixel({
                         <p>
                             Snippet hanya dimuat di halaman publik{' '}
                             <code className="rounded bg-background/60 px-1 py-0.5 text-xs">
-                                /forms/{form.slug}
+                                /{form.slug}
                             </code>{' '}
                             untuk pengunjung tamu (tanpa login). Pengguna
                             internal yang login tidak dimuat Pixel dan tidak
@@ -346,8 +346,8 @@ export default function AdminFormMetaPixel({
                         </li>
                         <li>
                             Uji di jendela incognito (tamu) pada{' '}
-                            <code>/forms/{form.slug}</code> memakai Meta Pixel
-                            Helper atau Test Events di Events Manager.
+                            <code>/{form.slug}</code> memakai Meta Pixel Helper
+                            atau Test Events di Events Manager.
                         </li>
                         <li>
                             Pastikan event <code>PageView</code> muncul sekali

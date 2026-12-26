@@ -12,7 +12,7 @@ export function formEmbedUrl(slug: string): string {
             ? window.location.origin
             : 'https://daftar.almiratravel.co.id';
 
-    return `${origin}/forms/${slug}?embed=1`;
+    return `${origin}/${slug}?embed=1`;
 }
 
 /**

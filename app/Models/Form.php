@@ -34,6 +34,49 @@ use Illuminate\Support\Str;
 class Form extends Model
 {
     /**
+     * Segmen root-level yang tidak boleh dipakai sebagai slug form karena
+     * bertabrakan dengan route statis/aplikasi (URL publik kanonik /{slug}).
+     *
+     * @var list<string>
+     */
+    public const RESERVED_SLUGS = [
+        'login',
+        'logout',
+        'register',
+        'forgot-password',
+        'reset-password',
+        'email',
+        'verify-email',
+        'confirm-password',
+        'password',
+        'user',
+        'two-factor',
+        'invitation',
+        'forms',
+        'submissions',
+        'admin',
+        'settings',
+        'embed',
+        'files',
+        'form-assets',
+        'regions',
+        'guest-files',
+        'up',
+        'build',
+        'storage',
+        'sanctum',
+        'api',
+        'home',
+        'dashboard',
+        'livewire',
+        '_ignition',
+        'telescope',
+        'horizon',
+        'broadcasting',
+        'vendor',
+    ];
+
+    /**
      * @var list<string>
      */
     protected $fillable = [
@@ -98,6 +141,11 @@ class Form extends Model
         }
 
         $base = Str::limit($base, 100, '');
+
+        if (static::isReservedSlug($base)) {
+            $base .= '-form';
+        }
+
         $slug = $base;
         $suffix = 2;
 
@@ -107,6 +155,24 @@ class Form extends Model
         }
 
         return $slug;
+    }
+
+    public static function isReservedSlug(string $slug): bool
+    {
+        return in_array(strtolower(trim($slug)), self::RESERVED_SLUGS, true);
+    }
+
+    /**
+     * Pola regex parameter slug untuk route publik root-level `GET /{form}`.
+     */
+    public static function routeSlugPattern(): string
+    {
+        $reserved = implode('|', array_map(
+            static fn (string $slug): string => preg_quote($slug, '/'),
+            self::RESERVED_SLUGS,
+        ));
+
+        return '(?!(?:'.$reserved.')(?:$|/))[a-z0-9]+(?:-[a-z0-9]+)*';
     }
 
     /**

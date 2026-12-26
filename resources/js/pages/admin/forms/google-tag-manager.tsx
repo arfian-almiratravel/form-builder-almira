@@ -102,7 +102,7 @@ export default function AdminFormGoogleTagManager({
                         <p>
                             Snippet GTM hanya dimuat di halaman publik{' '}
                             <code className="rounded bg-background/60 px-1 py-0.5 text-xs">
-                                /forms/{form.slug}
+                                /{form.slug}
                             </code>{' '}
                             untuk pengunjung tamu (tanpa login). Pengguna
                             internal yang login tidak dimuat GTM dan tidak
@@ -261,7 +261,7 @@ export default function AdminFormGoogleTagManager({
                         <li>
                             Uji dengan mode Pratinjau (Preview) GTM dan Tag
                             Assistant di jendela incognito (sebagai tamu) pada
-                            URL form publik <code>/forms/{form.slug}</code>.
+                            URL form publik <code>/{form.slug}</code>.
                         </li>
                     </ol>
 

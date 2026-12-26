@@ -30,9 +30,10 @@ class UserManagementIndexTest extends T05TestCase
         ]);
 
         $citra = $this->makePendingUser('D Citra', 'citra@example.test');
+        $citraExpiry = Carbon::now('UTC')->addDays(7)->startOfSecond();
         $citraInvitation = $citra->invitations()->create([
             'token_hash' => hash('sha256', 'citra-token'),
-            'expires_at' => Carbon::parse('2026-12-26 08:00:00', 'UTC'),
+            'expires_at' => $citraExpiry,
             'accepted_at' => null,
             'created_by' => $actor->id,
         ]);
@@ -59,7 +60,7 @@ class UserManagementIndexTest extends T05TestCase
                 ->where('roles.0.is_system', true)
                 ->where('roles.1.slug', 'cs')
                 ->where('roles.1.is_system', false)
-                ->where('users', function ($users) use ($actor, $ani, $budi, $citra, $dodi, $eka, $citraInvitation): bool {
+                ->where('users', function ($users) use ($actor, $ani, $budi, $citra, $dodi, $eka, $citraInvitation, $citraExpiry): bool {
                     $users = collect($users)->map(fn ($user) => (array) $user)->values();
 
                     $expectedOrder = [
@@ -131,7 +132,7 @@ class UserManagementIndexTest extends T05TestCase
                         && $byId[$budi->id]['invitation_status'] === 'active'
                         && $byId[$budi->id]['can_resend_invitation'] === false
                         && $byId[$citra->id]['invitation_status'] === 'invited'
-                        && $byId[$citra->id]['invitation_expires_at'] === '2026-12-26T08:00:00Z'
+                        && $byId[$citra->id]['invitation_expires_at'] === $citraExpiry->toIso8601ZuluString()
                         && $byId[$citra->id]['can_resend_invitation'] === true
                         && $byId[$dodi->id]['invitation_status'] === 'expired'
                         && $byId[$dodi->id]['invitation_expires_at'] === null

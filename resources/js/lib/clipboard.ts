@@ -1,10 +1,10 @@
 /** URL publik kanonik form (tanpa query string). */
 export function formPublicUrl(slug: string): string {
     if (typeof window === 'undefined') {
-        return `/forms/${slug}`;
+        return `/${slug}`;
     }
 
-    return new URL(`/forms/${slug}`, window.location.origin).toString();
+    return new URL(`/${slug}`, window.location.origin).toString();
 }
 
 /**

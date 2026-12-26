@@ -298,7 +298,7 @@ Semua aturan §1–§5 wajib terpenuhi, ditambah:
 
 ## 8. Migrasi draft saat ada versi published baru
 
-Ketika user membuka `GET /forms/{form}/fill` dan draft-nya merujuk versi published lama:
+Ketika user membuka `GET /{form}` (URL publik kanonik; URL lama `/forms/{form}` dan `/forms/{form}/fill` diarahkan 301 ke sini) dan draft-nya merujuk versi published lama:
 
 1. Ambil schema versi published terbaru.
 2. Untuk setiap key di `answers` draft lama: pertahankan hanya jika field ID ada di schema baru, bertipe answerable, dan tipe field sama dengan versi lama.

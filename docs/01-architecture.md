@@ -134,7 +134,7 @@ Controller tidak berisi aturan bisnis. Form Request menangani bentuk input; Poli
 ### 6.2 CS mengisi form
 
 1. `GET /forms` → daftar form published + draft milik user.
-2. `GET /forms/{form}/fill` → schema published terbaru + draft (dimigrasikan bila versi lama) + metadata file.
+2. `GET /{form}` → schema published terbaru + draft (dimigrasikan bila versi lama) + metadata file. URL lama `/forms/{form}` dan `/forms/{form}/fill` dikembalikan 301 ke `/{form}` dengan query string dipertahankan.
 3. `PUT /forms/{form}/draft` → simpan draft parsial.
 4. Upload file via `POST /files` (JSON) → file ID dimasukkan ke jawaban.
 5. `POST /forms/{form}/submit` → validasi final, transaksi, revisi 1, email queued setelah commit.
