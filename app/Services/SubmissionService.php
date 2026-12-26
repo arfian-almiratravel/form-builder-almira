@@ -32,6 +32,7 @@ final class SubmissionService
         private readonly FormSchemaReader $reader,
         private readonly ActivityLogger $activityLogger,
         private readonly GoogleSheetSyncDispatcher $sheetSyncDispatcher,
+        private readonly TelegramSubmissionNotifier $telegramNotifier,
     ) {}
 
     /**
@@ -180,6 +181,7 @@ final class SubmissionService
 
         $freshSubmission = $submission->refresh();
         $this->sheetSyncDispatcher->dispatchSubmission($freshSubmission->form_id, $freshSubmission->id);
+        $this->telegramNotifier->dispatchForSubmission($freshSubmission);
 
         return ['status' => 'created', 'submission' => $freshSubmission];
     }

@@ -30,6 +30,8 @@ final class PermissionCatalog
 
     public const META_PIXEL_MANAGE = 'meta_pixel.manage';
 
+    public const TELEGRAM_MANAGE = 'telegram.manage';
+
     public const HISTORY_VIEW = 'history.view';
 
     /**
@@ -103,6 +105,11 @@ final class PermissionCatalog
                 'label' => 'Kelola integrasi Meta Pixel',
                 'description' => 'Mengatur Pixel ID dan status Meta Pixel pada form publik.',
             ],
+            self::TELEGRAM_MANAGE => [
+                'group' => 'Integrasi',
+                'label' => 'Kelola integrasi Telegram',
+                'description' => 'Mengatur bot dan notifikasi Telegram untuk submission form.',
+            ],
             self::HISTORY_VIEW => [
                 'group' => 'Administrasi',
                 'label' => 'Lihat riwayat aktivitas',
@@ -136,6 +143,7 @@ final class PermissionCatalog
             self::GOOGLE_SHEETS_MANAGE,
             self::GOOGLE_TAG_MANAGER_MANAGE,
             self::META_PIXEL_MANAGE,
+            self::TELEGRAM_MANAGE,
             self::HISTORY_VIEW,
         ];
     }

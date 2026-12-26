@@ -72,6 +72,7 @@ class PermissionEnforcementTest extends T05TestCase
             'manageGoogleSheets',
             'manageGoogleTagManager',
             'manageMetaPixel',
+            'manageTelegram',
             'viewHistory',
         ];
 
@@ -147,6 +148,7 @@ class PermissionEnforcementTest extends T05TestCase
                 'manageGoogleSheets',
                 'manageGoogleTagManager',
                 'manageMetaPixel',
+                'manageTelegram',
                 'viewHistory',
             ]),
             Role::SLUG_CS => $this->expectedCan([
@@ -221,6 +223,8 @@ class PermissionEnforcementTest extends T05TestCase
         $this->actingAs($cs)->get(route('admin.forms.google-sheet.edit', $form))->assertForbidden();
         $this->actingAs($cs)->get(route('admin.forms.google-tag-manager.edit', $form))->assertForbidden();
         $this->actingAs($cs)->get(route('admin.forms.meta-pixel.edit', $form))->assertForbidden();
+        $this->actingAs($cs)->get(route('admin.integrations.telegram.edit'))->assertForbidden();
+        $this->actingAs($cs)->get(route('admin.forms.telegram.edit', $form))->assertForbidden();
         $this->actingAs($cs)
             ->from(route('admin.forms.index'))
             ->post(route('admin.forms.store'), ['name' => 'Form CS'])
@@ -241,6 +245,8 @@ class PermissionEnforcementTest extends T05TestCase
         $this->actingAs($formsManager)->get(route('admin.forms.google-sheet.edit', $form))->assertForbidden();
         $this->actingAs($formsManager)->get(route('admin.forms.google-tag-manager.edit', $form))->assertForbidden();
         $this->actingAs($formsManager)->get(route('admin.forms.meta-pixel.edit', $form))->assertForbidden();
+        $this->actingAs($formsManager)->get(route('admin.integrations.telegram.edit'))->assertForbidden();
+        $this->actingAs($formsManager)->get(route('admin.forms.telegram.edit', $form))->assertForbidden();
         $this->actingAs($formsManager)->postJson(route('admin.forms.publish', $form), [
             'version_id' => $form->current_version_id,
         ])->assertForbidden();
@@ -293,6 +299,31 @@ class PermissionEnforcementTest extends T05TestCase
             );
         $this->actingAs($pixelManager)->get(route('admin.forms.google-tag-manager.edit', $form))->assertForbidden();
         $this->actingAs($pixelManager)->get(route('admin.forms.index'))->assertForbidden();
+        $this->actingAs($pixelManager)->get(route('admin.integrations.telegram.edit'))->assertForbidden();
+        $this->actingAs($pixelManager)->get(route('admin.forms.telegram.edit', $form))->assertForbidden();
+
+        $telegramRole = $this->makeCustomRole('Pengelola Telegram', [
+            PermissionCatalog::TELEGRAM_MANAGE,
+        ]);
+        $telegramManager = $this->makeUserWithRoleId($telegramRole->id, 'Pengelola Telegram', 'telegram.manager@example.test');
+
+        $this->actingAs($telegramManager)
+            ->get(route('admin.integrations.telegram.edit'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('admin/integrations/telegram')
+                ->where('auth.can.manageTelegram', true)
+            );
+        $this->actingAs($telegramManager)
+            ->get(route('admin.forms.telegram.edit', $form))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('admin/forms/telegram')
+                ->where('form.id', $form->id)
+                ->where('auth.can.manageTelegram', true)
+            );
+        $this->actingAs($telegramManager)->get(route('admin.forms.meta-pixel.edit', $form))->assertForbidden();
+        $this->actingAs($telegramManager)->get(route('admin.forms.index'))->assertForbidden();
 
         $historyRole = $this->makeCustomRole('Pemantau Riwayat', [
             PermissionCatalog::HISTORY_VIEW,

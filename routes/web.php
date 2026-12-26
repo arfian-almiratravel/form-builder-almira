@@ -8,10 +8,12 @@ use App\Http\Controllers\Admin\FormController;
 use App\Http\Controllers\Admin\FormGoogleSheetController;
 use App\Http\Controllers\Admin\FormGoogleTagManagerController;
 use App\Http\Controllers\Admin\FormMetaPixelController;
+use App\Http\Controllers\Admin\FormTelegramController;
 use App\Http\Controllers\Admin\FormTemplateController;
 use App\Http\Controllers\Admin\GoogleOAuthController;
 use App\Http\Controllers\Admin\GooglePickerController;
 use App\Http\Controllers\Admin\RoleController;
+use App\Http\Controllers\Admin\TelegramBotController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\FormAssetShowController;
@@ -214,6 +216,21 @@ Route::middleware(['auth', 'can:access-admin'])->prefix('admin')->group(function
             ->name('admin.forms.meta-pixel.edit');
         Route::put('/forms/{form}/integrations/meta-pixel', [FormMetaPixelController::class, 'update'])
             ->name('admin.forms.meta-pixel.update');
+    });
+
+    Route::middleware('can:telegram.manage')->group(function () {
+        Route::get('/integrations/telegram', [TelegramBotController::class, 'edit'])
+            ->name('admin.integrations.telegram.edit');
+        Route::put('/integrations/telegram', [TelegramBotController::class, 'update'])
+            ->name('admin.integrations.telegram.update');
+        Route::get('/forms/{form}/integrations/telegram', [FormTelegramController::class, 'edit'])
+            ->name('admin.forms.telegram.edit');
+        Route::put('/forms/{form}/integrations/telegram', [FormTelegramController::class, 'update'])
+            ->name('admin.forms.telegram.update');
+        Route::post('/forms/{form}/integrations/telegram/discover', [FormTelegramController::class, 'discover'])
+            ->name('admin.forms.telegram.discover');
+        Route::post('/forms/{form}/integrations/telegram/test', [FormTelegramController::class, 'test'])
+            ->name('admin.forms.telegram.test');
     });
 
     Route::middleware('can:users.manage')->group(function () {

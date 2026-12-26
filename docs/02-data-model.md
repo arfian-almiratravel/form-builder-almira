@@ -74,7 +74,7 @@ Aturan:
 | `roles`           | `id`, `name` unique (100), `slug` unique (100), `description` nullable, `is_system` bool, timestamps | role Admin sistem tidak dapat diubah/dihapus; role dipakai user tidak dapat dihapus |
 | `permission_role` | `role_id` FK cascade, `permission_id` FK cascade, primary key gabungan                               | pemetaan permission per role                                                        |
 
-Permission default: `forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `submissions.view`, `submissions.export`, `submissions.edit`, `submissions.delete`, `users.manage`, `roles.manage`, `google_sheets.manage`, `google_tag_manager.manage`, `meta_pixel.manage`, `history.view`. Permission `google_tag_manager.manage` dan `meta_pixel.manage` berada di grup Integrasi dan default hanya dimiliki role Admin (dapat diberikan ke role kustom lewat `/admin/roles`).
+Permission default: `forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `submissions.view`, `submissions.export`, `submissions.edit`, `submissions.delete`, `users.manage`, `roles.manage`, `google_sheets.manage`, `google_tag_manager.manage`, `meta_pixel.manage`, `telegram.manage`, `history.view`. Permission `google_tag_manager.manage`, `meta_pixel.manage`, dan `telegram.manage` berada di grup Integrasi dan default hanya dimiliki role Admin (dapat diberikan ke role kustom lewat `/admin/roles`).
 
 Role seed: Admin (sistem, semua permission), CS (`submissions.view`, `submissions.export`, `submissions.edit`), Operasional (`forms.manage`, `forms.publish`, `submissions.view`, `submissions.export`, `submissions.edit`, `submissions.delete`), Manager (permission Operasional + `forms.categories.manage`, `forms.templates.manage`, `history.view`). User lama dipetakan `admin` → Admin dan `cs` → CS tanpa kehilangan data.
 
@@ -119,6 +119,8 @@ Tidak ada hard delete; minimal satu kategori aktif harus tersedia. Kategori awal
 | `meta_pixel_enabled`       | boolean                                        | default `false`; aktif/nonaktif integrasi Meta Pixel untuk form ini                                                                                                                            |
 | `meta_pixel_id`            | varchar(20) nullable                           | Pixel ID Meta tervalidasi hanya angka 10-20 digit; bukan bagian schema/versi dan tidak disalin saat membuat form dari template                                                                 |
 | `meta_pixel_submit_event`  | varchar(50)                                    | default `Almira.FormSubmitted`; event Meta Pixel saat submit berhasil (custom `Almira.FormSubmitted` atau event standar Meta selain `PageView`); bukan schema/versi dan tidak disalin template |
+| `telegram_enabled`         | boolean                                        | default `false`; aktif/nonaktif notifikasi Telegram untuk form ini; bukan schema/versi dan tidak disalin template                                                                              |
+| `telegram_recipients`      | JSON nullable                                  | daftar chat tujuan `[{chat_id, title, type}]` (maks 20; `chat_id` string angka boleh negatif untuk grup); bukan schema/versi dan tidak disalin template                                        |
 | `current_version_id`       | bigint unsigned nullable FK `form_versions.id` | versi published yang sedang aktif                                                                                                                                                              |
 | `created_by`               | FK `users.id`                                  |                                                                                                                                                                                                |
 | `created_at`, `updated_at` | timestamp                                      |                                                                                                                                                                                                |
@@ -338,6 +340,44 @@ Aturan:
 - **Info pengiriman** disimpan pada submission saat dibuat (`status=created`) untuk semua submission (tamu maupun user login): `submitter_ip` dari `$request->ip()`, `submitter_user_agent` dari `User-Agent` (trim, maks 512 karakter), dan `submitter_page_url` dari field `page_url` yang dikirim frontend (standalone: URL halaman form; embed: URL halaman landing induk dari snippet WordPress via `postMessage`). URL hanya diterima jika `http`/`https` valid dan maks 2048 karakter; URL tidak valid/terlalu panjang diabaikan (`null`) tanpa menggagalkan submit. Retry idempotent/ edit tidak menimpa info pengiriman; data lama bernilai `null`. IP/UA/URL tidak masuk metadata activity log dan tidak ditambahkan ke kolom export.
 - Tabel `submission_reads` dan kolom `users.submissions_new_since` dari fitur penanda baca per-user sudah dihapus oleh migration `2026_12_24_000016`.
 
+### 2.7a `telegram_bot_settings`
+
+Konfigurasi satu bot Telegram global (satu baris; dibuat saat token pertama disimpan).
+
+| Kolom                      | Tipe                                 | Aturan                                                                                                  |
+| -------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `id`                       | bigint unsigned PK                   |                                                                                                         |
+| `bot_token`                | text nullable                        | token bot dari @BotFather; disimpan terenkripsi (cast `encrypted`), tidak pernah dikirim ke browser/log |
+| `bot_username`             | varchar(64) nullable                 | username bot hasil verifikasi `getMe`                                                                   |
+| `bot_name`                 | varchar(255) nullable                | nama bot hasil `getMe`                                                                                  |
+| `updated_by`               | FK `users.id` nullable, nullOnDelete | Admin yang terakhir menyimpan token                                                                     |
+| `created_at`, `updated_at` | timestamp                            |                                                                                                         |
+
+### 2.7b `telegram_notification_logs`
+
+Riwayat pengiriman notifikasi Telegram per submission per chat tujuan.
+
+| Kolom                      | Tipe                          | Aturan                                                                      |
+| -------------------------- | ----------------------------- | --------------------------------------------------------------------------- |
+| `id`                       | bigint unsigned PK            |                                                                             |
+| `form_id`                  | FK `forms.id` cascade         |                                                                             |
+| `submission_id`            | FK `submissions.id` cascade   | satu baris per chat tujuan per submission (unique `submission_id, chat_id`) |
+| `chat_id`                  | varchar(64)                   | chat ID tujuan (angka, bisa negatif untuk grup)                             |
+| `chat_title`               | varchar(255) nullable         | nama grup/akun saat tujuan dipilih                                          |
+| `status`                   | varchar(20) default `pending` | `pending`, `sent`, `failed`                                                 |
+| `attempts`                 | unsigned int default 0        | jumlah percobaan pengiriman                                                 |
+| `error_message`            | text nullable                 | pesan error aman (tanpa token bot); `null` saat sukses                      |
+| `sent_at`                  | timestamp nullable            | waktu terkirim sukses                                                       |
+| `created_at`, `updated_at` | timestamp                     |                                                                             |
+
+Aturan Telegram:
+
+- Token bot bersifat rahasia; disimpan terenkripsi dan tidak pernah muncul di props, log, pesan error, atau metadata activity log. Verifikasi token memakai `getMe`.
+- `telegram_enabled=true` mensyaratkan minimal satu chat tujuan dan token bot global sudah tersimpan.
+- Notifikasi hanya dibuat untuk submission baru (`status=created`), untuk semua pengisi (tamu maupun user login); edit/delete/restore tidak membuat notifikasi.
+- Job queue `SendTelegramSubmissionNotification` mengirim pesan ke tiap chat tujuan (diproses per baris log; baris `sent` tidak dikirim ulang saat retry); kegagalan retryable (jaringan/429/5xx) di-retry dengan backoff; kegagalan tidak membatalkan submission dan tidak mengubah data jawaban.
+- Pesan Telegram memuat nama form, ID submission, waktu WIB, pengisi, seluruh jawaban terisi (label + nilai terformat, termasuk nama file), dan link detail internal; pesan dibatasi aman di bawah batas 4096 karakter Telegram; tidak ada token/URL bertanda tangan file.
+
 ### 2.8 `submission_revisions`
 
 | Kolom           | Tipe                        | Aturan                                                             |
@@ -405,7 +445,7 @@ Aturan:
 
 Index: `action`, `(subject_type, subject_id)`, `created_at`.
 
-Action minimum: `form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`, `form_deleted`, `template_created`, `template_used`, `template_updated`, `template_deleted`, `submission_submitted`, `submission_edited`, `submission_recorded`, `submission_unrecorded`, `submission_deleted`, `submission_restored`, `submission_exported`, `email_queued`, `email_sent`, `email_failed`, `user_created`, `user_updated`, `user_deactivated`, `user_invitation_sent`, `user_invitation_resent`, `user_invitation_accepted`, `user_invitation_cancelled`, `user_invitation_email_failed`, `role_created`, `role_updated`, `role_deleted`, `two_factor_enabled`, `two_factor_switched`, `two_factor_disabled`, `two_factor_recovery_used`, `two_factor_recovery_regenerated`, `two_factor_reset`, `two_factor_email_failed`, `form_gtm_updated`, `form_meta_pixel_updated`. Riwayat aktivitas (`GET /admin/history`, permission `history.view`) menampilkan aktor, waktu, aksi, objek, dan ringkasan aman; seluruhnya internal dan tidak pernah tampil di halaman form publik. Metadata aksi 2FA hanya berisi `user_id`, `method`/`previous_method` (`totp`/`email`), tanpa secret, kode, recovery code, atau email pengguna. Metadata `form_gtm_updated` hanya berisi `form_id`, `gtm_enabled`, dan `gtm_container_id`. Metadata `form_meta_pixel_updated` hanya berisi `form_id`, `meta_pixel_enabled`, `meta_pixel_id`, dan `meta_pixel_submit_event`.
+Action minimum: `form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`, `form_deleted`, `template_created`, `template_used`, `template_updated`, `template_deleted`, `submission_submitted`, `submission_edited`, `submission_recorded`, `submission_unrecorded`, `submission_deleted`, `submission_restored`, `submission_exported`, `email_queued`, `email_sent`, `email_failed`, `user_created`, `user_updated`, `user_deactivated`, `user_invitation_sent`, `user_invitation_resent`, `user_invitation_accepted`, `user_invitation_cancelled`, `user_invitation_email_failed`, `role_created`, `role_updated`, `role_deleted`, `two_factor_enabled`, `two_factor_switched`, `two_factor_disabled`, `two_factor_recovery_used`, `two_factor_recovery_regenerated`, `two_factor_reset`, `two_factor_email_failed`, `form_gtm_updated`, `form_meta_pixel_updated`, `telegram_bot_updated`, `form_telegram_updated`. Riwayat aktivitas (`GET /admin/history`, permission `history.view`) menampilkan aktor, waktu, aksi, objek, dan ringkasan aman; seluruhnya internal dan tidak pernah tampil di halaman form publik. Metadata aksi 2FA hanya berisi `user_id`, `method`/`previous_method` (`totp`/`email`), tanpa secret, kode, recovery code, atau email pengguna. Metadata `form_gtm_updated` hanya berisi `form_id`, `gtm_enabled`, dan `gtm_container_id`. Metadata `form_meta_pixel_updated` hanya berisi `form_id`, `meta_pixel_enabled`, `meta_pixel_id`, dan `meta_pixel_submit_event`. Metadata `telegram_bot_updated` hanya berisi `bot_username` dan `bot_name` (tanpa token); metadata `form_telegram_updated` hanya berisi `form_id`, `telegram_enabled`, dan `recipients_count` (tanpa chat ID).
 
 Metadata aman contoh: `form_id`, `submission_id`, `revision_no`, `format`, `filters_count`, `exported_rows`, `email_to_user_id`. Jangan pernah menaruh jawaban, nama file asli berisi PII? Nama file bisa PII; cukup file ID.
 

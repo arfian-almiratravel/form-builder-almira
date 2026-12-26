@@ -33,6 +33,7 @@ export type AuthCan = {
     manageGoogleSheets: boolean;
     manageGoogleTagManager: boolean;
     manageMetaPixel: boolean;
+    manageTelegram: boolean;
     viewHistory: boolean;
 };
 

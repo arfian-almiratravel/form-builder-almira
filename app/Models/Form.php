@@ -21,6 +21,8 @@ use Illuminate\Support\Str;
  * @property bool $meta_pixel_enabled
  * @property string|null $meta_pixel_id
  * @property string $meta_pixel_submit_event
+ * @property bool $telegram_enabled
+ * @property array<array-key, mixed>|null $telegram_recipients
  * @property int|null $current_version_id
  * @property int $created_by
  * @property Carbon|null $created_at
@@ -44,6 +46,8 @@ class Form extends Model
         'meta_pixel_enabled',
         'meta_pixel_id',
         'meta_pixel_submit_event',
+        'telegram_enabled',
+        'telegram_recipients',
         'current_version_id',
         'created_by',
     ];
@@ -58,6 +62,8 @@ class Form extends Model
             'status' => FormStatus::class,
             'gtm_enabled' => 'boolean',
             'meta_pixel_enabled' => 'boolean',
+            'telegram_enabled' => 'boolean',
+            'telegram_recipients' => 'array',
             'current_version_id' => 'integer',
             'created_by' => 'integer',
         ];

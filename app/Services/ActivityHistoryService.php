@@ -89,6 +89,8 @@ final class ActivityHistoryService
         'form_sheet_sync_failed' => 'Sinkronisasi Google Sheets gagal',
         'form_gtm_updated' => 'Memperbarui integrasi Google Tag Manager',
         'form_meta_pixel_updated' => 'Memperbarui integrasi Meta Pixel',
+        'telegram_bot_updated' => 'Memperbarui bot Telegram',
+        'form_telegram_updated' => 'Memperbarui integrasi Telegram',
         'two_factor_enabled' => 'Mengaktifkan 2FA',
         'two_factor_switched' => 'Mengganti metode 2FA',
         'two_factor_disabled' => 'Menonaktifkan 2FA',
@@ -413,6 +415,8 @@ final class ActivityHistoryService
             'form_sheet_sync_failed' => 'Sinkronisasi Google Sheets gagal.',
             'form_gtm_updated' => $this->gtmUpdatedSummary($metadata),
             'form_meta_pixel_updated' => $this->metaPixelUpdatedSummary($metadata),
+            'telegram_bot_updated' => $this->telegramBotUpdatedSummary($metadata),
+            'form_telegram_updated' => $this->formTelegramUpdatedSummary($metadata),
             'two_factor_enabled' => $this->twoFactorSummary('2FA diaktifkan', $metadata),
             'two_factor_switched' => $this->twoFactorSummary('Metode 2FA diganti ke', $metadata, true),
             'two_factor_disabled' => '2FA dinonaktifkan.',
@@ -625,6 +629,36 @@ final class ActivityHistoryService
         }
 
         return 'Integrasi Meta Pixel dinonaktifkan.';
+    }
+
+    /**
+     * @param  array<string, mixed>  $metadata
+     */
+    private function telegramBotUpdatedSummary(array $metadata): string
+    {
+        $username = $this->metadataString($metadata, 'bot_username');
+
+        return $username !== null
+            ? "Token bot Telegram diperbarui (@{$username})."
+            : 'Token bot Telegram diperbarui.';
+    }
+
+    /**
+     * @param  array<string, mixed>  $metadata
+     */
+    private function formTelegramUpdatedSummary(array $metadata): string
+    {
+        $enabled = $metadata['telegram_enabled'] ?? null;
+
+        if ($enabled === true) {
+            $count = $this->metadataInt($metadata, 'recipients_count');
+
+            return $count !== null
+                ? "Integrasi Telegram diaktifkan ({$count} tujuan)."
+                : 'Integrasi Telegram diaktifkan.';
+        }
+
+        return 'Integrasi Telegram dinonaktifkan.';
     }
 
     /**

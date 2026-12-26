@@ -250,6 +250,66 @@ export type AdminFormMetaPixelProps = {
     };
 };
 
+export type TelegramRecipient = {
+    chat_id: string;
+    title: string | null;
+    type: string | null;
+};
+
+export type TelegramDiscoveredChat = TelegramRecipient & {
+    username?: string | null;
+};
+
+export type TelegramBotSummary = {
+    configured: boolean;
+    username: string | null;
+    name: string | null;
+};
+
+export type TelegramNotificationLogItem = {
+    id: number;
+    submission_id: number;
+    chat_id: string;
+    chat_title: string | null;
+    status: string;
+    attempts: number;
+    error_message: string | null;
+    sent_at: string | null;
+    created_at: string | null;
+};
+
+export type TelegramTestResult = {
+    chat_id: string;
+    title: string | null;
+    ok: boolean;
+    error: string | null;
+};
+
+export type AdminTelegramBotProps = {
+    telegramBot: {
+        token_configured: boolean;
+        token_hint: string | null;
+        bot_username: string | null;
+        bot_name: string | null;
+        updated_at: string | null;
+    };
+};
+
+export type AdminFormTelegramProps = {
+    form: {
+        id: number;
+        slug: string;
+        name: string;
+        status: 'draft' | 'published' | 'archived';
+    };
+    telegram: {
+        enabled: boolean;
+        recipients: TelegramRecipient[];
+        bot: TelegramBotSummary;
+    };
+    logs: TelegramNotificationLogItem[];
+};
+
 export type AdminFormGoogleTagManagerProps = {
     form: {
         id: number;

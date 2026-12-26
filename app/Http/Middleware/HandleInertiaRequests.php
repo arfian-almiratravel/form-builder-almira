@@ -67,6 +67,7 @@ class HandleInertiaRequests extends Middleware
                     'manageGoogleSheets' => $user?->hasPermission(PermissionCatalog::GOOGLE_SHEETS_MANAGE) ?? false,
                     'manageGoogleTagManager' => $user?->hasPermission(PermissionCatalog::GOOGLE_TAG_MANAGER_MANAGE) ?? false,
                     'manageMetaPixel' => $user?->hasPermission(PermissionCatalog::META_PIXEL_MANAGE) ?? false,
+                    'manageTelegram' => $user?->hasPermission(PermissionCatalog::TELEGRAM_MANAGE) ?? false,
                     'viewHistory' => $user?->hasPermission(PermissionCatalog::HISTORY_VIEW) ?? false,
                 ],
             ],

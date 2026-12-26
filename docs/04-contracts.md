@@ -36,6 +36,7 @@ type SharedProps = {
             manageGoogleSheets: boolean; // google_sheets.manage
             manageGoogleTagManager: boolean; // google_tag_manager.manage
             manageMetaPixel: boolean; // meta_pixel.manage
+            manageTelegram: boolean; // telegram.manage
             viewHistory: boolean; // history.view
         };
     };
@@ -49,7 +50,7 @@ type SharedProps = {
 ```
 
 - RBAC berbasis database (`roles`, `permissions`, `permission_role`). Role Admin sistem selalu memiliki semua permission; role CS/Operasional/Manager dapat diubah Admin dan role kustom dapat dibuat lewat `/admin/roles`. Permission efektif dihitung dari role user dan `is_active=true`; frontend memakai `auth.can` untuk menampilkan/menyembunyikan aksi, backend menegakkan Gate/middleware `can:<permission>` dan Policy di setiap route admin/submission/file.
-- Area `/admin/*` memerlukan `auth` + `can:access-admin` (salah satu permission area admin) lalu middleware permission per grup: `forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `google_sheets.manage`, `google_tag_manager.manage`, `meta_pixel.manage`, `users.manage`, `roles.manage`, `history.view`. Route submission memakai `submissions.view`/`submissions.delete` (`view-submissions`), `submissions.export`, `submissions.edit`, `submissions.delete`.
+- Area `/admin/*` memerlukan `auth` + `can:access-admin` (salah satu permission area admin) lalu middleware permission per grup: `forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `google_sheets.manage`, `google_tag_manager.manage`, `meta_pixel.manage`, `telegram.manage`, `users.manage`, `roles.manage`, `history.view`. Route submission memakai `submissions.view`/`submissions.delete` (`view-submissions`), `submissions.export`, `submissions.edit`, `submissions.delete`.
 - Default role: Admin (semua), CS (`submissions.view`, `submissions.export`, `submissions.edit`), Operasional (`forms.manage`, `forms.publish`, `submissions.view`, `submissions.export`, `submissions.edit`, `submissions.delete`), Manager (permission Operasional + `forms.categories.manage`, `forms.templates.manage`, `history.view`).
 - Halaman `/submissions` dan `/forms/{form}/submissions` dapat diakses jika user punya `submissions.view` atau `submissions.delete`; filter `trashed` dan aksi hapus/restore khusus `submissions.delete`; edit khusus `submissions.edit`; export khusus `submissions.export`.
 - Status pencatatan **Belum Dicatat / Sudah Dicatat** bersifat global per submission: `submissions.recorded_at=null` berarti Belum Dicatat (default submission baru), `recorded_at` terisi + `recorded_by` berarti Sudah Dicatat. Semua user aktif dengan `submissions.view` atau `submissions.delete` dapat mengubah status lewat `PATCH /submissions/{submission}/recording`; semua user melihat status yang sama. Badge `submissionUnrecordedCount` adalah jumlah submission aktif (tidak terhapus) berstatus Belum Dicatat dan ditampilkan di menu **Semua Submission**; guest/tanpa akses menerima 0. Membuka detail/edit tidak mengubah status; edit tidak mengubah status; soft delete/restore mempertahankan status dan submission terhapus tidak dihitung di badge. Data lama saat migration dianggap Sudah Dicatat (baseline `recorded_at = submitted_at`, `recorded_by = null`). Fitur `submission_reads`/`submissions_new_since` lama sudah dihapus.
@@ -125,7 +126,7 @@ Diurutkan berdasarkan `name`. Parent code yang tidak ada → `data: []`.
 
 ## 4. Admin - form dan builder
 
-Akses route di bagian ini serta 6A-6E mengikuti permission (`forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `google_sheets.manage`, `google_tag_manager.manage`, `meta_pixel.manage`); secara default role Admin memiliki semuanya, Operasional memiliki `forms.manage` + `forms.publish`, Manager memiliki keduanya ditambah `forms.categories.manage` + `forms.templates.manage`.
+Akses route di bagian ini serta 6A-6F mengikuti permission (`forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `google_sheets.manage`, `google_tag_manager.manage`, `meta_pixel.manage`, `telegram.manage`); secara default role Admin memiliki semuanya, Operasional memiliki `forms.manage` + `forms.publish`, Manager memiliki keduanya ditambah `forms.categories.manage` + `forms.templates.manage`.
 
 Catatan: parameter route `{form}` pada semua endpoint form adalah **slug** form (contoh `form-request-private`), bukan ID numerik. Slug dibuat dari `name` saat form dibuat dan unik.
 
@@ -831,6 +832,79 @@ Inertia. Permission: `meta_pixel.manage`. Body `{ enabled: boolean, pixel_id: st
 - Menyimpan `forms.meta_pixel_enabled` + `forms.meta_pixel_id` + `forms.meta_pixel_submit_event` (tidak membuat versi/schema baru, tidak menyalin ke template); activity log `form_meta_pixel_updated` dengan metadata aman `form_id`, `meta_pixel_enabled`, `meta_pixel_id`, `meta_pixel_submit_event`; ringkasan aktivasi menyebut ID dan event.
 - Sukses redirect ke halaman edit dengan `flash.success = "Integrasi Meta Pixel diaktifkan."` atau `"Integrasi Meta Pixel disimpan (nonaktif)."`.
 
+## 6F. Admin - integrasi Telegram
+
+Notifikasi Telegram untuk submission baru (semua pengisi: tamu maupun user login) dengan **satu bot token global** dan **pengaturan per form** (toggle + daftar chat tujuan). Permission: `telegram.manage` (grup Integrasi; default hanya role Admin; dapat diberikan ke role kustom). CS/guest ditolak dari route admin (403/redirect login). Bot token disimpan terenkripsi dan tidak pernah dikirim ke browser, log, activity metadata, atau pesan error; verifikasi token memakai Telegram `getMe`. Pengiriman notifikasi lewat queue setelah commit; kegagalan Telegram tidak membatalkan submission dan tidak mengubah jawaban.
+
+### `GET /admin/integrations/telegram` - `admin.integrations.telegram.edit`
+
+Halaman: `admin/integrations/telegram`. Permission: `telegram.manage`. Props:
+
+```ts
+props = {
+  telegramBot: {
+    token_configured: boolean;
+    token_hint: string | null; // mask mis. "••••••mnop"; tidak pernah berisi token utuh
+    bot_username: string | null;
+    bot_name: string | null;
+    updated_at: string | null; // ISO 8601 UTC
+  };
+}
+```
+
+### `PUT /admin/integrations/telegram` - `admin.integrations.telegram.update`
+
+Inertia. Body `{ bot_token: string }`. Token di-trim, wajib string maks 255, diverifikasi via Telegram `getMe`; gagal validasi/verifikasi mengembalikan `errors.bot_token` tanpa mengubah token lama. Sukses menyimpan `telegram_bot_settings` (token terenkripsi, username/nama bot), activity log `telegram_bot_updated` dengan metadata `bot_username`, `bot_name` (tanpa token), redirect ke halaman edit dengan `flash.success = "Token bot Telegram disimpan."`.
+
+### `GET /admin/forms/{form}/integrations/telegram` - `admin.forms.telegram.edit`
+
+Halaman: `admin/forms/telegram`. Permission: `telegram.manage`. Props:
+
+```ts
+props = {
+  form: { id: number; slug: string; name: string; status: 'draft' | 'published' | 'archived' };
+  telegram: {
+    enabled: boolean;
+    recipients: Array<{ chat_id: string; title: string | null; type: 'private' | 'group' | 'supergroup' | 'channel' | null }>;
+    bot: { configured: boolean; username: string | null; name: string | null };
+  };
+  logs: Array<{ // maksimal 25 log terbaru per form
+    id: number;
+    submission_id: number;
+    chat_id: string;
+    chat_title: string | null;
+    status: 'pending' | 'sent' | 'failed';
+    attempts: number;
+    error_message: string | null;
+    sent_at: string | null; // ISO 8601 UTC
+    created_at: string | null; // ISO 8601 UTC
+  }>;
+}
+```
+
+### `PUT /admin/forms/{form}/integrations/telegram` - `admin.forms.telegram.update`
+
+Inertia. Body `{ enabled: boolean, recipients: Array<{ chat_id: string, title?: string | null, type?: 'private'|'group'|'supergroup'|'channel'|null }> }`.
+
+- `enabled` wajib boolean; `recipients` nullable array maks 20; tiap `chat_id` wajib string maks 64 cocok `^-?[0-9]{1,25}$` dan distinct; `title` nullable string maks 255; `type` nullable enum.
+- Jika `enabled=true`: minimal satu recipient dan bot global harus sudah dikonfigurasi (error `recipients` / `enabled`).
+- Menyimpan `forms.telegram_enabled` + `forms.telegram_recipients` (tidak membuat versi/schema, tidak disalin ke template); activity log `form_telegram_updated` metadata aman `form_id`, `telegram_enabled`, `recipients_count`. Redirect ke halaman edit dengan `flash.success = "Integrasi Telegram diaktifkan."` atau `"Integrasi Telegram disimpan (nonaktif)."`.
+
+### `POST /admin/forms/{form}/integrations/telegram/discover` - `admin.forms.telegram.discover`
+
+JSON, permission `telegram.manage`. Memanggil Telegram `getUpdates` (bot global), mendeteksi chat dari `message`/`edited_message`/`my_chat_member`, menduplikasi per `chat_id`. Sukses 200 `{ "data": { "chats": [{ "chat_id": string, "title": string, "type": string|null, "username": string|null }] } }`. Token belum dikonfigurasi / error Telegram (mis. 409 webhook aktif) -> 422 `{ message, errors: { bot_token|telegram: [string] } }`; pesan error aman tanpa token.
+
+### `POST /admin/forms/{form}/integrations/telegram/test` - `admin.forms.telegram.test`
+
+JSON, permission `telegram.manage`. Body `{ recipients: [{ chat_id, title? }] }` (1-20, validasi sama). Memakai token bot global tersimpan untuk mengirim pesan tes (bukan jawaban) ke tiap chat; sukses 200 `{ "data": { "results": [{ "chat_id", "title", "ok": boolean, "error": string|null }] } }`. Token belum dikonfigurasi -> 422 `errors.telegram`.
+
+### Pengiriman notifikasi submission
+
+- Hanya saat `SubmissionService::submit` menghasilkan `status=created` (semua pengisi); form harus `telegram_enabled=true`, punya recipients valid, dan token bot global tersedia. Retry idempotent, edit, soft delete/restore tidak membuat notifikasi.
+- Untuk setiap submission baru dibuat baris `telegram_notification_logs` (`status=pending`) per chat tujuan lalu job queue `SendTelegramSubmissionNotification` (`tries=3`, backoff) dikirim setelah commit.
+- Job memformat pesan HTML Telegram: nama form, ID submission, waktu WIB, pengisi, **semua jawaban terisi** (label + nilai terformat termasuk nama file; nilai di-escape HTML; maks aman di bawah 4096 karakter dengan penanda terpotong), dan link detail `/submissions/{id}`. Tidak mengirim token/URL file bertanda tangan.
+- Job mengirim ke baris `pending`/`failed` yang belum `sent`; sukses -> `status=sent`, `sent_at`, `error_message=null`; gagal non-retryable -> `failed`; gagal retryable (jaringan/429/5xx) memperbarui `attempts`/`error_message` lalu melempar exception agar di-retry; baris `sent` tidak dikirim ulang.
+
 ## 7. Admin - pengguna, role, dan undangan
 
 Semua route di bagian ini memakai prefix `/admin` dan middleware `auth`, user aktif, serta permission grup (`users.manage` untuk pengguna/undangan, `roles.manage` untuk role). User tanpa permission → 403.
@@ -1046,6 +1120,13 @@ admin.forms.google-tag-manager.update
 
 admin.forms.meta-pixel.edit
 admin.forms.meta-pixel.update
+
+admin.integrations.telegram.edit
+admin.integrations.telegram.update
+admin.forms.telegram.edit
+admin.forms.telegram.update
+admin.forms.telegram.discover
+admin.forms.telegram.test
 
 admin.users.index
 admin.users.store

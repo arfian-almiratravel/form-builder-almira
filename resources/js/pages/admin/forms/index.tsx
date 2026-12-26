@@ -9,6 +9,7 @@ import {
     Globe,
     Info,
     Loader2,
+    Send,
     Settings2,
     Target,
     Trash2,
@@ -85,6 +86,7 @@ export default function AdminFormsIndex({
     const canManageGoogleSheets = auth.can.manageGoogleSheets === true;
     const canManageGoogleTagManager = auth.can.manageGoogleTagManager === true;
     const canManageMetaPixel = auth.can.manageMetaPixel === true;
+    const canManageTelegram = auth.can.manageTelegram === true;
     const canViewSubmissions = auth.can.viewSubmissions === true;
 
     const [createOpen, setCreateOpen] = useState(false);
@@ -444,6 +446,16 @@ export default function AdminFormsIndex({
                             </Link>
                         </Button>
                     )}
+                    {canManageTelegram && (
+                        <Button asChild variant="outline" size="sm">
+                            <Link
+                                href={`/admin/forms/${row.slug}/integrations/telegram`}
+                            >
+                                <Send aria-hidden="true" />
+                                Telegram
+                            </Link>
+                        </Button>
+                    )}
                     {canPublishForms && row.status !== 'archived' && (
                         <Button
                             type="button"
@@ -489,14 +501,24 @@ export default function AdminFormsIndex({
                     title="Kelola Form"
                     description="Buat, sunting, dan publikasikan form internal untuk tim CS."
                     actions={
-                        <Button
-                            type="button"
-                            onClick={openCreate}
-                            disabled={createForm.processing}
-                        >
-                            <FilePlus2 aria-hidden="true" />
-                            Buat Form
-                        </Button>
+                        <>
+                            {canManageTelegram && (
+                                <Button asChild variant="outline">
+                                    <Link href="/admin/integrations/telegram">
+                                        <Send aria-hidden="true" />
+                                        Bot Telegram
+                                    </Link>
+                                </Button>
+                            )}
+                            <Button
+                                type="button"
+                                onClick={openCreate}
+                                disabled={createForm.processing}
+                            >
+                                <FilePlus2 aria-hidden="true" />
+                                Buat Form
+                            </Button>
+                        </>
                     }
                 />
 
