@@ -109,6 +109,13 @@ class SubmissionShowTest extends T04TestCase
                     return $answers === $rev2Answers;
                 })
                 ->has('files', 1)
+                ->where('regionNames', function ($names): bool {
+                    $names = $names instanceof Collection
+                        ? $names->all()
+                        : (array) $names;
+
+                    return $names === ['province' => [32 => 'Jawa Barat']];
+                })
                 ->where('files.'.$newFile->id, [
                     'id' => $newFile->id,
                     'original_name' => 'berkas-baru.png',
@@ -137,6 +144,48 @@ class SubmissionShowTest extends T04TestCase
                 ->where('revisions.1.created_at', '2026-12-17T01:00:00Z')
                 ->where('revisions.1.change_reason', null)
                 ->where('revisions.1.changes', [])
+            );
+    }
+
+    public function test_show_resolves_region_names_for_current_revision_and_omits_unknown_codes(): void
+    {
+        $this->seedRegionFixtures();
+
+        $admin = User::factory()->admin()->create();
+        $cs = User::factory()->create();
+        $form = $this->publishFields($admin, [
+            $this->regionField('fld_provinsi', 'provinsi', 'province', null, ['label' => 'Provinsi']),
+            $this->regionField('fld_kota', 'kota', 'regency', 'fld_provinsi', ['label' => 'Kota']),
+            $this->regionField('fld_kecamatan', 'kecamatan', 'district', 'fld_kota', ['label' => 'Kecamatan']),
+            $this->regionField('fld_desa', 'desa', 'village', 'fld_kecamatan', ['label' => 'Desa']),
+            $this->regionField('fld_provinsi_hilang', 'provinsi_hilang', 'province', null, ['label' => 'Provinsi Hilang']),
+        ], 'Form Wilayah');
+
+        $submission = $this->createSubmission($cs, $form, [
+            'fld_provinsi' => '31',
+            'fld_kota' => '31.71',
+            'fld_kecamatan' => '31.71.01',
+            'fld_desa' => '31.71.01.1001',
+            'fld_provinsi_hilang' => '99',
+        ], null, Carbon::parse('2026-12-17T01:00:00Z'));
+
+        $this->actingAs($cs)
+            ->get(route('submissions.show', $submission))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('submissions/show')
+                ->where('regionNames', function ($names): bool {
+                    $names = $names instanceof Collection
+                        ? $names->all()
+                        : (array) $names;
+
+                    return $names === [
+                        'province' => [31 => 'Daerah Khusus Ibukota Jakarta'],
+                        'regency' => ['31.71' => 'Kota Administrasi Jakarta Pusat'],
+                        'district' => ['31.71.01' => 'Gambir'],
+                        'village' => ['31.71.01.1001' => 'Gambir'],
+                    ];
+                })
             );
     }
 

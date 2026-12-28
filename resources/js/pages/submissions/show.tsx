@@ -83,10 +83,12 @@ function AnswerValue({
     field,
     value,
     files,
+    regionNames,
 }: {
     field: FormField;
     value: unknown;
     files: Record<string, FileMeta>;
+    regionNames: Record<string, Record<string, string>>;
 }) {
     if (field.type === 'file_upload') {
         const ids = fileIdsFromAnswer(value);
@@ -158,6 +160,21 @@ function AnswerValue({
     }
 
     if (field.type === 'region_select') {
+        const regionName = field.level
+            ? regionNames[field.level]?.[formatted]
+            : undefined;
+
+        if (regionName) {
+            return (
+                <span className="inline-flex flex-wrap items-baseline gap-1.5">
+                    <span className="break-words">{regionName}</span>
+                    <span className="font-mono text-xs text-muted-foreground">
+                        {formatted}
+                    </span>
+                </span>
+            );
+        }
+
         return (
             <span className="inline-flex flex-wrap items-center gap-1.5">
                 <span className="font-mono text-[13px]">{formatted}</span>
@@ -186,10 +203,12 @@ function AnswersCard({
     schema,
     answers,
     files,
+    regionNames,
 }: {
     schema: FormSchema;
     answers: Record<string, unknown>;
     files: Record<string, FileMeta>;
+    regionNames: Record<string, Record<string, string>>;
 }) {
     const groups = answerSectionsForDisplay(schema, answers ?? {});
 
@@ -241,6 +260,7 @@ function AnswersCard({
                                                 field={field}
                                                 value={answers[field.id]}
                                                 files={files}
+                                                regionNames={regionNames}
                                             />
                                         </dd>
                                     </div>
@@ -272,6 +292,7 @@ export default function SubmissionShow({
     schema,
     answers,
     files,
+    regionNames = {},
     revisions,
     history: historyProp,
 }: SubmissionShowProps) {
@@ -731,6 +752,7 @@ export default function SubmissionShow({
                             schema={schema}
                             answers={answers ?? {}}
                             files={files ?? {}}
+                            regionNames={regionNames}
                         />
                     </div>
                     <div className="min-w-0 space-y-6">

@@ -706,6 +706,7 @@ props = {
   schema: FormSchema                 // versi form submission
   answers: Record<string, unknown>   // jawaban revisi aktif (kanonik)
   files: Record<string, FileMeta>
+  regionNames: Record<string, Record<string, string>> // level => (kode wilayah => nama) untuk jawaban region_select revisi aktif; level tanpa kode ditemukan tidak disertakan, `{}` bila tidak ada field wilayah
   revisions: Array<{
     revision_no: number
     edited_by: { id: number; name: string }
@@ -718,6 +719,7 @@ props = {
 ```
 
 - `revisions` urut terbaru lebih dulu. Revisi 1 `changes: []`.
+- `regionNames` di-resolve server dari master wilayah untuk kode pada jawaban revisi aktif (level `province`/`regency`/`district`/`village`); halaman detail menampilkan nama wilayah sebagai nilai utama dan kode sebagai teks sekunder, dengan fallback kode + keterangan `(kode wilayah)` bila kode tidak ditemukan di master.
 - `history` berisi maksimal 50 aktivitas terbaru dengan `subject_type` submission (mis. `submission_submitted`, `submission_edited`, `submission_recorded`, `submission_unrecorded`, `submission_deleted`, `submission_restored`, `email_queued`, `email_failed`, `form_sheet_synced`); tidak pernah memuat jawaban, file, IP, atau PII di summary.
 - `changes` hanya berisi field yang nilainya berubah, dalam urutan schema (field yang sudah tidak ada di schema saat ini ditaruh di akhir dengan label terbaik yang tersedia). `before`/`after` adalah string tampilan siap render; nilai kosong = `""`.
 - Membuka halaman detail tidak mengubah status pencatatan; status hanya berubah lewat `PATCH /submissions/{submission}/recording`.

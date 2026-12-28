@@ -108,6 +108,7 @@ export type SubmissionShowProps = {
     schema: FormSchema;
     answers: Record<string, unknown>;
     files: Record<string, FileMeta>;
+    regionNames?: Record<string, Record<string, string>>;
     revisions: SubmissionRevision[];
     history?: ActivityHistoryItem[];
 };

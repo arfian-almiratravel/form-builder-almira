@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\FieldType;
 use App\Enums\FormStatus;
+use App\Enums\RegionLevel;
 use App\Http\Requests\FormSubmissionIndexRequest;
 use App\Http\Requests\SubmissionExportRequest;
 use App\Http\Requests\SubmissionIndexRequest;
@@ -20,6 +21,7 @@ use App\Services\ActivityLogger;
 use App\Services\FileStorageService;
 use App\Services\FormSchemaReader;
 use App\Services\GoogleSheetSyncDispatcher;
+use App\Services\RegionService;
 use App\Services\SubmissionDiffService;
 use App\Services\SubmissionExporter;
 use App\Services\SubmissionRecordingService;
@@ -49,6 +51,7 @@ class SubmissionController extends Controller
         private readonly SubmissionResponseTable $responseTable,
         private readonly ActivityLogger $activityLogger,
         private readonly GoogleSheetSyncDispatcher $sheetSyncDispatcher,
+        private readonly RegionService $regions,
     ) {}
 
     public function index(SubmissionIndexRequest $request): Response
@@ -382,6 +385,7 @@ class SubmissionController extends Controller
         }
 
         $files = $this->filesPayload($answers, $schema);
+        $regionNames = $this->regionNamesPayload($answers, $schema);
 
         $props = [
             'submission' => [
@@ -412,6 +416,7 @@ class SubmissionController extends Controller
             'schema' => $schema,
             'answers' => $answers === [] ? (object) [] : $answers,
             'files' => $files === [] ? (object) [] : $files,
+            'regionNames' => $regionNames === [] ? (object) [] : $regionNames,
             'revisions' => $revisionsPayload,
         ];
 
@@ -658,6 +663,62 @@ class SubmissionController extends Controller
         }
 
         return $options;
+    }
+
+    /**
+     * Map level => [code => name] for region_select answers in the active
+     * revision so the detail page can display region names (fallback code).
+     *
+     * @param  array<string, mixed>  $answers
+     * @param  array<array-key, mixed>  $schema
+     * @return array<string, array<string, string>>
+     */
+    private function regionNamesPayload(array $answers, array $schema): array
+    {
+        /** @var array<string, list<string>> $codesByLevel */
+        $codesByLevel = [];
+
+        foreach ($this->reader->answerableFields($schema) as $fieldId => $field) {
+            if ($this->reader->typeOf($field) !== FieldType::RegionSelect) {
+                continue;
+            }
+
+            $levelValue = $field['level'] ?? null;
+
+            if (! is_string($levelValue) || RegionLevel::tryFrom($levelValue) === null) {
+                continue;
+            }
+
+            $value = $answers[$fieldId] ?? null;
+
+            if (! is_string($value)) {
+                continue;
+            }
+
+            $code = trim($value);
+
+            if ($code !== '') {
+                $codesByLevel[$levelValue][] = $code;
+            }
+        }
+
+        $result = [];
+
+        foreach ($codesByLevel as $levelValue => $codes) {
+            $level = RegionLevel::tryFrom($levelValue);
+
+            if ($level === null) {
+                continue;
+            }
+
+            $names = $this->regions->namesFor($level, $codes);
+
+            if ($names !== []) {
+                $result[$levelValue] = $names;
+            }
+        }
+
+        return $result;
     }
 
     /**

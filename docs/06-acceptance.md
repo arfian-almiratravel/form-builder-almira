@@ -45,7 +45,7 @@ Setiap task wajib merujuk acceptance yang relevan. Pengujian otomatis membuktika
 ## D. Submission, revisi, export (M03)
 
 - AC-50 `/submissions` menampilkan semua submission aktif untuk CS dan Admin; filter form/CS/tanggal bekerja; pagination 20; urutan terbaru dulu.
-- AC-51 Semua CS dapat membuka detail submission milik siapa pun; detail menampilkan jawaban sesuai schema versi submission, file, metadata, dan riwayat revisi.
+- AC-51 Semua CS dapat membuka detail submission milik siapa pun; detail menampilkan jawaban sesuai schema versi submission, file, metadata, dan riwayat revisi; nilai `region_select` ditampilkan sebagai nama wilayah dari master (`regionNames` level → kode → nama) dengan kode wilayah sebagai teks sekunder dan fallback kode bila tidak ditemukan.
 - AC-52 Edit submission membuat revisi baru (`revision_no` naik), tidak menimpa revisi lama; `current_revision_no`, `last_edited_by`, `last_edited_at` diperbarui; activity log `submission_edited`; tidak ada email.
 - AC-53 Edit dengan `base_revision_no` usang ditolak tanpa membuat revisi; pesan konflik jelas; UI menyediakan reload.
 - AC-54 Edit memakai schema versi submission meskipun form sudah punya versi published lebih baru; field/opsi baru tidak muncul di edit lama.
