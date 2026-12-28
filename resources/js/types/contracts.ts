@@ -313,6 +313,37 @@ export type AdminFormTelegramProps = {
     logs: TelegramNotificationLogItem[];
 };
 
+export type N8nDeliveryItem = {
+    id: number;
+    submission_id: number | null;
+    event: string;
+    event_id: string;
+    status: 'pending' | 'sent' | 'failed' | 'cancelled';
+    attempts: number;
+    response_status: number | null;
+    error_message: string | null;
+    sent_at: string | null;
+    created_at: string | null;
+};
+
+export type AdminFormN8nProps = {
+    form: {
+        id: number;
+        slug: string;
+        name: string;
+        status: 'draft' | 'published' | 'archived';
+    };
+    n8n: {
+        enabled: boolean;
+        webhook_url: string | null;
+        webhook_configured: boolean;
+        secret_configured: boolean;
+        secret_hint: string | null;
+        secret_once: string | null;
+    };
+    deliveries: N8nDeliveryItem[];
+};
+
 export type AdminFormGoogleTagManagerProps = {
     form: {
         id: number;

@@ -33,6 +33,7 @@ final class SubmissionService
         private readonly ActivityLogger $activityLogger,
         private readonly GoogleSheetSyncDispatcher $sheetSyncDispatcher,
         private readonly TelegramSubmissionNotifier $telegramNotifier,
+        private readonly N8nWebhookDispatcher $n8nDispatcher,
     ) {}
 
     /**
@@ -182,6 +183,7 @@ final class SubmissionService
         $freshSubmission = $submission->refresh();
         $this->sheetSyncDispatcher->dispatchSubmission($freshSubmission->form_id, $freshSubmission->id);
         $this->telegramNotifier->dispatchForSubmission($freshSubmission);
+        $this->n8nDispatcher->dispatchForSubmission($freshSubmission);
 
         return ['status' => 'created', 'submission' => $freshSubmission];
     }

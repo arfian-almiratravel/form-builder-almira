@@ -34,6 +34,8 @@ final class PermissionCatalog
 
     public const TELEGRAM_MANAGE = 'telegram.manage';
 
+    public const N8N_MANAGE = 'n8n.manage';
+
     public const HISTORY_VIEW = 'history.view';
 
     /**
@@ -117,6 +119,11 @@ final class PermissionCatalog
                 'label' => 'Kelola integrasi Telegram',
                 'description' => 'Mengatur bot dan notifikasi Telegram untuk submission form.',
             ],
+            self::N8N_MANAGE => [
+                'group' => 'Integrasi',
+                'label' => 'Kelola integrasi n8n',
+                'description' => 'Mengatur webhook n8n per form dan riwayat pengirimannya.',
+            ],
             self::HISTORY_VIEW => [
                 'group' => 'Administrasi',
                 'label' => 'Lihat riwayat aktivitas',
@@ -151,6 +158,7 @@ final class PermissionCatalog
             self::GOOGLE_TAG_MANAGER_MANAGE,
             self::META_PIXEL_MANAGE,
             self::TELEGRAM_MANAGE,
+            self::N8N_MANAGE,
             self::HISTORY_VIEW,
         ];
     }

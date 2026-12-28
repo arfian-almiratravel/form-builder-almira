@@ -74,6 +74,7 @@ class PermissionEnforcementTest extends T05TestCase
             'manageGoogleTagManager',
             'manageMetaPixel',
             'manageTelegram',
+            'manageN8n',
             'viewHistory',
         ];
 
@@ -151,6 +152,7 @@ class PermissionEnforcementTest extends T05TestCase
                 'manageGoogleTagManager',
                 'manageMetaPixel',
                 'manageTelegram',
+                'manageN8n',
                 'viewHistory',
             ]),
             Role::SLUG_CS => $this->expectedCan([
@@ -233,6 +235,7 @@ class PermissionEnforcementTest extends T05TestCase
             ->delete(route('admin.integrations.telegram.destroy'), ['confirmation_name' => 'x'])
             ->assertForbidden();
         $this->actingAs($cs)->get(route('admin.forms.telegram.edit', $form))->assertForbidden();
+        $this->actingAs($cs)->get(route('admin.forms.n8n.edit', $form))->assertForbidden();
         $this->actingAs($cs)
             ->from(route('admin.forms.index'))
             ->post(route('admin.forms.store'), ['name' => 'Form CS'])
@@ -261,6 +264,7 @@ class PermissionEnforcementTest extends T05TestCase
             ->delete(route('admin.integrations.telegram.destroy'), ['confirmation_name' => 'x'])
             ->assertForbidden();
         $this->actingAs($formsManager)->get(route('admin.forms.telegram.edit', $form))->assertForbidden();
+        $this->actingAs($formsManager)->get(route('admin.forms.n8n.edit', $form))->assertForbidden();
         $this->actingAs($formsManager)->postJson(route('admin.forms.publish', $form), [
             'version_id' => $form->current_version_id,
         ])->assertForbidden();
@@ -338,6 +342,22 @@ class PermissionEnforcementTest extends T05TestCase
             );
         $this->actingAs($telegramManager)->get(route('admin.forms.meta-pixel.edit', $form))->assertForbidden();
         $this->actingAs($telegramManager)->get(route('admin.forms.index'))->assertForbidden();
+
+        $n8nRole = $this->makeCustomRole('Pengelola n8n', [
+            PermissionCatalog::N8N_MANAGE,
+        ]);
+        $n8nManager = $this->makeUserWithRoleId($n8nRole->id, 'Pengelola n8n', 'n8n.manager@example.test');
+
+        $this->actingAs($n8nManager)
+            ->get(route('admin.forms.n8n.edit', $form))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('admin/forms/n8n')
+                ->where('form.id', $form->id)
+                ->where('auth.can.manageN8n', true)
+            );
+        $this->actingAs($n8nManager)->get(route('admin.integrations.telegram.edit'))->assertForbidden();
+        $this->actingAs($n8nManager)->get(route('admin.forms.index'))->assertForbidden();
 
         $historyRole = $this->makeCustomRole('Pemantau Riwayat', [
             PermissionCatalog::HISTORY_VIEW,

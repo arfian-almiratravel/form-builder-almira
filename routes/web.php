@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\FormGoogleSheetController;
 use App\Http\Controllers\Admin\FormGoogleTagManagerController;
 use App\Http\Controllers\Admin\FormImportController;
 use App\Http\Controllers\Admin\FormMetaPixelController;
+use App\Http\Controllers\Admin\FormN8nController;
 use App\Http\Controllers\Admin\FormTelegramController;
 use App\Http\Controllers\Admin\FormTemplateController;
 use App\Http\Controllers\Admin\GoogleOAuthController;
@@ -280,6 +281,19 @@ Route::middleware(['auth', 'can:access-admin'])->prefix('admin')->group(function
             ->name('admin.forms.telegram.discover');
         Route::post('/forms/{form}/integrations/telegram/test', [FormTelegramController::class, 'test'])
             ->name('admin.forms.telegram.test');
+    });
+
+    Route::middleware('can:n8n.manage')->group(function () {
+        Route::get('/forms/{form}/integrations/n8n', [FormN8nController::class, 'edit'])
+            ->name('admin.forms.n8n.edit');
+        Route::put('/forms/{form}/integrations/n8n', [FormN8nController::class, 'update'])
+            ->name('admin.forms.n8n.update');
+        Route::post('/forms/{form}/integrations/n8n/test', [FormN8nController::class, 'test'])
+            ->name('admin.forms.n8n.test');
+        Route::post('/forms/{form}/integrations/n8n/secret', [FormN8nController::class, 'regenerateSecret'])
+            ->name('admin.forms.n8n.secret');
+        Route::post('/forms/{form}/integrations/n8n/deliveries/{delivery}/resend', [FormN8nController::class, 'resend'])
+            ->name('admin.forms.n8n.resend');
     });
 
     Route::middleware('can:users.manage')->group(function () {

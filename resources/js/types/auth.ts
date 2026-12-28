@@ -35,6 +35,7 @@ export type AuthCan = {
     manageGoogleTagManager: boolean;
     manageMetaPixel: boolean;
     manageTelegram: boolean;
+    manageN8n: boolean;
     viewHistory: boolean;
 };
 

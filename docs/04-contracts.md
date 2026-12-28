@@ -38,6 +38,7 @@ type SharedProps = {
             manageGoogleTagManager: boolean; // google_tag_manager.manage
             manageMetaPixel: boolean; // meta_pixel.manage
             manageTelegram: boolean; // telegram.manage
+            manageN8n: boolean; // n8n.manage
             viewHistory: boolean; // history.view
         };
     };
@@ -51,7 +52,7 @@ type SharedProps = {
 ```
 
 - RBAC berbasis database (`roles`, `permissions`, `permission_role`). Role Admin sistem selalu memiliki semua permission; role CS/Operasional/Manager dapat diubah Admin dan role kustom dapat dibuat lewat `/admin/roles`. Permission efektif dihitung dari role user dan `is_active=true`; frontend memakai `auth.can` untuk menampilkan/menyembunyikan aksi, backend menegakkan Gate/middleware `can:<permission>` dan Policy di setiap route admin/submission/file.
-- Area `/admin/*` memerlukan `auth` + `can:access-admin` (salah satu permission area admin) lalu middleware permission per grup: `forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `google_sheets.manage`, `google_tag_manager.manage`, `meta_pixel.manage`, `telegram.manage`, `users.manage`, `roles.manage`, `history.view`. Route submission memakai `submissions.view`/`submissions.delete` (`view-submissions`), `submissions.export`, `submissions.edit`, `submissions.delete`; import data memakai `submissions.import`.
+- Area `/admin/*` memerlukan `auth` + `can:access-admin` (salah satu permission area admin) lalu middleware permission per grup: `forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `google_sheets.manage`, `google_tag_manager.manage`, `meta_pixel.manage`, `telegram.manage`, `n8n.manage`, `users.manage`, `roles.manage`, `history.view`. Route submission memakai `submissions.view`/`submissions.delete` (`view-submissions`), `submissions.export`, `submissions.edit`, `submissions.delete`; import data memakai `submissions.import`.
 - Default role: Admin (semua), CS (`submissions.view`, `submissions.export`, `submissions.edit`), Operasional (`forms.manage`, `forms.publish`, `submissions.view`, `submissions.export`, `submissions.edit`, `submissions.delete`), Manager (permission Operasional + `forms.categories.manage`, `forms.templates.manage`, `history.view`).
 - Halaman `/submissions` dan `/forms/{form}/submissions` dapat diakses jika user punya `submissions.view` atau `submissions.delete`; filter `trashed` dan aksi hapus/restore khusus `submissions.delete`; edit khusus `submissions.edit`; export khusus `submissions.export`. Tombol **Import Data** di `/submissions` dan item sidebar hanya tampil jika `auth.can.importSubmissions`; halaman `/submissions/import*` khusus permission `submissions.import` (tidak memerlukan `submissions.view`).
 - Status pencatatan **Belum Dicatat / Sudah Dicatat** bersifat global per submission: `submissions.recorded_at=null` berarti Belum Dicatat (default submission baru), `recorded_at` terisi + `recorded_by` berarti Sudah Dicatat. Semua user aktif dengan `submissions.view` atau `submissions.delete` dapat mengubah status lewat `PATCH /submissions/{submission}/recording`; semua user melihat status yang sama. Badge `submissionUnrecordedCount` adalah jumlah submission aktif (tidak terhapus) berstatus Belum Dicatat dan ditampilkan di menu **Semua Submission**; guest/tanpa akses menerima 0. Membuka detail/edit tidak mengubah status; edit tidak mengubah status; soft delete/restore mempertahankan status dan submission terhapus tidak dihitung di badge. Data lama saat migration dianggap Sudah Dicatat (baseline `recorded_at = submitted_at`, `recorded_by = null`). Fitur `submission_reads`/`submissions_new_since` lama sudah dihapus.
@@ -127,7 +128,7 @@ Diurutkan berdasarkan `name`. Parent code yang tidak ada → `data: []`.
 
 ## 4. Admin - form dan builder
 
-Akses route di bagian ini serta 6A-6F mengikuti permission (`forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `google_sheets.manage`, `google_tag_manager.manage`, `meta_pixel.manage`, `telegram.manage`); secara default role Admin memiliki semuanya, Operasional memiliki `forms.manage` + `forms.publish`, Manager memiliki keduanya ditambah `forms.categories.manage` + `forms.templates.manage`.
+Akses route di bagian ini serta 6A-6G mengikuti permission (`forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `google_sheets.manage`, `google_tag_manager.manage`, `meta_pixel.manage`, `telegram.manage`, `n8n.manage`); secara default role Admin memiliki semuanya, Operasional memiliki `forms.manage` + `forms.publish`, Manager memiliki keduanya ditambah `forms.categories.manage` + `forms.templates.manage`.
 
 Catatan: parameter route `{form}` pada semua endpoint form adalah **slug** form (contoh `form-request-private`), bukan ID numerik. Slug dibuat dari `name` saat form dibuat dan unik. Halaman isi form publik memakai URL kanonik root-level `GET /{form}`; endpoint aksi/internal tetap di `/forms/{form}/...` (`/forms/{form}/submit`, `/forms/{form}/draft`, `/forms/{form}/submissions`) dan daftar form internal tetap `/forms`.
 
@@ -1038,6 +1039,65 @@ JSON, permission `telegram.manage`. Body `{ recipients: [{ chat_id, title? }] }`
 - Job memformat pesan HTML Telegram: nama form, ID submission, waktu WIB, pengisi, dan **semua jawaban terisi** (label + nilai terformat termasuk nama file; nilai di-escape HTML; maks aman di bawah 4096 karakter dengan penanda terpotong); tanpa link detail. Tidak mengirim token/URL file bertanda tangan.
 - Job mengirim ke baris `pending`/`failed` yang belum `sent`/`cancelled`; sukses -> `status=sent`, `sent_at`, `error_message=null`; gagal non-retryable -> `failed`; gagal retryable (jaringan/429/5xx) memperbarui `attempts`/`error_message` lalu melempar exception agar di-retry; baris `sent`/`cancelled` tidak dikirim ulang. Jika bot nonaktif/tidak tersedia saat job berjalan, baris `pending`/`failed` diubah menjadi `cancelled` dengan pesan aman (`"Bot Telegram dinonaktifkan."` / `"Token bot Telegram belum dikonfigurasi."`) tanpa memanggil API Telegram.
 
+## 6G. Admin - integrasi n8n (outbound webhook)
+
+Integrasi outbound satu arah (Almira → n8n Webhook Trigger) untuk mengirim event submission final baru per form. Tidak ada API publik/inbound dan tidak ada dependency baru. Permission: `n8n.manage` (grup Integrasi; default hanya role Admin; dapat diberikan ke role kustom). CS/guest ditolak dari route admin (403/redirect login). Implementasi memakai HTTP client Laravel + queue database yang sudah ada; payload jawaban dapat berisi PII sehingga halaman Admin menampilkan peringatan privasi/keamanan. Secret (`forms.n8n_secret`) disimpan terenkripsi dan hanya ditampilkan sekali saat dibuat/di-regenerasi; tidak pernah ditulis ke log, activity metadata, pesan error, atau delivery row. URL webhook (`forms.n8n_webhook_url`) wajib `https://` publik valid maks 2048 karakter, tanpa userinfo/localhost/IP privat/reserved; pengiriman tanpa redirect dan timeout 10 detik.
+
+### `GET /admin/forms/{form}/integrations/n8n` - `admin.forms.n8n.edit`
+
+Halaman: `admin/forms/n8n`. Permission: `n8n.manage`. Props:
+
+```ts
+props = {
+  form: { id: number; slug: string; name: string; status: 'draft' | 'published' | 'archived' };
+  n8n: {
+    enabled: boolean;
+    webhook_url: string | null;
+    webhook_configured: boolean; // URL tersimpan valid https publik
+    secret_configured: boolean;
+    secret_hint: string | null; // "••••••abcd" atau null
+    secret_once: string | null; // hanya terisi sekali pada GET setelah secret dibuat; null setelahnya
+  };
+  deliveries: Array<{ // maksimal 25 terbaru per form, urut id desc
+    id: number;
+    submission_id: number | null;
+    event: string; // submission.created
+    event_id: string; // UUID
+    status: 'pending' | 'sent' | 'failed' | 'cancelled';
+    attempts: number;
+    response_status: number | null;
+    error_message: string | null;
+    sent_at: string | null; // ISO 8601 UTC
+    created_at: string | null; // ISO 8601 UTC
+  }>;
+}
+```
+
+### `PUT /admin/forms/{form}/integrations/n8n` - `admin.forms.n8n.update`
+
+Inertia. Body `{ enabled: boolean, webhook_url?: string | null }`. Validasi: `enabled` wajib boolean; `webhook_url` nullable string maks 2048; saat `enabled=true` wajib diisi; nilai non-kosong harus URL `https://` publik valid (tanpa `http://`, userinfo, localhost, IP privat/reserved, spasi). Jika belum ada secret dan URL/aktivasi disimpan, secret acak 48 hex dibuat otomatis (`n8n_secret` terenkripsi) dan dikirim sekali lewat flash sesi `n8n_secret_once` → props `n8n.secret_once` pada GET berikutnya. Jika `enabled=false`, URL dan secret yang ada dipertahankan dan seluruh delivery `pending` milik form ditandai `cancelled` (`error_message = "Integrasi n8n dinonaktifkan."`). Perubahan menyimpan `forms.n8n_enabled` + `forms.n8n_webhook_url` (tidak membuat versi/schema, tidak disalin dari template), mencatat activity log `form_n8n_updated` metadata `{form_id, n8n_enabled, webhook_configured, secret_generated}` (tanpa URL/secret), redirect ke halaman edit dengan `flash.success = "Integrasi n8n diaktifkan."` atau `"Integrasi n8n disimpan (nonaktif)."`.
+
+### `POST /admin/forms/{form}/integrations/n8n/test` - `admin.forms.n8n.test`
+
+JSON, permission `n8n.manage`. Memerlukan `n8n_webhook_url` valid dan secret tersimpan (boleh saat integrasi nonaktif); jika belum → 422 `errors.webhook_url` / `errors.secret`. Mengirim sinkron `POST` ke webhook dengan payload `{ event: 'test.ping', event_id: UUID, sent_at: ISO UTC, form: { id, slug, name } }` dan header `X-Almira-Token: <secret>` (timeout 10 detik, tanpa redirect). Sukses 200 `{ "data": { "ok": boolean, "status": number|null, "error": string|null } }` (HTTP non-2xx dilaporkan `ok=false`, error aman tanpa token/body mentah). Test ping tidak membuat baris `n8n_deliveries`.
+
+### `POST /admin/forms/{form}/integrations/n8n/secret` - `admin.forms.n8n.secret`
+
+JSON, permission `n8n.manage`. Membuat secret acak baru (48 hex), menyimpannya terenkripsi, mencatat activity log `form_n8n_updated` metadata `{form_id, n8n_enabled, webhook_configured, secret_rotated: true}`, dan mengembalikan 200 `{ "data": { "secret": string, "secret_hint": "••••••abcd" } }`. Secret lama langsung tidak berlaku dan nilai penuh tidak muncul di props/log.
+
+### `POST /admin/forms/{form}/integrations/n8n/deliveries/{delivery}/resend` - `admin.forms.n8n.resend`
+
+Inertia, permission `n8n.manage`. Delivery harus milik `{form}` (selain itu 404). Hanya boleh saat `n8n_enabled=true` dan konfigurasi webhook lengkap; jika tidak → redirect ke halaman edit dengan `flash.error = "Aktifkan integrasi n8n dan pastikan URL webhook sudah diisi sebelum mengirim ulang."`. Membuat baris `n8n_deliveries` baru untuk submission yang sama dengan `event_id` UUID baru (status `pending`, attempts 0), meng-enqueue `SendN8nWebhook`, redirect ke halaman edit dengan `flash.success = "Pengiriman ulang webhook n8n dijadwalkan."`.
+
+### Pengiriman webhook n8n
+
+- Dipicu hanya saat `SubmissionService::submit` menghasilkan `status=created` (semua pengisi: tamu maupun user login), setelah commit; form harus `n8n_enabled=true`, URL valid, dan secret tersedia. Retry idempotent, edit, soft delete/restore, import, dan test ping tidak membuat delivery.
+- Untuk setiap submission baru dibuat `n8n_deliveries` (`event=submission.created`, `event_id` UUID, `status=pending`, `attempts=0`) lalu job queue `SendN8nWebhook` (`tries=3`, backoff `[10, 60, 180]`). Payload tidak disimpan di database.
+- Payload `submission.created`: `event`, `event_id`, `sent_at` (ISO UTC), `form: { id, slug, name, form_version_no }` (`form_version_no` = nomor revisi bisnis `revision_no ?? version_no`), `submission: { id, submitted_at, current_revision_no, respondent, respondent_user_id, is_guest, page_url }`, `answers` (field terlihat yang ada di jawaban revisi aktif: `field_id`, `key`, `label`, `type`, `value` kanonik, `display` hasil formatter export), `files` (metadata `field_id`, `file_id`, `original_name`, `mime_type`, `size_bytes`; tanpa isi file/URL unduhan). Field tersembunyi tidak dikirim.
+- Header `X-Almira-Token: <secret>` dan `User-Agent: FormBuilderAlmira-N8n/1.0`; timeout 10 detik, connect timeout 5 detik, tanpa redirect.
+- Hasil: 2xx → `sent` (`sent_at` terisi, `error_message=null`); 408/429/5xx/timeout/koneksi → retryable (status `failed`, `attempts` bertambah, exception dilempar untuk retry sampai batas tries); 4xx lain → gagal permanen `failed`; `sent`/`cancelled` tidak dikirim ulang. Jika integrasi nonaktif atau konfigurasi tidak lengkap saat job berjalan, delivery `pending`/`failed` diubah menjadi `cancelled` dengan pesan aman (`"Integrasi n8n dinonaktifkan."` / `"Konfigurasi webhook n8n belum lengkap."`) tanpa memanggil n8n. Kegagalan n8n tidak pernah membatalkan submission.
+- Menghapus form menghapus `n8n_deliveries` via cascade; tidak ada payload jawaban di tabel log/activity.
+
 ## 7. Admin - pengguna, role, dan undangan
 
 Semua route di bagian ini memakai prefix `/admin` dan middleware `auth`, user aktif, serta permission grup (`users.manage` untuk pengguna/undangan, `roles.manage` untuk role). User tanpa permission → 403.
@@ -1186,7 +1246,7 @@ props = {
 };
 ```
 
-Log yang ditampilkan mencakup aksi form (`form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`), template (`template_created`, `template_used`, `template_updated`, `template_deleted`), submission (`submission_submitted`, `submission_edited`, `submission_recorded`, `submission_unrecorded`, `submission_deleted`, `submission_restored`, `submission_exported`), pengguna/undangan, role, email konfirmasi, sinkronisasi Google Sheets, integrasi Google Tag Manager (`form_gtm_updated`), integrasi Meta Pixel (`form_meta_pixel_updated`), integrasi Telegram (`telegram_bot_updated`, `telegram_bot_status_updated`, `telegram_bot_deleted`, `form_telegram_updated`), penghapusan form (`form_deleted`), dan 2FA (`two_factor_enabled`, `two_factor_switched`, `two_factor_disabled`, `two_factor_recovery_used`, `two_factor_recovery_regenerated`, `two_factor_reset`, `two_factor_email_failed`). `subject_url` hanya diisi jika viewer punya permission untuk membuka objek tersebut (`forms.manage`, `submissions.view`/`submissions.delete`, `users.manage`, `roles.manage`, `forms.templates.manage`). Migration backfill menambahkan log `form_created` untuk form lama yang belum punya log tersebut dengan waktu pembuatan asli dan `metadata.backfilled=true`.
+Log yang ditampilkan mencakup aksi form (`form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`), template (`template_created`, `template_used`, `template_updated`, `template_deleted`), submission (`submission_submitted`, `submission_edited`, `submission_recorded`, `submission_unrecorded`, `submission_deleted`, `submission_restored`, `submission_exported`), pengguna/undangan, role, email konfirmasi, sinkronisasi Google Sheets, integrasi Google Tag Manager (`form_gtm_updated`), integrasi Meta Pixel (`form_meta_pixel_updated`), integrasi Telegram (`telegram_bot_updated`, `telegram_bot_status_updated`, `telegram_bot_deleted`, `form_telegram_updated`), integrasi n8n (`form_n8n_updated`), penghapusan form (`form_deleted`), dan 2FA (`two_factor_enabled`, `two_factor_switched`, `two_factor_disabled`, `two_factor_recovery_used`, `two_factor_recovery_regenerated`, `two_factor_reset`, `two_factor_email_failed`). `subject_url` hanya diisi jika viewer punya permission untuk membuka objek tersebut (`forms.manage`, `submissions.view`/`submissions.delete`, `users.manage`, `roles.manage`, `forms.templates.manage`). Migration backfill menambahkan log `form_created` untuk form lama yang belum punya log tersebut dengan waktu pembuatan asli dan `metadata.backfilled=true`.
 
 ## 8. Ringkasan route name
 
@@ -1264,6 +1324,12 @@ admin.forms.telegram.edit
 admin.forms.telegram.update
 admin.forms.telegram.discover
 admin.forms.telegram.test
+
+admin.forms.n8n.edit
+admin.forms.n8n.update
+admin.forms.n8n.test
+admin.forms.n8n.secret
+admin.forms.n8n.resend
 
 forms.embed.submit
 files.embed.store

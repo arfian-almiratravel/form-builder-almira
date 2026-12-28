@@ -14,6 +14,7 @@ import {
     Settings2,
     Target,
     Trash2,
+    Webhook,
 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -88,6 +89,7 @@ export default function AdminFormsIndex({
     const canManageGoogleTagManager = auth.can.manageGoogleTagManager === true;
     const canManageMetaPixel = auth.can.manageMetaPixel === true;
     const canManageTelegram = auth.can.manageTelegram === true;
+    const canManageN8n = auth.can.manageN8n === true;
     const canViewSubmissions = auth.can.viewSubmissions === true;
 
     const [createOpen, setCreateOpen] = useState(false);
@@ -454,6 +456,16 @@ export default function AdminFormsIndex({
                             >
                                 <Send aria-hidden="true" />
                                 Telegram
+                            </Link>
+                        </Button>
+                    )}
+                    {canManageN8n && (
+                        <Button asChild variant="outline" size="sm">
+                            <Link
+                                href={`/admin/forms/${row.slug}/integrations/n8n`}
+                            >
+                                <Webhook aria-hidden="true" />
+                                n8n
                             </Link>
                         </Button>
                     )}

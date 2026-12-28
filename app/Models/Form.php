@@ -79,6 +79,13 @@ class Form extends Model
     /**
      * @var list<string>
      */
+    protected $hidden = [
+        'n8n_secret',
+    ];
+
+    /**
+     * @var list<string>
+     */
     protected $fillable = [
         'category_id',
         'name',
@@ -91,6 +98,9 @@ class Form extends Model
         'meta_pixel_submit_event',
         'telegram_enabled',
         'telegram_recipients',
+        'n8n_enabled',
+        'n8n_webhook_url',
+        'n8n_secret',
         'current_version_id',
         'created_by',
     ];
@@ -107,6 +117,8 @@ class Form extends Model
             'meta_pixel_enabled' => 'boolean',
             'telegram_enabled' => 'boolean',
             'telegram_recipients' => 'array',
+            'n8n_enabled' => 'boolean',
+            'n8n_secret' => 'encrypted',
             'current_version_id' => 'integer',
             'created_by' => 'integer',
         ];
@@ -197,6 +209,14 @@ class Form extends Model
     public function currentVersion(): BelongsTo
     {
         return $this->belongsTo(FormVersion::class, 'current_version_id');
+    }
+
+    /**
+     * @return HasMany<N8nDelivery, $this>
+     */
+    public function n8nDeliveries(): HasMany
+    {
+        return $this->hasMany(N8nDelivery::class)->orderByDesc('id');
     }
 
     /**

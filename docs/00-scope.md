@@ -102,7 +102,7 @@ Catatan: `trashed` hanya dapat diakses Admin. CS yang mencoba membuka submission
 - Form builder bebas posisi (free-canvas) atau custom CSS/JS.
 - Nested conditional groups, calculated fields, atau ekspresi formula.
 - Tema gelap untuk form publik, animasi kompleks.
-- Aplikasi mobile native, API publik, atau webhook.
+- Aplikasi mobile native atau API publik; pengecualian: outbound webhook n8n per form (D-64) mengirim event ke URL webhook n8n tanpa menyediakan API publik/inbound.
 - Manajemen master wilayah melalui UI (cukup seeder).
 - UI khusus activity log/audit viewer.
 

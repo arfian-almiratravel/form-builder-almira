@@ -93,6 +93,7 @@ final class ActivityHistoryService
         'telegram_bot_status_updated' => 'Mengubah status bot Telegram',
         'telegram_bot_deleted' => 'Menghapus bot Telegram',
         'form_telegram_updated' => 'Memperbarui integrasi Telegram',
+        'form_n8n_updated' => 'Memperbarui integrasi n8n',
         'two_factor_enabled' => 'Mengaktifkan 2FA',
         'two_factor_switched' => 'Mengganti metode 2FA',
         'two_factor_disabled' => 'Menonaktifkan 2FA',
@@ -421,6 +422,7 @@ final class ActivityHistoryService
             'telegram_bot_status_updated' => $this->telegramBotStatusSummary($metadata),
             'telegram_bot_deleted' => $this->telegramBotDeletedSummary($metadata),
             'form_telegram_updated' => $this->formTelegramUpdatedSummary($metadata),
+            'form_n8n_updated' => $this->formN8nUpdatedSummary($metadata),
             'two_factor_enabled' => $this->twoFactorSummary('2FA diaktifkan', $metadata),
             'two_factor_switched' => $this->twoFactorSummary('Metode 2FA diganti ke', $metadata, true),
             'two_factor_disabled' => '2FA dinonaktifkan.',
@@ -685,6 +687,20 @@ final class ActivityHistoryService
         }
 
         return 'Integrasi Telegram dinonaktifkan.';
+    }
+
+    /**
+     * @param  array<string, mixed>  $metadata
+     */
+    private function formN8nUpdatedSummary(array $metadata): string
+    {
+        if (($metadata['secret_rotated'] ?? false) === true) {
+            return 'Secret webhook n8n diperbarui.';
+        }
+
+        return ($metadata['n8n_enabled'] ?? false) === true
+            ? 'Integrasi n8n diaktifkan.'
+            : 'Integrasi n8n dinonaktifkan.';
     }
 
     /**
