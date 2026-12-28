@@ -958,7 +958,7 @@ Inertia. Permission: `meta_pixel.manage`. Body `{ enabled: boolean, pixel_id: st
 
 ## 6F. Admin - integrasi Telegram
 
-Notifikasi Telegram untuk submission baru (semua pengisi: tamu maupun user login) dengan **satu bot token global** dan **pengaturan per form** (toggle + daftar chat tujuan). Permission: `telegram.manage` (grup Integrasi; default hanya role Admin; dapat diberikan ke role kustom). CS/guest ditolak dari route admin (403/redirect login). Bot token disimpan terenkripsi dan tidak pernah dikirim ke browser, log, activity metadata, atau pesan error; verifikasi token memakai Telegram `getMe`. Pengiriman notifikasi lewat queue setelah commit; kegagalan Telegram tidak membatalkan submission dan tidak mengubah jawaban.
+Notifikasi Telegram untuk submission baru (semua pengisi: tamu maupun user login) dengan **satu bot global** (token terenkripsi + status aktif/nonaktif) dan **pengaturan per form** (toggle + daftar chat tujuan). Permission: `telegram.manage` (grup Integrasi; default hanya role Admin; dapat diberikan ke role kustom). CS/guest ditolak dari route admin (403/redirect login). Bot token disimpan terenkripsi dan tidak pernah dikirim ke browser, log, activity metadata, atau pesan error; verifikasi token memakai Telegram `getMe`. Pengiriman notifikasi lewat queue setelah commit; kegagalan Telegram tidak membatalkan submission dan tidak mengubah jawaban. Bot dapat dinonaktifkan sementara (reversibel) atau dihapus permanen dari aplikasi (fail-closed; bot di Telegram tidak ikut terhapus).
 
 ### `GET /admin/integrations/telegram` - `admin.integrations.telegram.edit`
 
@@ -968,6 +968,7 @@ Halaman: `admin/integrations/telegram`. Permission: `telegram.manage`. Props:
 props = {
   telegramBot: {
     token_configured: boolean;
+    active: boolean; // true jika token tersimpan DAN is_active=true (siap mengirim)
     token_hint: string | null; // mask mis. "••••••mnop"; tidak pernah berisi token utuh
     bot_username: string | null;
     bot_name: string | null;
@@ -978,7 +979,15 @@ props = {
 
 ### `PUT /admin/integrations/telegram` - `admin.integrations.telegram.update`
 
-Inertia. Body `{ bot_token: string }`. Token di-trim, wajib string maks 255, diverifikasi via Telegram `getMe`; gagal validasi/verifikasi mengembalikan `errors.bot_token` tanpa mengubah token lama. Sukses menyimpan `telegram_bot_settings` (token terenkripsi, username/nama bot), activity log `telegram_bot_updated` dengan metadata `bot_username`, `bot_name` (tanpa token), redirect ke halaman edit dengan `flash.success = "Token bot Telegram disimpan."`.
+Inertia. Body `{ bot_token: string }`. Token di-trim, wajib string maks 255, diverifikasi via Telegram `getMe`; gagal validasi/verifikasi mengembalikan `errors.bot_token` tanpa mengubah token lama. Sukses menyimpan `telegram_bot_settings` (token terenkripsi, username/nama bot; baris baru otomatis `is_active=true`, mengganti token pada baris yang sudah ada mempertahankan status aktif/nonaktif), activity log `telegram_bot_updated` dengan metadata `bot_username`, `bot_name` (tanpa token), redirect ke halaman edit dengan `flash.success = "Token bot Telegram disimpan."`.
+
+### `PATCH /admin/integrations/telegram/status` - `admin.integrations.telegram.status`
+
+Inertia. Body `{ active: boolean }`. Permission `telegram.manage`. Menonaktifkan/mengaktifkan bot global: wajib bot sudah tersimpan (`errors.active` bila belum). Menonaktifkan (`active=false`) menyimpan `is_active=false` + `updated_by`, menandai seluruh log `pending`/`failed` menjadi `cancelled` dengan `error_message = "Bot Telegram dinonaktifkan."` (log `sent` tidak berubah); mengaktifkan (`active=true`) menyimpan `is_active=true` tanpa mengirim ulang log `cancelled`/lama. Perubahan mencatat activity log `telegram_bot_status_updated` metadata `{active, bot_username}` (tanpa token). Sukses redirect ke halaman edit dengan `flash.success = "Bot Telegram diaktifkan."` / `"Bot Telegram dinonaktifkan."`; jika status sama → `flash.info = "Bot Telegram sudah aktif."` / `"Bot Telegram sudah nonaktif."` tanpa log baru.
+
+### `DELETE /admin/integrations/telegram` - `admin.integrations.telegram.destroy`
+
+Inertia. Body `{ confirmation_name: string }`; wajib string dan harus sama dengan username bot (tanpa/dengan `@`, case-insensitive; fallback nama bot atau `HAPUS` bila username kosong). Permission `telegram.manage`. Error validasi: `confirmation_name` wajib diisi, `"Nama bot yang diketik tidak sesuai."`, atau `"Belum ada bot Telegram yang dikonfigurasi."` bila tidak ada bot/token. Dalam transaksi: menandai log `pending`/`failed` menjadi `cancelled` dengan `error_message = "Bot Telegram dihapus."` (log `sent` tetap), menonaktifkan `forms.telegram_enabled=false` pada semua form tanpa menghapus `telegram_recipients`, menghapus baris `telegram_bot_settings` (token terenkripsi hilang), mencatat activity log `telegram_bot_deleted` metadata aman `{bot_username, bot_name, disabled_forms_count}`. `telegram_notification_logs` tetap disimpan untuk audit. Sukses redirect ke halaman edit dengan `flash.success = "Bot Telegram dihapus."`. Bot di Telegram tidak ikut terhapus; untuk mencabut token gunakan @BotFather.
 
 ### `GET /admin/forms/{form}/integrations/telegram` - `admin.forms.telegram.edit`
 
@@ -990,14 +999,14 @@ props = {
   telegram: {
     enabled: boolean;
     recipients: Array<{ chat_id: string; title: string | null; type: 'private' | 'group' | 'supergroup' | 'channel' | null }>;
-    bot: { configured: boolean; username: string | null; name: string | null };
+    bot: { configured: boolean; active: boolean; username: string | null; name: string | null }; // configured = token tersimpan; active = token + is_active=true
   };
   logs: Array<{ // maksimal 25 log terbaru per form
     id: number;
     submission_id: number;
     chat_id: string;
     chat_title: string | null;
-    status: 'pending' | 'sent' | 'failed';
+    status: 'pending' | 'sent' | 'failed' | 'cancelled';
     attempts: number;
     error_message: string | null;
     sent_at: string | null; // ISO 8601 UTC
@@ -1011,23 +1020,23 @@ props = {
 Inertia. Body `{ enabled: boolean, recipients: Array<{ chat_id: string, title?: string | null, type?: 'private'|'group'|'supergroup'|'channel'|null }> }`.
 
 - `enabled` wajib boolean; `recipients` nullable array maks 20; tiap `chat_id` wajib string maks 64 cocok `^-?[0-9]{1,25}$` dan distinct; `title` nullable string maks 255; `type` nullable enum.
-- Jika `enabled=true`: minimal satu recipient dan bot global harus sudah dikonfigurasi (error `recipients` / `enabled`).
+- Jika `enabled=true`: minimal satu recipient dan bot global harus sudah dikonfigurasi serta aktif (error `recipients` / `enabled`, mis. `"Bot Telegram sedang dinonaktifkan. Aktifkan bot terlebih dahulu."`). Menyimpan `enabled=false` tetap boleh saat bot nonaktif.
 - Menyimpan `forms.telegram_enabled` + `forms.telegram_recipients` (tidak membuat versi/schema, tidak disalin ke template); activity log `form_telegram_updated` metadata aman `form_id`, `telegram_enabled`, `recipients_count`. Redirect ke halaman edit dengan `flash.success = "Integrasi Telegram diaktifkan."` atau `"Integrasi Telegram disimpan (nonaktif)."`.
 
 ### `POST /admin/forms/{form}/integrations/telegram/discover` - `admin.forms.telegram.discover`
 
-JSON, permission `telegram.manage`. Memanggil Telegram `getUpdates` (bot global), mendeteksi chat dari `message`/`edited_message`/`my_chat_member`, menduplikasi per `chat_id`. Sukses 200 `{ "data": { "chats": [{ "chat_id": string, "title": string, "type": string|null, "username": string|null }] } }`. Token belum dikonfigurasi / error Telegram (mis. 409 webhook aktif) -> 422 `{ message, errors: { bot_token|telegram: [string] } }`; pesan error aman tanpa token.
+JSON, permission `telegram.manage`. Memanggil Telegram `getUpdates` (bot global), mendeteksi chat dari `message`/`edited_message`/`my_chat_member`, menduplikasi per `chat_id`. Sukses 200 `{ "data": { "chats": [{ "chat_id": string, "title": string, "type": string|null, "username": string|null }] } }`. Token belum dikonfigurasi / bot nonaktif / error Telegram (mis. 409 webhook aktif) -> 422 `{ message, errors: { bot_token|telegram: [string] } }` (token belum dikonfigurasi → `bot_token`; bot nonaktif → `telegram` dengan pesan `"Bot Telegram sedang dinonaktifkan. Aktifkan bot terlebih dahulu."`); pesan error aman tanpa token.
 
 ### `POST /admin/forms/{form}/integrations/telegram/test` - `admin.forms.telegram.test`
 
-JSON, permission `telegram.manage`. Body `{ recipients: [{ chat_id, title? }] }` (1-20, validasi sama). Memakai token bot global tersimpan untuk mengirim pesan tes (bukan jawaban) ke tiap chat; sukses 200 `{ "data": { "results": [{ "chat_id", "title", "ok": boolean, "error": string|null }] } }`. Token belum dikonfigurasi -> 422 `errors.telegram`.
+JSON, permission `telegram.manage`. Body `{ recipients: [{ chat_id, title? }] }` (1-20, validasi sama). Memakai token bot global tersimpan untuk mengirim pesan tes (bukan jawaban) ke tiap chat; sukses 200 `{ "data": { "results": [{ "chat_id", "title", "ok": boolean, "error": string|null }] } }`. Token belum dikonfigurasi atau bot nonaktif -> 422 `errors.telegram`.
 
 ### Pengiriman notifikasi submission
 
-- Hanya saat `SubmissionService::submit` menghasilkan `status=created` (semua pengisi); form harus `telegram_enabled=true`, punya recipients valid, dan token bot global tersedia. Retry idempotent, edit, soft delete/restore tidak membuat notifikasi.
-- Untuk setiap submission baru dibuat baris `telegram_notification_logs` (`status=pending`) per chat tujuan lalu job queue `SendTelegramSubmissionNotification` (`tries=3`, backoff) dikirim setelah commit.
+- Hanya saat `SubmissionService::submit` menghasilkan `status=created` (semua pengisi); form harus `telegram_enabled=true`, punya recipients valid, dan bot global tersedia serta **aktif** (`is_active=true` + token). Retry idempotent, edit, soft delete/restore tidak membuat notifikasi.
+- Untuk setiap submission baru dibuat baris `telegram_notification_logs` (`status=pending`) per chat tujuan lalu job queue `SendTelegramSubmissionNotification` (`tries=3`, backoff) dikirim setelah commit. Saat bot dinonaktifkan atau dihapus, semua log `pending`/`failed` yang belum terkirim langsung ditandai `cancelled` dengan alasan aman; job juga memeriksa status bot sebelum menghubungi Telegram dan menandai log belum terkirim menjadi `cancelled` bila bot tidak dapat dipakai, sehingga tidak ada pengiriman tertunda yang terkirim setelah aktivasi ulang.
 - Job memformat pesan HTML Telegram: nama form, ID submission, waktu WIB, pengisi, dan **semua jawaban terisi** (label + nilai terformat termasuk nama file; nilai di-escape HTML; maks aman di bawah 4096 karakter dengan penanda terpotong); tanpa link detail. Tidak mengirim token/URL file bertanda tangan.
-- Job mengirim ke baris `pending`/`failed` yang belum `sent`; sukses -> `status=sent`, `sent_at`, `error_message=null`; gagal non-retryable -> `failed`; gagal retryable (jaringan/429/5xx) memperbarui `attempts`/`error_message` lalu melempar exception agar di-retry; baris `sent` tidak dikirim ulang.
+- Job mengirim ke baris `pending`/`failed` yang belum `sent`/`cancelled`; sukses -> `status=sent`, `sent_at`, `error_message=null`; gagal non-retryable -> `failed`; gagal retryable (jaringan/429/5xx) memperbarui `attempts`/`error_message` lalu melempar exception agar di-retry; baris `sent`/`cancelled` tidak dikirim ulang. Jika bot nonaktif/tidak tersedia saat job berjalan, baris `pending`/`failed` diubah menjadi `cancelled` dengan pesan aman (`"Bot Telegram dinonaktifkan."` / `"Token bot Telegram belum dikonfigurasi."`) tanpa memanggil API Telegram.
 
 ## 7. Admin - pengguna, role, dan undangan
 
@@ -1177,7 +1186,7 @@ props = {
 };
 ```
 
-Log yang ditampilkan mencakup aksi form (`form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`), template (`template_created`, `template_used`, `template_updated`, `template_deleted`), submission (`submission_submitted`, `submission_edited`, `submission_recorded`, `submission_unrecorded`, `submission_deleted`, `submission_restored`, `submission_exported`), pengguna/undangan, role, email konfirmasi, sinkronisasi Google Sheets, integrasi Google Tag Manager (`form_gtm_updated`), integrasi Meta Pixel (`form_meta_pixel_updated`), penghapusan form (`form_deleted`), dan 2FA (`two_factor_enabled`, `two_factor_switched`, `two_factor_disabled`, `two_factor_recovery_used`, `two_factor_recovery_regenerated`, `two_factor_reset`, `two_factor_email_failed`). `subject_url` hanya diisi jika viewer punya permission untuk membuka objek tersebut (`forms.manage`, `submissions.view`/`submissions.delete`, `users.manage`, `roles.manage`, `forms.templates.manage`). Migration backfill menambahkan log `form_created` untuk form lama yang belum punya log tersebut dengan waktu pembuatan asli dan `metadata.backfilled=true`.
+Log yang ditampilkan mencakup aksi form (`form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`), template (`template_created`, `template_used`, `template_updated`, `template_deleted`), submission (`submission_submitted`, `submission_edited`, `submission_recorded`, `submission_unrecorded`, `submission_deleted`, `submission_restored`, `submission_exported`), pengguna/undangan, role, email konfirmasi, sinkronisasi Google Sheets, integrasi Google Tag Manager (`form_gtm_updated`), integrasi Meta Pixel (`form_meta_pixel_updated`), integrasi Telegram (`telegram_bot_updated`, `telegram_bot_status_updated`, `telegram_bot_deleted`, `form_telegram_updated`), penghapusan form (`form_deleted`), dan 2FA (`two_factor_enabled`, `two_factor_switched`, `two_factor_disabled`, `two_factor_recovery_used`, `two_factor_recovery_regenerated`, `two_factor_reset`, `two_factor_email_failed`). `subject_url` hanya diisi jika viewer punya permission untuk membuka objek tersebut (`forms.manage`, `submissions.view`/`submissions.delete`, `users.manage`, `roles.manage`, `forms.templates.manage`). Migration backfill menambahkan log `form_created` untuk form lama yang belum punya log tersebut dengan waktu pembuatan asli dan `metadata.backfilled=true`.
 
 ## 8. Ringkasan route name
 
@@ -1249,6 +1258,8 @@ admin.forms.meta-pixel.update
 
 admin.integrations.telegram.edit
 admin.integrations.telegram.update
+admin.integrations.telegram.status
+admin.integrations.telegram.destroy
 admin.forms.telegram.edit
 admin.forms.telegram.update
 admin.forms.telegram.discover

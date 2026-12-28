@@ -11,6 +11,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $bot_token
  * @property string|null $bot_username
  * @property string|null $bot_name
+ * @property bool $is_active
  * @property int|null $updated_by
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -25,6 +26,7 @@ class TelegramBotSetting extends Model
         'bot_token',
         'bot_username',
         'bot_name',
+        'is_active',
         'updated_by',
     ];
 
@@ -35,6 +37,7 @@ class TelegramBotSetting extends Model
     {
         return [
             'bot_token' => 'encrypted',
+            'is_active' => 'boolean',
             'updated_by' => 'integer',
         ];
     }
@@ -50,6 +53,16 @@ class TelegramBotSetting extends Model
     public function hasToken(): bool
     {
         return is_string($this->bot_token) && trim($this->bot_token) !== '';
+    }
+
+    public function isEnabled(): bool
+    {
+        return $this->exists && $this->is_active === true;
+    }
+
+    public function canSend(): bool
+    {
+        return $this->hasToken() && $this->isEnabled();
     }
 
     public function tokenHint(): ?string

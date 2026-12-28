@@ -71,6 +71,11 @@ function logStatusMeta(status: string): { label: string; className: string } {
                 label: 'Gagal',
                 className: 'bg-red-100 text-red-900',
             };
+        case 'cancelled':
+            return {
+                label: 'Dibatalkan',
+                className: 'bg-gray-100 text-gray-700',
+            };
         case 'pending':
         default:
             return {
@@ -172,7 +177,7 @@ export default function AdminFormTelegram({
     };
 
     const handleDiscover = async (): Promise<void> => {
-        if (discovering || !telegram.bot.configured) {
+        if (discovering || !telegram.bot.active) {
             return;
         }
 
@@ -210,7 +215,7 @@ export default function AdminFormTelegram({
     const handleTest = async (): Promise<void> => {
         if (
             testing ||
-            !telegram.bot.configured ||
+            !telegram.bot.active ||
             telegramForm.data.recipients.length === 0
         ) {
             return;
@@ -286,7 +291,7 @@ export default function AdminFormTelegram({
                     </Alert>
                 )}
 
-                {telegram.bot.configured ? (
+                {telegram.bot.active ? (
                     <Alert>
                         <Bot aria-hidden="true" />
                         <AlertTitle>Bot Telegram siap</AlertTitle>
@@ -311,6 +316,24 @@ export default function AdminFormTelegram({
                             <Button asChild variant="outline" size="sm">
                                 <Link href="/admin/integrations/telegram">
                                     Pengaturan Bot
+                                </Link>
+                            </Button>
+                        </AlertDescription>
+                    </Alert>
+                ) : telegram.bot.configured ? (
+                    <Alert className="border-brand-accent/50 bg-brand-accent/10">
+                        <AlertTriangle aria-hidden="true" />
+                        <AlertTitle>Bot Telegram sedang nonaktif</AlertTitle>
+                        <AlertDescription className="space-y-2">
+                            <p>
+                                Token bot tersimpan, tetapi notifikasi Telegram
+                                dihentikan sementara. Notifikasi submission baru
+                                tidak akan dikirim dan form tidak dapat
+                                diaktifkan sampai bot global diaktifkan kembali.
+                            </p>
+                            <Button asChild size="sm">
+                                <Link href="/admin/integrations/telegram">
+                                    Atur Bot Telegram
                                 </Link>
                             </Button>
                         </AlertDescription>
@@ -425,7 +448,7 @@ export default function AdminFormTelegram({
                                     size="sm"
                                     onClick={() => void handleDiscover()}
                                     disabled={
-                                        discovering || !telegram.bot.configured
+                                        discovering || !telegram.bot.active
                                     }
                                 >
                                     {discovering ? (
@@ -447,7 +470,7 @@ export default function AdminFormTelegram({
                                     onClick={() => void handleTest()}
                                     disabled={
                                         testing ||
-                                        !telegram.bot.configured ||
+                                        !telegram.bot.active ||
                                         telegramForm.data.recipients.length ===
                                             0
                                     }

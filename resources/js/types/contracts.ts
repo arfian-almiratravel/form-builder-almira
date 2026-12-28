@@ -263,6 +263,7 @@ export type TelegramDiscoveredChat = TelegramRecipient & {
 
 export type TelegramBotSummary = {
     configured: boolean;
+    active: boolean;
     username: string | null;
     name: string | null;
 };
@@ -272,7 +273,7 @@ export type TelegramNotificationLogItem = {
     submission_id: number;
     chat_id: string;
     chat_title: string | null;
-    status: string;
+    status: 'pending' | 'sent' | 'failed' | 'cancelled';
     attempts: number;
     error_message: string | null;
     sent_at: string | null;
@@ -289,6 +290,7 @@ export type TelegramTestResult = {
 export type AdminTelegramBotProps = {
     telegramBot: {
         token_configured: boolean;
+        active: boolean;
         token_hint: string | null;
         bot_username: string | null;
         bot_name: string | null;

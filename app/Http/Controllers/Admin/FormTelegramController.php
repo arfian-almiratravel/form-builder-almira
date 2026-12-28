@@ -74,6 +74,7 @@ class FormTelegramController extends Controller
                 'recipients' => $recipients,
                 'bot' => [
                     'configured' => $setting->hasToken(),
+                    'active' => $setting->canSend(),
                     'username' => $setting->bot_username,
                     'name' => $setting->bot_name,
                 ],
@@ -145,6 +146,13 @@ class FormTelegramController extends Controller
             return response()->json([
                 'message' => 'Token bot Telegram belum dikonfigurasi.',
                 'errors' => ['bot_token' => ['Token bot Telegram belum dikonfigurasi.']],
+            ], 422);
+        }
+
+        if (! $setting->isEnabled()) {
+            return response()->json([
+                'message' => 'Bot Telegram sedang dinonaktifkan. Aktifkan bot terlebih dahulu.',
+                'errors' => ['telegram' => ['Bot Telegram sedang dinonaktifkan. Aktifkan bot terlebih dahulu.']],
             ], 422);
         }
 

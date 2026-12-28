@@ -29,6 +29,8 @@ class TelegramNotificationLog extends Model
 
     public const STATUS_FAILED = 'failed';
 
+    public const STATUS_CANCELLED = 'cancelled';
+
     /**
      * @var list<string>
      */

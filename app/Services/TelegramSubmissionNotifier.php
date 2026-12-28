@@ -25,7 +25,7 @@ final class TelegramSubmissionNotifier
 
     public function botConfigured(): bool
     {
-        return TelegramBotSetting::current()->hasToken();
+        return TelegramBotSetting::current()->canSend();
     }
 
     public function dispatchForSubmission(Submission $submission): void
@@ -175,6 +175,10 @@ final class TelegramSubmissionNotifier
 
         if (! $setting->hasToken()) {
             throw new TelegramApiException('Token bot Telegram belum dikonfigurasi.');
+        }
+
+        if (! $setting->isEnabled()) {
+            throw new TelegramApiException('Bot Telegram sedang dinonaktifkan. Aktifkan bot terlebih dahulu.');
         }
 
         $token = (string) $setting->bot_token;

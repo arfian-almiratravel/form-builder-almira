@@ -46,16 +46,22 @@ class SendTelegramSubmissionNotification implements ShouldQueue
 
         $setting = TelegramBotSetting::current();
 
-        if (! $setting->hasToken()) {
+        if (! $setting->canSend()) {
+            $reason = $setting->hasToken() && $setting->exists && ! $setting->isEnabled()
+                ? 'Bot Telegram dinonaktifkan.'
+                : 'Token bot Telegram belum dikonfigurasi.';
+
             foreach ($logs as $log) {
-                if ($log->status === TelegramNotificationLog::STATUS_SENT) {
+                if (! in_array($log->status, [
+                    TelegramNotificationLog::STATUS_PENDING,
+                    TelegramNotificationLog::STATUS_FAILED,
+                ], true)) {
                     continue;
                 }
 
                 $log->forceFill([
-                    'status' => TelegramNotificationLog::STATUS_FAILED,
-                    'attempts' => $log->attempts + 1,
-                    'error_message' => 'Token bot Telegram belum dikonfigurasi.',
+                    'status' => TelegramNotificationLog::STATUS_CANCELLED,
+                    'error_message' => $reason,
                 ])->save();
             }
 
@@ -67,7 +73,10 @@ class SendTelegramSubmissionNotification implements ShouldQueue
         $shouldRetry = false;
 
         foreach ($logs as $log) {
-            if ($log->status === TelegramNotificationLog::STATUS_SENT) {
+            if (! in_array($log->status, [
+                TelegramNotificationLog::STATUS_PENDING,
+                TelegramNotificationLog::STATUS_FAILED,
+            ], true)) {
                 continue;
             }
 

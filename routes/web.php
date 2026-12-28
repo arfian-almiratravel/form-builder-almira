@@ -268,6 +268,10 @@ Route::middleware(['auth', 'can:access-admin'])->prefix('admin')->group(function
             ->name('admin.integrations.telegram.edit');
         Route::put('/integrations/telegram', [TelegramBotController::class, 'update'])
             ->name('admin.integrations.telegram.update');
+        Route::patch('/integrations/telegram/status', [TelegramBotController::class, 'updateStatus'])
+            ->name('admin.integrations.telegram.status');
+        Route::delete('/integrations/telegram', [TelegramBotController::class, 'destroy'])
+            ->name('admin.integrations.telegram.destroy');
         Route::get('/forms/{form}/integrations/telegram', [FormTelegramController::class, 'edit'])
             ->name('admin.forms.telegram.edit');
         Route::put('/forms/{form}/integrations/telegram', [FormTelegramController::class, 'update'])

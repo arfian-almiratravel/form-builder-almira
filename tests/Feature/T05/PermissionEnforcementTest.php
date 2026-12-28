@@ -226,6 +226,12 @@ class PermissionEnforcementTest extends T05TestCase
         $this->actingAs($cs)->get(route('admin.forms.google-tag-manager.edit', $form))->assertForbidden();
         $this->actingAs($cs)->get(route('admin.forms.meta-pixel.edit', $form))->assertForbidden();
         $this->actingAs($cs)->get(route('admin.integrations.telegram.edit'))->assertForbidden();
+        $this->actingAs($cs)
+            ->patch(route('admin.integrations.telegram.status'), ['active' => false])
+            ->assertForbidden();
+        $this->actingAs($cs)
+            ->delete(route('admin.integrations.telegram.destroy'), ['confirmation_name' => 'x'])
+            ->assertForbidden();
         $this->actingAs($cs)->get(route('admin.forms.telegram.edit', $form))->assertForbidden();
         $this->actingAs($cs)
             ->from(route('admin.forms.index'))
@@ -248,6 +254,12 @@ class PermissionEnforcementTest extends T05TestCase
         $this->actingAs($formsManager)->get(route('admin.forms.google-tag-manager.edit', $form))->assertForbidden();
         $this->actingAs($formsManager)->get(route('admin.forms.meta-pixel.edit', $form))->assertForbidden();
         $this->actingAs($formsManager)->get(route('admin.integrations.telegram.edit'))->assertForbidden();
+        $this->actingAs($formsManager)
+            ->patch(route('admin.integrations.telegram.status'), ['active' => false])
+            ->assertForbidden();
+        $this->actingAs($formsManager)
+            ->delete(route('admin.integrations.telegram.destroy'), ['confirmation_name' => 'x'])
+            ->assertForbidden();
         $this->actingAs($formsManager)->get(route('admin.forms.telegram.edit', $form))->assertForbidden();
         $this->actingAs($formsManager)->postJson(route('admin.forms.publish', $form), [
             'version_id' => $form->current_version_id,

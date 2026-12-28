@@ -63,6 +63,7 @@ class TelegramIntegrationTest extends T04TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('admin/integrations/telegram')
                 ->where('telegramBot.token_configured', false)
+                ->where('telegramBot.active', false)
                 ->where('telegramBot.token_hint', null)
                 ->where('telegramBot.bot_username', null)
                 ->where('telegramBot.updated_at', null)
@@ -122,6 +123,8 @@ class TelegramIntegrationTest extends T04TestCase
         $this->assertSame(self::TOKEN, $setting->bot_token);
         $this->assertSame('almira_form_bot', $setting->bot_username);
         $this->assertSame('Almira Bot', $setting->bot_name);
+        $this->assertTrue($setting->is_active);
+        $this->assertTrue($setting->canSend());
         $this->assertSame($admin->id, $setting->updated_by);
 
         $log = ActivityLog::query()->where('action', 'telegram_bot_updated')->firstOrFail();
@@ -138,6 +141,7 @@ class TelegramIntegrationTest extends T04TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('admin/integrations/telegram')
                 ->where('telegramBot.token_configured', true)
+                ->where('telegramBot.active', true)
                 ->where('telegramBot.bot_username', 'almira_form_bot')
                 ->where('telegramBot.bot_name', 'Almira Bot')
                 ->where('telegramBot.token_hint', function ($hint): bool {
@@ -180,6 +184,7 @@ class TelegramIntegrationTest extends T04TestCase
                 ->where('telegram.enabled', false)
                 ->where('telegram.recipients', [])
                 ->where('telegram.bot.configured', false)
+                ->where('telegram.bot.active', false)
                 ->where('logs', [])
             );
 
@@ -641,5 +646,381 @@ class TelegramIntegrationTest extends T04TestCase
         $this->assertSame(1, $attemptsByChat['111']);
         $this->assertSame(2, $attemptsByChat['-1001234567890']);
         $this->assertCount(2, $sentTexts['-1001234567890']);
+    }
+
+    public function test_admin_can_deactivate_and_reactivate_bot_with_fail_closed_behavior(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $recipients = [
+            ['chat_id' => '111', 'title' => 'Admin Pribadi', 'type' => 'private'],
+            ['chat_id' => '222', 'title' => 'Tim Haji', 'type' => 'group'],
+            ['chat_id' => '333', 'title' => 'Arsip', 'type' => 'group'],
+        ];
+        $form = $this->makeTelegramForm($admin, $recipients, true, 'Form Toggle Bot');
+        $statusUrl = route('admin.integrations.telegram.status');
+        $editUrl = route('admin.integrations.telegram.edit');
+        $formUrl = "/admin/forms/{$form->slug}/integrations/telegram";
+
+        // Belum ada bot: status tidak dapat diubah.
+        $this->actingAs($admin)
+            ->from($editUrl)
+            ->patch($statusUrl, ['active' => true])
+            ->assertSessionHasErrors('active');
+        $this->assertSame(0, TelegramBotSetting::query()->count());
+
+        $this->configureBot();
+
+        $this->actingAs($admin)
+            ->patchJson($statusUrl, ['active' => 'maybe'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('active');
+
+        Queue::fake();
+        $submission = app(SubmissionService::class)->submit(
+            $form,
+            null,
+            ['fld_nama' => 'Nama Awal'],
+            (string) Str::uuid(),
+            '127.0.0.1',
+            'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        )['submission'];
+
+        $logs = TelegramNotificationLog::query()
+            ->where('submission_id', $submission->id)
+            ->get()
+            ->keyBy('chat_id');
+        $this->assertCount(3, $logs);
+        $logs['222']->forceFill([
+            'status' => TelegramNotificationLog::STATUS_FAILED,
+            'attempts' => 1,
+            'error_message' => 'Retry sementara',
+        ])->save();
+        $logs['333']->forceFill([
+            'status' => TelegramNotificationLog::STATUS_SENT,
+            'attempts' => 1,
+            'sent_at' => now(),
+        ])->save();
+
+        $this->actingAs($admin)
+            ->from($editUrl)
+            ->patch($statusUrl, ['active' => false])
+            ->assertRedirect($editUrl)
+            ->assertSessionHas('success', 'Bot Telegram dinonaktifkan.');
+
+        $setting = TelegramBotSetting::current();
+        $this->assertFalse($setting->isEnabled());
+        $this->assertTrue($setting->hasToken());
+        $this->assertFalse($setting->canSend());
+        $this->assertSame($admin->id, $setting->updated_by);
+
+        $logs['111']->refresh();
+        $logs['222']->refresh();
+        $logs['333']->refresh();
+        $this->assertSame(TelegramNotificationLog::STATUS_CANCELLED, $logs['111']->status);
+        $this->assertSame('Bot Telegram dinonaktifkan.', $logs['111']->error_message);
+        $this->assertSame(TelegramNotificationLog::STATUS_CANCELLED, $logs['222']->status);
+        $this->assertSame(TelegramNotificationLog::STATUS_SENT, $logs['333']->status);
+        $this->assertNull($logs['333']->error_message);
+
+        $activity = ActivityLog::query()
+            ->where('action', 'telegram_bot_status_updated')
+            ->latest('id')
+            ->firstOrFail();
+        $this->assertEquals([
+            'active' => false,
+            'bot_username' => 'almira_form_bot',
+        ], $activity->metadata);
+        $this->assertStringNotContainsString(self::TOKEN, json_encode($activity->metadata, JSON_THROW_ON_ERROR));
+
+        $this->actingAs($admin)
+            ->get($editUrl)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('admin/integrations/telegram')
+                ->where('telegramBot.token_configured', true)
+                ->where('telegramBot.active', false)
+                ->where('telegramBot.bot_username', 'almira_form_bot')
+            );
+
+        $this->actingAs($admin)
+            ->get($formUrl)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('admin/forms/telegram')
+                ->where('telegram.enabled', true)
+                ->where('telegram.bot.configured', true)
+                ->where('telegram.bot.active', false)
+            );
+
+        $this->actingAs($admin)
+            ->postJson("$formUrl/discover")
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('telegram');
+        $this->actingAs($admin)
+            ->postJson("$formUrl/test", ['recipients' => [['chat_id' => '111']]])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('telegram');
+
+        $form->forceFill(['telegram_enabled' => false])->save();
+        $this->actingAs($admin)
+            ->from($formUrl)
+            ->put($formUrl, [
+                'enabled' => true,
+                'recipients' => [['chat_id' => '111', 'title' => 'Admin Pribadi', 'type' => 'private']],
+            ])
+            ->assertSessionHasErrors('enabled');
+
+        Queue::fake();
+        $inactiveSubmission = app(SubmissionService::class)->submit(
+            $form->refresh(),
+            null,
+            ['fld_nama' => 'Nama Nonaktif'],
+            (string) Str::uuid(),
+            '127.0.0.1',
+            'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        )['submission'];
+        Queue::assertNotPushed(SendTelegramSubmissionNotification::class);
+        $this->assertSame(0, TelegramNotificationLog::query()->where('submission_id', $inactiveSubmission->id)->count());
+
+        Http::fake();
+        (new SendTelegramSubmissionNotification($submission->id))->handle(
+            app(TelegramApiClient::class),
+            app(TelegramSubmissionNotifier::class),
+        );
+        Http::assertNothingSent();
+        $logs['111']->refresh();
+        $this->assertSame(TelegramNotificationLog::STATUS_CANCELLED, $logs['111']->status);
+        $this->assertSame('Bot Telegram dinonaktifkan.', $logs['111']->error_message);
+
+        $this->actingAs($admin)
+            ->from($editUrl)
+            ->patch($statusUrl, ['active' => false])
+            ->assertRedirect($editUrl)
+            ->assertSessionHas('info', 'Bot Telegram sudah nonaktif.');
+        $this->assertSame(1, ActivityLog::query()->where('action', 'telegram_bot_status_updated')->count());
+
+        $this->actingAs($admin)
+            ->from($editUrl)
+            ->patch($statusUrl, ['active' => true])
+            ->assertRedirect($editUrl)
+            ->assertSessionHas('success', 'Bot Telegram diaktifkan.');
+
+        $setting->refresh();
+        $this->assertTrue($setting->isEnabled());
+        $this->assertTrue($setting->canSend());
+        $this->assertSame(TelegramNotificationLog::STATUS_CANCELLED, $logs['111']->fresh()->status);
+
+        $form->refresh()->forceFill(['telegram_enabled' => true])->save();
+        Queue::fake();
+        $activeSubmission = app(SubmissionService::class)->submit(
+            $form->refresh(),
+            null,
+            ['fld_nama' => 'Nama Aktif Kembali'],
+            (string) Str::uuid(),
+            '127.0.0.1',
+            'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        )['submission'];
+        Queue::assertPushed(SendTelegramSubmissionNotification::class, 1);
+        $this->assertSame(3, TelegramNotificationLog::query()
+            ->where('submission_id', $activeSubmission->id)
+            ->where('status', TelegramNotificationLog::STATUS_PENDING)
+            ->count());
+
+        $this->actingAs($admin)
+            ->get(route('admin.history.index', ['action' => 'telegram_bot_status_updated']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('activities.data.0.action_label', 'Mengubah status bot Telegram')
+                ->where('activities.data.0.summary', 'Bot Telegram diaktifkan.')
+                ->where('activities.data.1.summary', 'Bot Telegram dinonaktifkan.')
+            );
+    }
+
+    public function test_admin_can_delete_bot_disables_forms_cancels_unsent_logs_and_keeps_history(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $recipients = [
+            ['chat_id' => '111', 'title' => 'Admin Pribadi', 'type' => 'private'],
+        ];
+        $enabledForm = $this->makeTelegramForm($admin, $recipients, true, 'Form Hapus Bot Aktif');
+        $disabledRecipients = [
+            ['chat_id' => '222', 'title' => 'Tim Haji', 'type' => 'group'],
+        ];
+        $disabledForm = $this->makeTelegramForm($admin, $disabledRecipients, false, 'Form Hapus Bot Nonaktif');
+        $this->configureBot();
+
+        Queue::fake();
+        $firstSubmission = app(SubmissionService::class)->submit(
+            $enabledForm,
+            null,
+            ['fld_nama' => 'Nama Satu'],
+            (string) Str::uuid(),
+            '127.0.0.1',
+            'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        )['submission'];
+        $pendingLog = TelegramNotificationLog::query()
+            ->where('submission_id', $firstSubmission->id)
+            ->firstOrFail();
+
+        $secondSubmission = app(SubmissionService::class)->submit(
+            $enabledForm,
+            null,
+            ['fld_nama' => 'Nama Dua'],
+            (string) Str::uuid(),
+            '127.0.0.1',
+            'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        )['submission'];
+        $sentLog = TelegramNotificationLog::query()
+            ->where('submission_id', $secondSubmission->id)
+            ->firstOrFail();
+        $sentLog->forceFill([
+            'status' => TelegramNotificationLog::STATUS_SENT,
+            'attempts' => 1,
+            'sent_at' => now(),
+        ])->save();
+
+        $destroyUrl = route('admin.integrations.telegram.destroy');
+        $editUrl = route('admin.integrations.telegram.edit');
+        $formUrl = "/admin/forms/{$enabledForm->slug}/integrations/telegram";
+
+        $this->actingAs($admin)
+            ->from($editUrl)
+            ->delete($destroyUrl, ['confirmation_name' => 'salah'])
+            ->assertSessionHasErrors('confirmation_name');
+        $this->actingAs($admin)
+            ->from($editUrl)
+            ->delete($destroyUrl, [])
+            ->assertSessionHasErrors('confirmation_name');
+
+        $this->assertSame(1, TelegramBotSetting::query()->count());
+        $this->assertTrue($enabledForm->fresh()->telegram_enabled);
+        $this->assertSame(TelegramNotificationLog::STATUS_PENDING, $pendingLog->fresh()->status);
+        $this->assertSame(0, ActivityLog::query()->where('action', 'telegram_bot_deleted')->count());
+
+        $this->actingAs($admin)
+            ->from($editUrl)
+            ->delete($destroyUrl, ['confirmation_name' => '@almira_form_bot'])
+            ->assertRedirect($editUrl)
+            ->assertSessionHas('success', 'Bot Telegram dihapus.');
+
+        $this->assertSame(0, TelegramBotSetting::query()->count());
+
+        $enabledForm->refresh();
+        $disabledForm->refresh();
+        $this->assertFalse($enabledForm->telegram_enabled);
+        $this->assertEquals($recipients, $enabledForm->telegram_recipients);
+        $this->assertFalse($disabledForm->telegram_enabled);
+        $this->assertEquals($disabledRecipients, $disabledForm->telegram_recipients);
+
+        $pendingLog->refresh();
+        $sentLog->refresh();
+        $this->assertSame(TelegramNotificationLog::STATUS_CANCELLED, $pendingLog->status);
+        $this->assertSame('Bot Telegram dihapus.', $pendingLog->error_message);
+        $this->assertSame(0, $pendingLog->attempts);
+        $this->assertSame(TelegramNotificationLog::STATUS_SENT, $sentLog->status);
+        $this->assertNull($sentLog->error_message);
+
+        $activity = ActivityLog::query()
+            ->where('action', 'telegram_bot_deleted')
+            ->firstOrFail();
+        $this->assertEquals([
+            'bot_username' => 'almira_form_bot',
+            'bot_name' => 'Almira Bot',
+            'disabled_forms_count' => 1,
+        ], $activity->metadata);
+        $this->assertStringNotContainsString(self::TOKEN, json_encode($activity->metadata, JSON_THROW_ON_ERROR));
+
+        $this->actingAs($admin)
+            ->get(route('admin.history.index', ['action' => 'telegram_bot_deleted']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('activities.data.0.action_label', 'Menghapus bot Telegram')
+                ->where('activities.data.0.summary', 'Bot Telegram dihapus (@almira_form_bot).')
+            );
+
+        $this->actingAs($admin)
+            ->get($editUrl)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('admin/integrations/telegram')
+                ->where('telegramBot.token_configured', false)
+                ->where('telegramBot.active', false)
+                ->where('telegramBot.token_hint', null)
+                ->where('telegramBot.bot_username', null)
+                ->where('telegramBot.bot_name', null)
+            );
+
+        $this->actingAs($admin)
+            ->get($formUrl)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('admin/forms/telegram')
+                ->where('telegram.enabled', false)
+                ->where('telegram.recipients.0.chat_id', '111')
+                ->where('telegram.bot.configured', false)
+                ->where('telegram.bot.active', false)
+                ->where('logs.0.status', 'sent')
+                ->where('logs.1.status', 'cancelled')
+                ->where('logs.1.error_message', 'Bot Telegram dihapus.')
+            );
+
+        $this->actingAs($admin)
+            ->from($formUrl)
+            ->put($formUrl, ['enabled' => true, 'recipients' => $recipients])
+            ->assertSessionHasErrors('enabled');
+
+        Http::fake(function (HttpRequest $request) {
+            if (! str_contains($request->url(), '/getMe')) {
+                return Http::response(['ok' => false], 404);
+            }
+
+            return Http::response([
+                'ok' => true,
+                'result' => [
+                    'id' => 123456790,
+                    'is_bot' => true,
+                    'first_name' => 'New Almira Bot',
+                    'username' => 'new_almira_bot',
+                ],
+            ], 200);
+        });
+
+        (new SendTelegramSubmissionNotification($firstSubmission->id))->handle(
+            app(TelegramApiClient::class),
+            app(TelegramSubmissionNotifier::class),
+        );
+        Http::assertNothingSent();
+        $pendingLog->refresh();
+        $this->assertSame(TelegramNotificationLog::STATUS_CANCELLED, $pendingLog->status);
+        $this->assertSame('Bot Telegram dihapus.', $pendingLog->error_message);
+
+        Queue::fake();
+        $newSubmission = app(SubmissionService::class)->submit(
+            $enabledForm->refresh(),
+            null,
+            ['fld_nama' => 'Nama Setelah Hapus'],
+            (string) Str::uuid(),
+            '127.0.0.1',
+            'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        )['submission'];
+        Queue::assertNotPushed(SendTelegramSubmissionNotification::class);
+        $this->assertSame(0, TelegramNotificationLog::query()->where('submission_id', $newSubmission->id)->count());
+
+        $this->actingAs($admin)
+            ->from($editUrl)
+            ->delete($destroyUrl, ['confirmation_name' => 'almira_form_bot'])
+            ->assertSessionHasErrors(['confirmation_name' => 'Belum ada bot Telegram yang dikonfigurasi.']);
+
+        $this->actingAs($admin)
+            ->from($editUrl)
+            ->put(route('admin.integrations.telegram.update'), ['bot_token' => self::TOKEN])
+            ->assertRedirect($editUrl)
+            ->assertSessionHas('success', 'Token bot Telegram disimpan.');
+
+        $reconfigured = TelegramBotSetting::current();
+        $this->assertSame(1, TelegramBotSetting::query()->count());
+        $this->assertSame('new_almira_bot', $reconfigured->bot_username);
+        $this->assertTrue($reconfigured->is_active);
+        $this->assertTrue($reconfigured->canSend());
     }
 }

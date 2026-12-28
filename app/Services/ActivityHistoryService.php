@@ -90,6 +90,8 @@ final class ActivityHistoryService
         'form_gtm_updated' => 'Memperbarui integrasi Google Tag Manager',
         'form_meta_pixel_updated' => 'Memperbarui integrasi Meta Pixel',
         'telegram_bot_updated' => 'Memperbarui bot Telegram',
+        'telegram_bot_status_updated' => 'Mengubah status bot Telegram',
+        'telegram_bot_deleted' => 'Menghapus bot Telegram',
         'form_telegram_updated' => 'Memperbarui integrasi Telegram',
         'two_factor_enabled' => 'Mengaktifkan 2FA',
         'two_factor_switched' => 'Mengganti metode 2FA',
@@ -416,6 +418,8 @@ final class ActivityHistoryService
             'form_gtm_updated' => $this->gtmUpdatedSummary($metadata),
             'form_meta_pixel_updated' => $this->metaPixelUpdatedSummary($metadata),
             'telegram_bot_updated' => $this->telegramBotUpdatedSummary($metadata),
+            'telegram_bot_status_updated' => $this->telegramBotStatusSummary($metadata),
+            'telegram_bot_deleted' => $this->telegramBotDeletedSummary($metadata),
             'form_telegram_updated' => $this->formTelegramUpdatedSummary($metadata),
             'two_factor_enabled' => $this->twoFactorSummary('2FA diaktifkan', $metadata),
             'two_factor_switched' => $this->twoFactorSummary('Metode 2FA diganti ke', $metadata, true),
@@ -641,6 +645,28 @@ final class ActivityHistoryService
         return $username !== null
             ? "Token bot Telegram diperbarui (@{$username})."
             : 'Token bot Telegram diperbarui.';
+    }
+
+    /**
+     * @param  array<string, mixed>  $metadata
+     */
+    private function telegramBotStatusSummary(array $metadata): string
+    {
+        return ($metadata['active'] ?? false) === true
+            ? 'Bot Telegram diaktifkan.'
+            : 'Bot Telegram dinonaktifkan.';
+    }
+
+    /**
+     * @param  array<string, mixed>  $metadata
+     */
+    private function telegramBotDeletedSummary(array $metadata): string
+    {
+        $username = $this->metadataString($metadata, 'bot_username');
+
+        return $username !== null
+            ? "Bot Telegram dihapus (@{$username})."
+            : 'Bot Telegram dihapus.';
     }
 
     /**

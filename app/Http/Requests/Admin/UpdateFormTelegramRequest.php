@@ -88,8 +88,12 @@ class UpdateFormTelegramRequest extends FormRequest
                     $validator->errors()->add('recipients', 'Pilih minimal satu chat tujuan saat integrasi diaktifkan.');
                 }
 
-                if (! TelegramBotSetting::current()->hasToken()) {
+                $setting = TelegramBotSetting::current();
+
+                if (! $setting->hasToken()) {
                     $validator->errors()->add('enabled', 'Konfigurasi bot Telegram belum diisi. Simpan token bot terlebih dahulu.');
+                } elseif (! $setting->isEnabled()) {
+                    $validator->errors()->add('enabled', 'Bot Telegram sedang dinonaktifkan. Aktifkan bot terlebih dahulu.');
                 }
             },
         ];
