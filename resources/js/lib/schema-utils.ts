@@ -55,6 +55,8 @@ export const DEFAULT_THEME: FormTheme = {
 export const DEFAULT_SETTINGS: Required<FormSettings> = {
     submitLabel: 'Kirim',
     successMessage: 'Jawaban berhasil dikirim.',
+    submitRedirectEnabled: false,
+    submitRedirectUrl: null,
     header: {
         assetId: null,
         title: 'Form Baru',
@@ -85,6 +87,26 @@ export function charLength(value: string): number {
 
 export function isValidHexColor(value: unknown): value is string {
     return typeof value === 'string' && HEX_COLOR.test(value);
+}
+
+export function isValidHttpsUrl(value: unknown): boolean {
+    if (typeof value !== 'string') {
+        return false;
+    }
+
+    const trimmed = value.trim();
+
+    if (trimmed === '' || charLength(trimmed) > 2048 || /\s/.test(trimmed)) {
+        return false;
+    }
+
+    try {
+        const url = new URL(trimmed);
+
+        return url.protocol === 'https:' && url.hostname !== '';
+    } catch {
+        return false;
+    }
 }
 
 export function isValidIsoDate(value: unknown): value is string {
@@ -151,6 +173,11 @@ export function normalizeSchema(
             settingsRaw.successMessage.trim() !== ''
                 ? settingsRaw.successMessage
                 : DEFAULT_SETTINGS.successMessage,
+        submitRedirectEnabled: settingsRaw.submitRedirectEnabled === true,
+        submitRedirectUrl:
+            typeof settingsRaw.submitRedirectUrl === 'string'
+                ? settingsRaw.submitRedirectUrl
+                : null,
         header: {
             ...DEFAULT_SETTINGS.header,
             ...settingsRaw.header,
@@ -1851,6 +1878,36 @@ function validateSettings(
         }
     }
 
+    if (
+        settings.submitRedirectEnabled !== undefined &&
+        typeof settings.submitRedirectEnabled !== 'boolean'
+    ) {
+        general.push('Pengalihan tombol kirim harus berupa boolean.');
+    }
+
+    const redirectEnabled = settings.submitRedirectEnabled === true;
+    const redirectUrl = settings.submitRedirectUrl;
+
+    if (redirectUrl !== undefined && redirectUrl !== null) {
+        if (typeof redirectUrl !== 'string') {
+            general.push('URL pengalihan tombol kirim harus berupa teks.');
+        } else if (charLength(redirectUrl.trim()) > 2048) {
+            general.push('URL pengalihan tombol kirim maksimal 2048 karakter.');
+        } else if (redirectEnabled && redirectUrl.trim() === '') {
+            general.push(
+                'URL pengalihan tombol kirim wajib diisi saat pengalihan aktif.',
+            );
+        } else if (redirectEnabled && !isValidHttpsUrl(redirectUrl)) {
+            general.push(
+                'URL pengalihan tombol kirim harus URL https:// yang valid (contoh https://wa.me/628123456789).',
+            );
+        }
+    } else if (redirectEnabled) {
+        general.push(
+            'URL pengalihan tombol kirim wajib diisi saat pengalihan aktif.',
+        );
+    }
+
     const header = settings.header;
 
     if (!header || typeof header !== 'object') {
@@ -1929,6 +1986,11 @@ export function settingsFromSchema(schema: FormSchema): Required<FormSettings> {
         submitLabel: settings.submitLabel ?? DEFAULT_SETTINGS.submitLabel,
         successMessage:
             settings.successMessage ?? DEFAULT_SETTINGS.successMessage,
+        submitRedirectEnabled: settings.submitRedirectEnabled === true,
+        submitRedirectUrl:
+            typeof settings.submitRedirectUrl === 'string'
+                ? settings.submitRedirectUrl
+                : null,
         header: {
             assetId: settings.header?.assetId ?? null,
             title: settings.header?.title ?? '',

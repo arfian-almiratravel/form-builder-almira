@@ -96,6 +96,8 @@ final class FormVersionService
             'settings' => [
                 'submitLabel' => 'Kirim',
                 'successMessage' => 'Jawaban berhasil dikirim.',
+                'submitRedirectEnabled' => false,
+                'submitRedirectUrl' => null,
                 'header' => [
                     'assetId' => null,
                     'title' => $formName,

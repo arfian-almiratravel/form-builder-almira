@@ -4,9 +4,14 @@ import {
     InspectorSection,
     IssuesAlert,
 } from '@/components/builder/inspector-ui';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { isValidHexColor, settingsFromSchema } from '@/lib/schema-utils';
+import {
+    isValidHexColor,
+    isValidHttpsUrl,
+    settingsFromSchema,
+} from '@/lib/schema-utils';
 import type { FormAsset, FormSchema, FormSettings, FormTheme } from '@/types';
 
 type Props = {
@@ -109,6 +114,14 @@ export function FormSettingsInspector({
     onChange,
 }: Props) {
     const settings = settingsFromSchema(schema);
+    const redirectEnabled = settings.submitRedirectEnabled === true;
+    const redirectUrlValue = settings.submitRedirectUrl ?? '';
+    const redirectUrlError =
+        redirectEnabled && !isValidHttpsUrl(redirectUrlValue)
+            ? redirectUrlValue.trim() === ''
+                ? 'URL pengalihan wajib diisi saat pengalihan aktif.'
+                : 'URL harus diawali https:// dan valid (contoh https://wa.me/628123456789).'
+            : null;
 
     const patchSettings = (patch: Partial<FormSettings>): void => {
         onChange({
@@ -307,6 +320,64 @@ export function FormSettingsInspector({
                         }
                     />
                 </InspectorItem>
+
+                <div className="space-y-3 rounded-lg border border-border p-3">
+                    <label className="flex items-start gap-2 text-sm">
+                        <Checkbox
+                            checked={redirectEnabled}
+                            disabled={disabled}
+                            onCheckedChange={(checked) =>
+                                patchSettings({
+                                    submitRedirectEnabled: checked === true,
+                                })
+                            }
+                            aria-label="Arahkan tombol kirim ke link"
+                        />
+                        <span className="space-y-0.5">
+                            <span className="block font-medium">
+                                Arahkan tombol Kirim ke link
+                            </span>
+                            <span className="block text-xs text-muted-foreground">
+                                Setelah jawaban tersimpan, link dibuka di tab
+                                baru. Cocok untuk WhatsApp (wa.me) atau link
+                                lain.
+                            </span>
+                        </span>
+                    </label>
+
+                    {redirectEnabled && (
+                        <InspectorItem
+                            label="URL pengalihan"
+                            htmlFor="settings-submit-redirect-url"
+                            hint="Hanya https://, maksimal 2048 karakter. Encode spasi sebagai %20. Contoh: https://wa.me/628123456789?text=Halo%20saya"
+                            error={redirectUrlError}
+                            required
+                        >
+                            <Input
+                                id="settings-submit-redirect-url"
+                                type="url"
+                                inputMode="url"
+                                autoComplete="off"
+                                spellCheck={false}
+                                placeholder="https://wa.me/628123456789"
+                                maxLength={2048}
+                                value={redirectUrlValue}
+                                disabled={disabled}
+                                aria-invalid={
+                                    redirectUrlError ? true : undefined
+                                }
+                                onChange={(event) =>
+                                    patchSettings({
+                                        submitRedirectUrl:
+                                            event.target.value === ''
+                                                ? null
+                                                : event.target.value,
+                                    })
+                                }
+                            />
+                        </InspectorItem>
+                    )}
+                </div>
             </InspectorSection>
         </div>
     );

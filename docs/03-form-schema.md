@@ -18,6 +18,8 @@ Dokumen ini adalah kontrak bersama frontend dan backend. Fixture contoh yang val
     "settings": {
         "submitLabel": "Kirim",
         "successMessage": "Jawaban berhasil dikirim.",
+        "submitRedirectEnabled": false,
+        "submitRedirectUrl": null,
         "header": {
             "assetId": null,
             "title": "Form Pendaftaran Umroh Online",
@@ -50,16 +52,18 @@ Aturan umum:
 
 ## 2. Settings
 
-| Properti                                                                                | Aturan                                                          |
-| --------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `submitLabel`                                                                           | string 1–80; default `Kirim`                                    |
-| `successMessage`                                                                        | string 1–255; default `Jawaban berhasil dikirim.`               |
-| `header.assetId`                                                                        | null atau ID `form_assets` milik form yang sama                 |
-| `header.title`                                                                          | string 1–200                                                    |
-| `header.subtitle`                                                                       | string nullable, maks 300                                       |
-| `theme.primaryColor`, `buttonTextColor`, `backgroundColor`, `surfaceColor`, `textColor` | hex `#RRGGBB`                                                   |
-| `footer.text`                                                                           | string nullable, maks 300; jika kosong footer tidak ditampilkan |
-| `footer.backgroundColor`                                                                | hex `#RRGGBB`                                                   |
+| Properti                                                                                | Aturan                                                                                                                                                                                                                     |
+| --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `submitLabel`                                                                           | string 1–80; default `Kirim`                                                                                                                                                                                               |
+| `successMessage`                                                                        | string 1–255; default `Jawaban berhasil dikirim.`                                                                                                                                                                          |
+| `submitRedirectEnabled`                                                                 | boolean; default `false`; jika `true`, setelah submit sukses link `submitRedirectUrl` dibuka di tab baru untuk semua pengisi (tamu/login/embed)                                                                            |
+| `submitRedirectUrl`                                                                     | string URL `https://` valid maks 2048 atau null; wajib dan harus valid saat `submitRedirectEnabled=true`; tanpa spasi (encode sebagai `%20`); link statis diatur Admin, mis. `https://wa.me/628123456789?text=Halo%20saya` |
+| `header.assetId`                                                                        | null atau ID `form_assets` milik form yang sama                                                                                                                                                                            |
+| `header.title`                                                                          | string 1–200                                                                                                                                                                                                               |
+| `header.subtitle`                                                                       | string nullable, maks 300                                                                                                                                                                                                  |
+| `theme.primaryColor`, `buttonTextColor`, `backgroundColor`, `surfaceColor`, `textColor` | hex `#RRGGBB`                                                                                                                                                                                                              |
+| `footer.text`                                                                           | string nullable, maks 300; jika kosong footer tidak ditampilkan                                                                                                                                                            |
+| `footer.backgroundColor`                                                                | hex `#RRGGBB`                                                                                                                                                                                                              |
 
 Tidak ada CSS/HTML/JS bebas di settings.
 

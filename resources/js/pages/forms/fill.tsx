@@ -21,7 +21,11 @@ import { getSubmitPageUrl, notifyEmbedSubmitted } from '@/lib/embed';
 import { pushGtmEvent } from '@/lib/gtm';
 import { ApiError, apiJson, getCookie } from '@/lib/http';
 import { trackMetaPixel } from '@/lib/meta-pixel';
-import { isAnswerableField, settingsFromSchema } from '@/lib/schema-utils';
+import {
+    isAnswerableField,
+    isValidHttpsUrl,
+    settingsFromSchema,
+} from '@/lib/schema-utils';
 import type {
     AnswerValue,
     Answers,
@@ -299,6 +303,45 @@ function timestampMs(value: string | null | undefined): number {
     return Number.isFinite(ms) ? ms : 0;
 }
 
+/**
+ * Buka tab kosong secara sinkron di dalam gesture klik pengguna agar tidak
+ * diblokir popup blocker; tab diarahkan ke link setelah submit sukses.
+ */
+function prepareRedirectWindow(): Window | null {
+    if (typeof window === 'undefined') {
+        return null;
+    }
+
+    const popup = window.open('about:blank', '_blank');
+
+    if (!popup) {
+        return null;
+    }
+
+    try {
+        popup.document.title = 'Mengarahkan...';
+
+        if (popup.document.body) {
+            popup.document.body.style.margin = '0';
+            popup.document.body.style.minHeight = '100vh';
+            popup.document.body.style.display = 'flex';
+            popup.document.body.style.alignItems = 'center';
+            popup.document.body.style.justifyContent = 'center';
+            popup.document.body.style.fontFamily =
+                'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+            popup.document.body.style.fontSize = '14px';
+            popup.document.body.style.color = '#374151';
+            popup.document.body.textContent = 'Menyiapkan halaman...';
+        }
+
+        popup.opener = null;
+    } catch {
+        // Abaikan bila tab baru tidak dapat ditulis (mis. diblokir browser).
+    }
+
+    return popup;
+}
+
 function visibleFieldOrder(
     schema: FormFillProps['version']['schema'],
     answers: Answers,
@@ -330,6 +373,17 @@ export default function FormFill({
 }: FormFillProps) {
     const schema = version.schema;
     const settings = useMemo(() => settingsFromSchema(schema), [schema]);
+    const submitRedirectUrl = useMemo(() => {
+        if (settings.submitRedirectEnabled !== true) {
+            return null;
+        }
+
+        const raw = settings.submitRedirectUrl;
+
+        return typeof raw === 'string' && isValidHttpsUrl(raw)
+            ? raw.trim()
+            : null;
+    }, [settings.submitRedirectEnabled, settings.submitRedirectUrl]);
     const page = usePage();
     const authUser = page.props.auth?.user ?? null;
     const isEmbed = embed !== null;
@@ -409,12 +463,57 @@ export default function FormFill({
     const submittingRef = useRef(false);
     const submittedRef = useRef(submitted);
     const scrollIdRef = useRef(0);
+    const redirectWindowRef = useRef<Window | null>(null);
 
     const currentSnapshot = useMemo(
         () => serializeAnswers(draftPayloadFromAnswers(schema, answers)),
         [answers, schema],
     );
     const dirty = currentSnapshot !== savedSnapshot;
+
+    const closeRedirectWindow = useCallback((): void => {
+        const popup = redirectWindowRef.current;
+        redirectWindowRef.current = null;
+
+        if (popup && !popup.closed) {
+            try {
+                popup.close();
+            } catch {
+                // Tab sudah ditutup/diabaikan browser.
+            }
+        }
+    }, []);
+
+    const completeRedirectWindow = useCallback((): void => {
+        if (submitRedirectUrl === null) {
+            return;
+        }
+
+        const popup = redirectWindowRef.current;
+        redirectWindowRef.current = null;
+
+        if (popup && !popup.closed) {
+            try {
+                popup.location.replace(submitRedirectUrl);
+
+                return;
+            } catch {
+                // Lanjut ke fallback di bawah.
+            }
+        }
+
+        if (typeof window !== 'undefined') {
+            window.open(submitRedirectUrl, '_blank', 'noopener,noreferrer');
+        }
+    }, [submitRedirectUrl]);
+
+    useEffect(() => {
+        return () => {
+            if (!submittingRef.current) {
+                closeRedirectWindow();
+            }
+        };
+    }, [closeRedirectWindow]);
 
     useEffect(() => {
         answersRef.current = answers;
@@ -823,6 +922,7 @@ export default function FormFill({
             submittingRef.current = false;
             setSubmitting(false);
             setConfirmOpen(false);
+            closeRedirectWindow();
         };
 
         const offHttpException = router.on('httpException', (event) => {
@@ -843,7 +943,7 @@ export default function FormFill({
             offHttpException();
             offNetworkError();
         };
-    }, []);
+    }, [closeRedirectWindow]);
 
     const handleChange = useCallback(
         (fieldId: string, value: AnswerValue): void => {
@@ -909,6 +1009,13 @@ export default function FormFill({
         setSubmitting(true);
         setErrors({});
 
+        // Buka tab baru secara sinkron di dalam gesture klik pengguna agar
+        // tidak diblokir popup blocker, lalu arahkan setelah submit sukses.
+        if (submitRedirectUrl !== null) {
+            closeRedirectWindow();
+            redirectWindowRef.current = prepareRedirectWindow();
+        }
+
         void (async () => {
             // Tunggu autosave yang sedang berjalan agar tidak menulis draft
             // setelah submit menghapus draft.
@@ -948,6 +1055,7 @@ export default function FormFill({
                     setConfirmOpen(false);
                     removeDraftBackup(draftStorageKey);
                     clearIdempotencyKey(submitStorageKey);
+                    completeRedirectWindow();
 
                     if (response?.data?.submitted_event) {
                         notifyEmbedSubmitted(
@@ -971,6 +1079,7 @@ export default function FormFill({
                     setEmbedCompleted(true);
                 } catch (caught: unknown) {
                     setConfirmOpen(false);
+                    closeRedirectWindow();
 
                     if (
                         caught instanceof ApiError &&
@@ -988,6 +1097,10 @@ export default function FormFill({
                         );
                     }
                 } finally {
+                    if (redirectWindowRef.current !== null) {
+                        closeRedirectWindow();
+                    }
+
                     submittingRef.current = false;
                     setSubmitting(false);
                 }
@@ -1004,6 +1117,7 @@ export default function FormFill({
                     setConfirmOpen(false);
                     removeDraftBackup(draftStorageKey);
                     clearIdempotencyKey(submitStorageKey);
+                    completeRedirectWindow();
                 },
                 onError: (raw) => {
                     const map = normalizeInertiaErrors(
@@ -1012,8 +1126,13 @@ export default function FormFill({
                     setErrors(map);
                     setConfirmOpen(false);
                     requestScroll(map, answersRef.current);
+                    closeRedirectWindow();
                 },
                 onFinish: () => {
+                    if (redirectWindowRef.current !== null) {
+                        closeRedirectWindow();
+                    }
+
                     submittingRef.current = false;
                     setSubmitting(false);
                 },
@@ -1203,6 +1322,27 @@ export default function FormFill({
                                 {settings.successMessage ||
                                     'Jawaban berhasil dikirim.'}
                             </p>
+                            {submitRedirectUrl !== null && (
+                                <div className="mt-5 space-y-2">
+                                    <a
+                                        href={submitRedirectUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex h-11 items-center justify-center rounded-lg px-5 text-sm font-semibold shadow-xs transition-opacity outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[var(--form-primary)] focus-visible:ring-offset-2"
+                                        style={{
+                                            backgroundColor:
+                                                'var(--form-primary)',
+                                            color: 'var(--form-button-text)',
+                                        }}
+                                    >
+                                        Buka Tautan
+                                    </a>
+                                    <p className="text-xs opacity-75">
+                                        Jika tab baru tidak terbuka otomatis,
+                                        klik tombol di atas.
+                                    </p>
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>

@@ -56,6 +56,8 @@ class FormBuilderTest extends TestCase
         $this->assertSame('Form Umrah', $schema['settings']['header']['title']);
         $this->assertSame('Kirim', $schema['settings']['submitLabel']);
         $this->assertSame('Jawaban berhasil dikirim.', $schema['settings']['successMessage']);
+        $this->assertFalse($schema['settings']['submitRedirectEnabled']);
+        $this->assertNull($schema['settings']['submitRedirectUrl']);
     }
 
     public function test_store_form_validates_name(): void

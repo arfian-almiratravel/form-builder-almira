@@ -466,6 +466,71 @@ class FormSchemaPublishValidationTest extends TestCase
         $this->assertPublishRejected($admin, $emptySectionTitle, 'title');
     }
 
+    public function test_publish_accepts_and_persists_valid_submit_redirect_settings(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $form = $this->createFormViaService($admin, 'Form Redirect');
+        $schema = $this->validSingleFieldSchema();
+        $schema['settings']['submitRedirectEnabled'] = true;
+        $schema['settings']['submitRedirectUrl'] = 'https://wa.me/628123456789?text=Halo%20saya%20ingin%20mendaftar';
+        $draft = $this->setDraftSchema($form, $schema);
+
+        $this->actingAs($admin)->postJson(route('admin.forms.publish', $form), [
+            'version_id' => $draft->id,
+        ])->assertOk();
+
+        $publishedSchema = $draft->fresh()->schema;
+
+        $this->assertTrue($publishedSchema['settings']['submitRedirectEnabled']);
+        $this->assertSame(
+            'https://wa.me/628123456789?text=Halo%20saya%20ingin%20mendaftar',
+            $publishedSchema['settings']['submitRedirectUrl'],
+        );
+    }
+
+    public function test_publish_rejects_invalid_submit_redirect_settings(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $missingUrl = $this->validSingleFieldSchema();
+        $missingUrl['settings']['submitRedirectEnabled'] = true;
+        $missingUrl['settings']['submitRedirectUrl'] = null;
+        $this->assertPublishRejected($admin, $missingUrl, 'submitRedirectUrl');
+
+        $emptyUrl = $this->validSingleFieldSchema();
+        $emptyUrl['settings']['submitRedirectEnabled'] = true;
+        $emptyUrl['settings']['submitRedirectUrl'] = '   ';
+        $this->assertPublishRejected($admin, $emptyUrl, 'submitRedirectUrl');
+
+        $httpUrl = $this->validSingleFieldSchema();
+        $httpUrl['settings']['submitRedirectEnabled'] = true;
+        $httpUrl['settings']['submitRedirectUrl'] = 'http://wa.me/628123456789';
+        $this->assertPublishRejected($admin, $httpUrl, 'submitRedirectUrl');
+
+        $javascriptUrl = $this->validSingleFieldSchema();
+        $javascriptUrl['settings']['submitRedirectEnabled'] = true;
+        $javascriptUrl['settings']['submitRedirectUrl'] = 'javascript:alert(1)';
+        $this->assertPublishRejected($admin, $javascriptUrl, 'submitRedirectUrl');
+
+        $spaceUrl = $this->validSingleFieldSchema();
+        $spaceUrl['settings']['submitRedirectEnabled'] = true;
+        $spaceUrl['settings']['submitRedirectUrl'] = 'https://wa.me/628123456789?text=Halo saya';
+        $this->assertPublishRejected($admin, $spaceUrl, 'submitRedirectUrl');
+
+        $tooLongUrl = $this->validSingleFieldSchema();
+        $tooLongUrl['settings']['submitRedirectEnabled'] = true;
+        $tooLongUrl['settings']['submitRedirectUrl'] = 'https://wa.me/'.str_repeat('a', 2048);
+        $this->assertPublishRejected($admin, $tooLongUrl, 'submitRedirectUrl');
+
+        $nonBooleanFlag = $this->validSingleFieldSchema();
+        $nonBooleanFlag['settings']['submitRedirectEnabled'] = 'ya';
+        $this->assertPublishRejected($admin, $nonBooleanFlag, 'submitRedirectEnabled');
+
+        $nonStringUrl = $this->validSingleFieldSchema();
+        $nonStringUrl['settings']['submitRedirectUrl'] = ['https://wa.me/628123456789'];
+        $this->assertPublishRejected($admin, $nonStringUrl, 'submitRedirectUrl');
+    }
+
     public function test_publish_rejects_invalid_default_values_and_validation_bounds(): void
     {
         $admin = User::factory()->admin()->create();

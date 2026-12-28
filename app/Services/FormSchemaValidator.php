@@ -1205,6 +1205,34 @@ final class FormSchemaValidator
             }
         }
 
+        $redirectEnabled = false;
+
+        if (array_key_exists('submitRedirectEnabled', $settings)) {
+            $value = $settings['submitRedirectEnabled'];
+
+            if (! is_bool($value)) {
+                $errors[] = 'settings.submitRedirectEnabled harus boolean.';
+            } else {
+                $redirectEnabled = $value;
+            }
+        }
+
+        $redirectUrl = $settings['submitRedirectUrl'] ?? null;
+
+        if ($redirectUrl !== null && ! is_string($redirectUrl)) {
+            $errors[] = 'settings.submitRedirectUrl harus string atau null.';
+        } elseif (is_string($redirectUrl) && mb_strlen(trim($redirectUrl)) > 2048) {
+            $errors[] = 'settings.submitRedirectUrl maksimal 2048 karakter.';
+        }
+
+        if ($redirectEnabled) {
+            if (! is_string($redirectUrl) || trim($redirectUrl) === '') {
+                $errors[] = 'settings.submitRedirectUrl wajib diisi saat pengalihan tombol kirim aktif.';
+            } elseif (! $this->isValidHttpsUrl($redirectUrl)) {
+                $errors[] = 'settings.submitRedirectUrl harus URL https:// yang valid (contoh https://wa.me/628123456789).';
+            }
+        }
+
         $header = $settings['header'] ?? null;
 
         if (! is_array($header)) {
@@ -1295,6 +1323,26 @@ final class FormSchemaValidator
     private function isHexColor(string $value): bool
     {
         return preg_match('/^#[0-9a-fA-F]{6}$/', $value) === 1;
+    }
+
+    private function isValidHttpsUrl(string $value): bool
+    {
+        $trimmed = trim($value);
+
+        if ($trimmed === '' || mb_strlen($trimmed) > 2048 || preg_match('/\s/', $trimmed) === 1) {
+            return false;
+        }
+
+        if (filter_var($trimmed, FILTER_VALIDATE_URL) === false) {
+            return false;
+        }
+
+        $parts = parse_url($trimmed);
+
+        return is_array($parts)
+            && strtolower((string) ($parts['scheme'] ?? '')) === 'https'
+            && is_string($parts['host'] ?? null)
+            && $parts['host'] !== '';
     }
 
     private function isValidDate(mixed $value): bool

@@ -132,6 +132,8 @@ export type FormTheme = {
 export type FormSettings = {
     submitLabel?: string;
     successMessage?: string;
+    submitRedirectEnabled?: boolean;
+    submitRedirectUrl?: string | null;
     header?: {
         assetId?: number | null;
         title?: string;
