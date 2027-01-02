@@ -10,6 +10,7 @@ use App\Http\Requests\SubmitFormRequest;
 use App\Models\File;
 use App\Models\Form;
 use App\Models\FormVersion;
+use App\Models\SocialMediaSetting;
 use App\Models\SubmissionDraft;
 use App\Models\User;
 use App\Services\DraftService;
@@ -154,6 +155,7 @@ class FormFillController extends Controller
                 'slug' => $form->slug,
                 'name' => $form->name,
             ],
+            'socialLinks' => $embed ? [] : SocialMediaSetting::current()->links(),
             'version' => [
                 'id' => $published->id,
                 'version_no' => $published->version_no,

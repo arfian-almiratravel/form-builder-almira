@@ -36,6 +36,8 @@ final class PermissionCatalog
 
     public const N8N_MANAGE = 'n8n.manage';
 
+    public const SOCIAL_MEDIA_MANAGE = 'social_media.manage';
+
     public const HISTORY_VIEW = 'history.view';
 
     /**
@@ -124,6 +126,11 @@ final class PermissionCatalog
                 'label' => 'Kelola integrasi n8n',
                 'description' => 'Mengatur webhook n8n per form dan riwayat pengirimannya.',
             ],
+            self::SOCIAL_MEDIA_MANAGE => [
+                'group' => 'Administrasi',
+                'label' => 'Kelola sosial media',
+                'description' => 'Mengatur tautan akun sosial media resmi Almira Travel yang tampil di halaman form publik.',
+            ],
             self::HISTORY_VIEW => [
                 'group' => 'Administrasi',
                 'label' => 'Lihat riwayat aktivitas',
@@ -159,6 +166,7 @@ final class PermissionCatalog
             self::META_PIXEL_MANAGE,
             self::TELEGRAM_MANAGE,
             self::N8N_MANAGE,
+            self::SOCIAL_MEDIA_MANAGE,
             self::HISTORY_VIEW,
         ];
     }

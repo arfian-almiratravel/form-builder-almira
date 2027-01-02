@@ -70,6 +70,7 @@ class HandleInertiaRequests extends Middleware
                     'manageMetaPixel' => $user?->hasPermission(PermissionCatalog::META_PIXEL_MANAGE) ?? false,
                     'manageTelegram' => $user?->hasPermission(PermissionCatalog::TELEGRAM_MANAGE) ?? false,
                     'manageN8n' => $user?->hasPermission(PermissionCatalog::N8N_MANAGE) ?? false,
+                    'manageSocialMedia' => $user?->hasPermission(PermissionCatalog::SOCIAL_MEDIA_MANAGE) ?? false,
                     'viewHistory' => $user?->hasPermission(PermissionCatalog::HISTORY_VIEW) ?? false,
                 ],
             ],

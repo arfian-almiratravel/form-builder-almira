@@ -34,6 +34,7 @@ class InertiaSharedPropsTest extends TestCase
             'manageMetaPixel',
             'manageTelegram',
             'manageN8n',
+            'manageSocialMedia',
             'viewHistory',
         ];
 
@@ -82,6 +83,7 @@ class InertiaSharedPropsTest extends TestCase
                     'manageMetaPixel',
                     'manageTelegram',
                     'manageN8n',
+                    'manageSocialMedia',
                     'viewHistory',
                 ]))
                 ->missing('auth.user.password')

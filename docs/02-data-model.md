@@ -26,6 +26,7 @@ users 1──* submissions (created_by, last_edited_by, recorded_by)
 users 1──* submission_revisions (edited_by)
 users 1──* files (uploaded_by)
 users 1──* activity_logs
+users 1──* social_media_settings (updated_by)
 roles 1──* users (role_id)
 roles *──* permissions (permission_role)
 users 1──* user_invitations
@@ -419,6 +420,28 @@ Aturan n8n:
 - `POST .../deliveries/{delivery}/resend` membuat baris delivery baru dengan `event_id` baru untuk submission yang sama (hanya saat integrasi aktif & terkonfigurasi), lalu meng-enqueue job; test ping (`event=test.ping`) dikirim sinkron dan tidak dicatat di `n8n_deliveries`.
 - Log `form_n8n_updated` (metadata aman `form_id`, `n8n_enabled`, `webhook_configured`, `secret_generated`/`secret_rotated`; tanpa URL/secret) dicatat untuk perubahan konfigurasi/rotasi secret.
 
+### 2.7c2 `social_media_settings`
+
+Tautan akun sosial media resmi Almira Travel yang tampil global di halaman form publik. Satu baris singleton (dibuat oleh migration dengan tautan awal resmi; tidak disalin ke schema/versi form dan tidak memengaruhi submission).
+
+| Kolom | Tipe | Aturan |
+| ----- | ---- | ------ |
+| `id` | bigint unsigned PK | |
+| `instagram_url` | varchar(2048) nullable | URL `https://` publik valid; kosong/null = ikon tidak ditampilkan |
+| `tiktok_url` | varchar(2048) nullable | URL `https://` publik valid; kosong/null = ikon tidak ditampilkan |
+| `facebook_url` | varchar(2048) nullable | URL `https://` publik valid; kosong/null = ikon tidak ditampilkan |
+| `youtube_url` | varchar(2048) nullable | URL `https://` publik valid; kosong/null = ikon tidak ditampilkan |
+| `linkedin_url` | varchar(2048) nullable | URL `https://` publik valid; kosong/null = ikon tidak ditampilkan |
+| `updated_by` | FK `users.id` nullable, nullOnDelete | Admin terakhir yang menyimpan pengaturan |
+| `created_at`, `updated_at` | timestamp | |
+
+Aturan sosial media:
+
+- Urutan tampilan platform: Instagram, TikTok, Facebook, YouTube, LinkedIn. Hanya platform dengan URL terisi yang dikirim/ditampilkan; tautan dibuka di tab baru dengan `rel="noopener noreferrer"`.
+- Tampil di footer halaman form mandiri (`GET /{slug}`) dan sebagai CTA sekunder di layar sukses setelah submit. Tidak ditampilkan pada mode embed (`?embed=1`) karena landing page induk sudah memiliki footer sendiri.
+- Validasi URL memakai aturan `https://` publik yang sama dengan webhook n8n: maksimal 2048 karakter, tanpa spasi/userinfo, menolak `http://`, `localhost`, IP privat/reserved. String kosong dinormalisasi menjadi `null`.
+- Permission `social_media.manage` (grup Administrasi; default hanya Admin; dapat diberikan ke role kustom). Perubahan mencatat activity log `social_media_updated` dengan metadata aman `{configured_platforms, configured_count}` tanpa URL.
+
 ### 2.7d `submission_imports`
 
 Batch upload file CSV/XLSX form builder lama untuk diimpor sebagai submission historis ke satu form published.
@@ -524,7 +547,7 @@ Aturan:
 
 Index: `action`, `(subject_type, subject_id)`, `created_at`.
 
-Action minimum: `form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`, `form_deleted`, `template_created`, `template_used`, `template_updated`, `template_deleted`, `submission_submitted`, `submission_edited`, `submission_recorded`, `submission_unrecorded`, `submission_deleted`, `submission_restored`, `submission_exported`, `email_queued`, `email_sent`, `email_failed`, `user_created`, `user_updated`, `user_deactivated`, `user_invitation_sent`, `user_invitation_resent`, `user_invitation_accepted`, `user_invitation_cancelled`, `user_invitation_email_failed`, `role_created`, `role_updated`, `role_deleted`, `two_factor_enabled`, `two_factor_switched`, `two_factor_disabled`, `two_factor_recovery_used`, `two_factor_recovery_regenerated`, `two_factor_reset`, `two_factor_email_failed`, `form_gtm_updated`, `form_meta_pixel_updated`, `telegram_bot_updated`, `telegram_bot_status_updated`, `telegram_bot_deleted`, `form_telegram_updated`, `form_n8n_updated`. Riwayat aktivitas (`GET /admin/history`, permission `history.view`) menampilkan aktor, waktu, aksi, objek, dan ringkasan aman; seluruhnya internal dan tidak pernah tampil di halaman form publik. Metadata aksi 2FA hanya berisi `user_id`, `method`/`previous_method` (`totp`/`email`), tanpa secret, kode, recovery code, atau email pengguna. Metadata `form_gtm_updated` hanya berisi `form_id`, `gtm_enabled`, dan `gtm_container_id`. Metadata `form_meta_pixel_updated` hanya berisi `form_id`, `meta_pixel_enabled`, `meta_pixel_id`, dan `meta_pixel_submit_event`. Metadata `telegram_bot_updated` hanya berisi `bot_username` dan `bot_name` (tanpa token); metadata `telegram_bot_status_updated` berisi `active` dan `bot_username`; metadata `telegram_bot_deleted` berisi `bot_username`, `bot_name`, dan `disabled_forms_count`; metadata `form_n8n_updated` berisi `form_id`, `n8n_enabled`, `webhook_configured`, dan `secret_generated`/`secret_rotated` (tanpa URL webhook atau secret); metadata `form_telegram_updated` hanya berisi `form_id`, `telegram_enabled`, dan `recipients_count` (tanpa chat ID).
+Action minimum: `form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`, `form_deleted`, `template_created`, `template_used`, `template_updated`, `template_deleted`, `submission_submitted`, `submission_edited`, `submission_recorded`, `submission_unrecorded`, `submission_deleted`, `submission_restored`, `submission_exported`, `email_queued`, `email_sent`, `email_failed`, `user_created`, `user_updated`, `user_deactivated`, `user_invitation_sent`, `user_invitation_resent`, `user_invitation_accepted`, `user_invitation_cancelled`, `user_invitation_email_failed`, `role_created`, `role_updated`, `role_deleted`, `two_factor_enabled`, `two_factor_switched`, `two_factor_disabled`, `two_factor_recovery_used`, `two_factor_recovery_regenerated`, `two_factor_reset`, `two_factor_email_failed`, `form_gtm_updated`, `form_meta_pixel_updated`, `telegram_bot_updated`, `telegram_bot_status_updated`, `telegram_bot_deleted`, `form_telegram_updated`, `form_n8n_updated`, `social_media_updated`. Riwayat aktivitas (`GET /admin/history`, permission `history.view`) menampilkan aktor, waktu, aksi, objek, dan ringkasan aman; seluruhnya internal dan tidak pernah tampil di halaman form publik. Metadata aksi 2FA hanya berisi `user_id`, `method`/`previous_method` (`totp`/`email`), tanpa secret, kode, recovery code, atau email pengguna. Metadata `form_gtm_updated` hanya berisi `form_id`, `gtm_enabled`, dan `gtm_container_id`. Metadata `form_meta_pixel_updated` hanya berisi `form_id`, `meta_pixel_enabled`, `meta_pixel_id`, dan `meta_pixel_submit_event`. Metadata `telegram_bot_updated` hanya berisi `bot_username` dan `bot_name` (tanpa token); metadata `telegram_bot_status_updated` berisi `active` dan `bot_username`; metadata `telegram_bot_deleted` berisi `bot_username`, `bot_name`, dan `disabled_forms_count`; metadata `form_n8n_updated` berisi `form_id`, `n8n_enabled`, `webhook_configured`, dan `secret_generated`/`secret_rotated` (tanpa URL webhook atau secret); metadata `form_telegram_updated` hanya berisi `form_id`, `telegram_enabled`, dan `recipients_count` (tanpa chat ID).
 
 Metadata aman contoh: `form_id`, `submission_id`, `revision_no`, `format`, `filters_count`, `exported_rows`, `email_to_user_id`. Jangan pernah menaruh jawaban, nama file asli berisi PII? Nama file bisa PII; cukup file ID.
 

@@ -3,7 +3,9 @@ import { ArrowLeft, ClipboardList } from 'lucide-react';
 import { useRef } from 'react';
 import type { ReactNode } from 'react';
 import { FlashToaster } from '@/components/app/flash-toaster';
+import { SocialLinks } from '@/components/social-links';
 import { useEmbedAutoHeight } from '@/lib/embed';
+import type { SocialLink } from '@/types';
 
 function EmbedFormLayout({ children }: { children: ReactNode }) {
     const rootRef = useRef<HTMLDivElement | null>(null);
@@ -28,6 +30,9 @@ export default function FormFillLayout({ children }: { children: ReactNode }) {
     const page = usePage();
     const user = page.props.auth?.user ?? null;
     const isEmbed = page.props.embed !== null && page.props.embed !== undefined;
+    const socialLinks = Array.isArray(page.props.socialLinks)
+        ? (page.props.socialLinks as SocialLink[])
+        : [];
 
     if (isEmbed) {
         return <EmbedFormLayout>{children}</EmbedFormLayout>;
@@ -61,6 +66,21 @@ export default function FormFillLayout({ children }: { children: ReactNode }) {
                 </div>
             </header>
             <main className="flex min-h-0 flex-1 flex-col">{children}</main>
+            {socialLinks.length > 0 && (
+                <footer className="border-t border-border bg-card">
+                    <div className="mx-auto flex w-full max-w-[720px] flex-col items-center justify-between gap-3 px-4 py-4 text-center sm:flex-row sm:px-6 sm:text-left">
+                        <div className="space-y-0.5">
+                            <p className="text-sm font-semibold text-foreground">
+                                Ikuti Almira Travel
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                                Info paket, jadwal, dan promo terbaru.
+                            </p>
+                        </div>
+                        <SocialLinks links={socialLinks} />
+                    </div>
+                </footer>
+            )}
         </div>
     );
 }

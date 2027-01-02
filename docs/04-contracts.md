@@ -455,6 +455,7 @@ props = {
   files: Record<string, FileMeta>   // hanya file draft user login; {} untuk tamu
   upgradeNotice: string | null      // terisi jika draft dimigrasikan ke versi baru
   submitted: boolean                // true saat ?submitted=1 (halaman sukses)
+  socialLinks: SocialLink[]         // tautan sosial media global aktif; [] di mode embed atau bila tidak ada platform terisi
   gtm: {                            // null jika GTM form nonaktif/tidak valid atau user login (bukan tamu)
     enabled: boolean
     container_id: string            // format GTM-XXXXXXX
@@ -474,6 +475,7 @@ props = {
   } | null
 }
 
+type SocialLink = { platform: 'instagram' | 'tiktok' | 'facebook' | 'youtube' | 'linkedin'; label: string; url: string }
 type EmbedSubmittedEvent = MetaPixelSubmittedEvent
 
 type MetaPixelSubmittedEvent = {
@@ -502,6 +504,7 @@ type GtmEventPayload = {
 - Tamu (tanpa login) tidak memakai draft server: `draft=null`, `files={}`, `upgradeNotice=null`; isian disimpan di `localStorage` browser (termasuk `guest_token` acak per form). User login tetap memakai draft server.
 - Halaman publik tidak menambah field metadata otomatis; identitas pengisi (mis. nama/No. WhatsApp) dibuat manual oleh Admin sebagai field form biasa. Halaman publik memakai honeypot anti-bot serta `noindex, nofollow`.
 - Tamu yang berhasil submit diarahkan ke `/{slug}?submitted=1` (halaman sukses); user login tetap ke `submissions.show`.
+- **Sosial media global (`socialLinks`)**: tautan berasal dari `social_media_settings` (urutan Instagram, TikTok, Facebook, YouTube, LinkedIn; hanya platform yang URL-nya terisi). Ditampilkan di footer halaman form mandiri (termasuk halaman sukses standalone) dan sebagai CTA sekunder di layar sukses setelah submit; seluruh tautan memakai `target="_blank"` + `rel="noopener noreferrer"`. Di mode embed (`?embed=1`) `socialLinks` selalu `[]` sehingga footer/CTA tidak dirender. Perubahan pengaturan berlaku langsung untuk semua form tanpa publish ulang dan tidak tersimpan di schema/versi.
 - **Pengalihan tombol Kirim (`settings.submitRedirectEnabled` / `settings.submitRedirectUrl`)**: link statis diatur Admin (mis. `https://wa.me/628123456789?text=Halo%20saya`, hanya `https://` valid maks 2048, tanpa placeholder jawaban). Jika aktif, setelah submit sukses link dibuka di **tab baru** untuk semua pengisi (tamu, user login, maupun mode embed); tab form asal tetap menampilkan halaman sukses/detail submission sehingga event GTM/Meta Pixel dan halaman sukses tidak hilang. Frontend membuka tab kosong secara sinkron saat tombol konfirmasi Kirim diklik lalu mengarahkannya ke link setelah server sukses (menghindari popup blocker); bila tab diblokir, halaman sukses standalone/embed menampilkan tombol **Buka Tautan**. Reload halaman sukses tidak membuka tab baru otomatis. Validasi publish menolak `submitRedirectEnabled=true` tanpa URL `https://` valid; URL tidak pernah dijalankan jika bukan `https://`.
 - **Google Tag Manager**: hanya untuk form `published` dengan `gtm_enabled=true` dan `gtm_container_id` valid, serta **hanya untuk pengunjung tamu (tanpa login)**. Snippet resmi GTM (`<script>` di `<head>` + `<noscript>` di awal `<body>`) dirender server-side dari prop `gtm` dan tidak pernah dimuat di builder, preview, daftar form internal, submission internal, login, atau untuk user yang login. Event `Almira.FormPageView` dipush ke `dataLayer` sekali saat halaman form normal terbuka (bukan pada `?submitted=1`); `Almira.FormSubmitted` hanya disimpan sebagai flash sesi saat `SubmissionService::submit` mengembalikan `status=created` untuk tamu dan GTM aktif, lalu dikonsumsi sekali oleh `GET /{slug}?submitted=1`. Event tidak dikirim saat validasi gagal, retry idempotent (`existing`), reload halaman sukses, atau submit/edit oleh user login. Payload hanya `event`, `event_id`, `form_id`, `form_slug`, `form_name`, `page_url` (tanpa jawaban/PII). Halaman sukses tetap memuat container GTM agar event submitted dapat diproses.
 - **Meta Pixel**: aturan pemuatan sama seperti GTM (form `published`, `meta_pixel_enabled=true`, `meta_pixel_id` valid `^[0-9]{10,20}$`, hanya tamu; null untuk user login). Base code resmi Meta Pixel (`connect.facebook.net/en_US/fbevents.js`) dirender server-side di `<head>` dengan `fbq('init', PIXEL_ID)` saja; `<noscript>` image PageView dan `fbq('track', 'PageView')` hanya dipicu di halaman form normal (bukan `?submitted=1`). Event submit yang dipanggil mengikuti pilihan `meta_pixel_submit_event` per form: default custom `Almira.FormSubmitted` via `fbq('trackCustom', 'Almira.FormSubmitted', {form_id, form_slug, form_name}, {eventID: event_id})`, atau event standar Meta via `fbq('track', submit_event, {form_id, form_slug, form_name}, {eventID: event_id})` (Opsi B: `ViewContent`, `AddToCart`, `InitiateCheckout`, `AddCustomerInfo`, `AddPaymentInfo`, `Purchase`, `AddToWishlist`, `Lead`, `CompleteRegistration`, `Contact`, `CustomizeProduct`, `Donate`, `FindLocation`, `Schedule`, `Search`, `StartTrial`, `Subscribe`). Event dikirim sekali dari flash sesi saat submission tamu baru (`status=created`) berhasil; tidak dikirim saat validasi gagal, retry idempotent, reload halaman sukses, edit, atau submit user login. Payload non-PII tanpa jawaban/nama/email/HP/file. GTM dan Meta Pixel boleh aktif bersamaan; halaman sukses tetap memuat base code Pixel untuk memproses event submit tanpa PageView tambahan. `PageView` tetap dikirim terpisah saat halaman normal dibuka (tidak dapat dipilih sebagai event submit).
@@ -1098,6 +1101,31 @@ Inertia, permission `n8n.manage`. Delivery harus milik `{form}` (selain itu 404)
 - Hasil: 2xx → `sent` (`sent_at` terisi, `error_message=null`); 408/429/5xx/timeout/koneksi → retryable (status `failed`, `attempts` bertambah, exception dilempar untuk retry sampai batas tries); 4xx lain → gagal permanen `failed`; `sent`/`cancelled` tidak dikirim ulang. Jika integrasi nonaktif atau konfigurasi tidak lengkap saat job berjalan, delivery `pending`/`failed` diubah menjadi `cancelled` dengan pesan aman (`"Integrasi n8n dinonaktifkan."` / `"Konfigurasi webhook n8n belum lengkap."`) tanpa memanggil n8n. Kegagalan n8n tidak pernah membatalkan submission.
 - Menghapus form menghapus `n8n_deliveries` via cascade; tidak ada payload jawaban di tabel log/activity.
 
+## 6H. Admin - sosial media global
+
+Semua route memakai prefix `/admin`, middleware `auth` + user aktif, dan permission `social_media.manage` (grup Administrasi; default hanya Admin; dapat diberikan ke role kustom). User tanpa permission → 403. Pengaturan bersifat global (bukan per form), tidak masuk schema/versi form, dan disimpan di tabel singleton `social_media_settings`.
+
+### `GET /admin/settings/social-media` - `admin.settings.social-media.edit`
+
+Halaman: `admin/settings/social-media`. Props:
+
+```ts
+props = {
+  socialMedia: {
+    instagram_url: string | null;
+    tiktok_url: string | null;
+    facebook_url: string | null;
+    youtube_url: string | null;
+    linkedin_url: string | null;
+    updated_at: string | null; // ISO 8601 UTC; null bila baris belum pernah diperbarui
+  };
+};
+```
+
+### `PUT /admin/settings/social-media` - `admin.settings.social-media.update`
+
+Inertia, permission `social_media.manage`. Body `{ instagram_url?, tiktok_url?, facebook_url?, youtube_url?, linkedin_url? }` masing-masing string nullable maks 2048. Nilai di-trim; string kosong/null disimpan sebagai `null` (ikon platform tidak ditampilkan). URL yang terisi wajib URL `https://` publik valid tanpa spasi/userinfo, menolak `http://`, `localhost`, IP privat/reserved; error validasi dikembalikan pada field terkait (`errors.<field>`) tanpa mengubah data. Sukses menyimpan baris singleton (mengisi `updated_by`), mencatat activity log `social_media_updated` dengan metadata aman `{configured_platforms: string[], configured_count: number}` (tanpa URL), lalu redirect ke halaman edit dengan `flash.success = "Tautan sosial media disimpan."`. Perubahan langsung berlaku untuk semua form tanpa publish ulang.
+
 ## 7. Admin - pengguna, role, dan undangan
 
 Semua route di bagian ini memakai prefix `/admin` dan middleware `auth`, user aktif, serta permission grup (`users.manage` untuk pengguna/undangan, `roles.manage` untuk role). User tanpa permission → 403.
@@ -1330,6 +1358,9 @@ admin.forms.n8n.update
 admin.forms.n8n.test
 admin.forms.n8n.secret
 admin.forms.n8n.resend
+
+admin.settings.social-media.edit
+admin.settings.social-media.update
 
 forms.embed.submit
 files.embed.store

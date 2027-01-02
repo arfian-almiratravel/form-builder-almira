@@ -15,6 +15,7 @@ use App\Http\Controllers\Admin\FormTemplateController;
 use App\Http\Controllers\Admin\GoogleOAuthController;
 use App\Http\Controllers\Admin\GooglePickerController;
 use App\Http\Controllers\Admin\RoleController;
+use App\Http\Controllers\Admin\SocialMediaSettingController;
 use App\Http\Controllers\Admin\TelegramBotController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\FileController;
@@ -323,6 +324,13 @@ Route::middleware(['auth', 'can:access-admin'])->prefix('admin')->group(function
 
     Route::middleware('can:history.view')->group(function () {
         Route::get('/history', [ActivityHistoryController::class, 'index'])->name('admin.history.index');
+    });
+
+    Route::middleware('can:social_media.manage')->group(function () {
+        Route::get('/settings/social-media', [SocialMediaSettingController::class, 'edit'])
+            ->name('admin.settings.social-media.edit');
+        Route::put('/settings/social-media', [SocialMediaSettingController::class, 'update'])
+            ->name('admin.settings.social-media.update');
     });
 });
 

@@ -42,6 +42,32 @@ export type MetaPixelSubmittedEvent = {
     form_name: string;
 };
 
+export type SocialPlatform =
+    | 'instagram'
+    | 'tiktok'
+    | 'facebook'
+    | 'youtube'
+    | 'linkedin';
+
+export type SocialLink = {
+    platform: SocialPlatform;
+    label: string;
+    url: string;
+};
+
+export type AdminSocialMediaSettings = {
+    instagram_url: string | null;
+    tiktok_url: string | null;
+    facebook_url: string | null;
+    youtube_url: string | null;
+    linkedin_url: string | null;
+    updated_at: string | null;
+};
+
+export type AdminSocialMediaSettingsProps = {
+    socialMedia: AdminSocialMediaSettings;
+};
+
 export type EmbedSubmittedEvent = MetaPixelSubmittedEvent;
 
 export type FormFillEmbed = {
@@ -65,6 +91,7 @@ export type FormFillProps = {
     files: Record<string, FileMeta>;
     upgradeNotice: string | null;
     submitted: boolean;
+    socialLinks: SocialLink[];
     gtm: FormFillGtm | null;
     metaPixel: FormFillMetaPixel | null;
     embed: FormFillEmbed | null;

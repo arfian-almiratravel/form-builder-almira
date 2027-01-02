@@ -75,6 +75,7 @@ class PermissionEnforcementTest extends T05TestCase
             'manageMetaPixel',
             'manageTelegram',
             'manageN8n',
+            'manageSocialMedia',
             'viewHistory',
         ];
 
@@ -153,6 +154,7 @@ class PermissionEnforcementTest extends T05TestCase
                 'manageMetaPixel',
                 'manageTelegram',
                 'manageN8n',
+                'manageSocialMedia',
                 'viewHistory',
             ]),
             Role::SLUG_CS => $this->expectedCan([
@@ -224,6 +226,10 @@ class PermissionEnforcementTest extends T05TestCase
         $this->actingAs($cs)->get(route('admin.users.index'))->assertForbidden();
         $this->actingAs($cs)->get(route('admin.roles.index'))->assertForbidden();
         $this->actingAs($cs)->get(route('admin.history.index'))->assertForbidden();
+        $this->actingAs($cs)->get(route('admin.settings.social-media.edit'))->assertForbidden();
+        $this->actingAs($cs)
+            ->put(route('admin.settings.social-media.update'), ['instagram_url' => 'https://www.instagram.com/contoh/'])
+            ->assertForbidden();
         $this->actingAs($cs)->get(route('admin.forms.google-sheet.edit', $form))->assertForbidden();
         $this->actingAs($cs)->get(route('admin.forms.google-tag-manager.edit', $form))->assertForbidden();
         $this->actingAs($cs)->get(route('admin.forms.meta-pixel.edit', $form))->assertForbidden();
@@ -253,6 +259,7 @@ class PermissionEnforcementTest extends T05TestCase
         $this->actingAs($formsManager)->get(route('admin.users.index'))->assertForbidden();
         $this->actingAs($formsManager)->get(route('admin.roles.index'))->assertForbidden();
         $this->actingAs($formsManager)->get(route('admin.history.index'))->assertForbidden();
+        $this->actingAs($formsManager)->get(route('admin.settings.social-media.edit'))->assertForbidden();
         $this->actingAs($formsManager)->get(route('admin.forms.google-sheet.edit', $form))->assertForbidden();
         $this->actingAs($formsManager)->get(route('admin.forms.google-tag-manager.edit', $form))->assertForbidden();
         $this->actingAs($formsManager)->get(route('admin.forms.meta-pixel.edit', $form))->assertForbidden();
@@ -374,6 +381,22 @@ class PermissionEnforcementTest extends T05TestCase
             );
         $this->actingAs($historyViewer)->get(route('admin.forms.index'))->assertForbidden();
         $this->actingAs($historyViewer)->get(route('admin.users.index'))->assertForbidden();
+        $this->actingAs($historyViewer)->get(route('admin.settings.social-media.edit'))->assertForbidden();
+
+        $socialRole = $this->makeCustomRole('Pengelola Sosial Media', [
+            PermissionCatalog::SOCIAL_MEDIA_MANAGE,
+        ]);
+        $socialManager = $this->makeUserWithRoleId($socialRole->id, 'Pengelola Sosial Media', 'social.manager@example.test');
+
+        $this->actingAs($socialManager)
+            ->get(route('admin.settings.social-media.edit'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('admin/settings/social-media')
+                ->where('auth.can.manageSocialMedia', true)
+            );
+        $this->actingAs($socialManager)->get(route('admin.forms.index'))->assertForbidden();
+        $this->actingAs($socialManager)->get(route('admin.integrations.telegram.edit'))->assertForbidden();
     }
 
     public function test_submission_permissions_control_access_and_policies(): void

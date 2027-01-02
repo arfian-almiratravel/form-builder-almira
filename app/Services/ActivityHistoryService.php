@@ -94,6 +94,7 @@ final class ActivityHistoryService
         'telegram_bot_deleted' => 'Menghapus bot Telegram',
         'form_telegram_updated' => 'Memperbarui integrasi Telegram',
         'form_n8n_updated' => 'Memperbarui integrasi n8n',
+        'social_media_updated' => 'Memperbarui sosial media',
         'two_factor_enabled' => 'Mengaktifkan 2FA',
         'two_factor_switched' => 'Mengganti metode 2FA',
         'two_factor_disabled' => 'Menonaktifkan 2FA',
@@ -423,6 +424,9 @@ final class ActivityHistoryService
             'telegram_bot_deleted' => $this->telegramBotDeletedSummary($metadata),
             'form_telegram_updated' => $this->formTelegramUpdatedSummary($metadata),
             'form_n8n_updated' => $this->formN8nUpdatedSummary($metadata),
+            'social_media_updated' => ($count = $this->metadataInt($metadata, 'configured_count')) !== null
+                ? "Tautan sosial media diperbarui ({$count} platform aktif)."
+                : 'Tautan sosial media diperbarui.',
             'two_factor_enabled' => $this->twoFactorSummary('2FA diaktifkan', $metadata),
             'two_factor_switched' => $this->twoFactorSummary('Metode 2FA diganti ke', $metadata, true),
             'two_factor_disabled' => '2FA dinonaktifkan.',

@@ -6,6 +6,7 @@ import {
     History,
     LayoutGrid,
     Settings2,
+    Share2,
     ShieldCheck,
     Tags,
     Users,
@@ -89,6 +90,14 @@ export function AppSidebar() {
             title: 'Role & Akses',
             href: '/admin/roles',
             icon: ShieldCheck,
+        });
+    }
+
+    if (auth.can.manageSocialMedia) {
+        adminNavItems.push({
+            title: 'Sosial Media',
+            href: '/admin/settings/social-media',
+            icon: Share2,
         });
     }
 

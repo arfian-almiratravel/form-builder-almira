@@ -5,6 +5,7 @@ import type { CSSProperties } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/app/confirm-dialog';
 import { FormRenderer } from '@/components/form-renderer/form-renderer';
+import { SocialLinks } from '@/components/social-links';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { computeVisibility } from '@/lib/conditional-logic';
 import {
@@ -367,6 +368,7 @@ export default function FormFill({
     files,
     upgradeNotice,
     submitted,
+    socialLinks,
     gtm,
     metaPixel,
     embed,
@@ -1341,6 +1343,28 @@ export default function FormFill({
                                         Jika tab baru tidak terbuka otomatis,
                                         klik tombol di atas.
                                     </p>
+                                </div>
+                            )}
+                            {!isEmbed && socialLinks.length > 0 && (
+                                <div
+                                    className="mt-6 border-t pt-5"
+                                    style={{
+                                        borderColor:
+                                            'color-mix(in srgb, var(--form-text) 14%, transparent)',
+                                    }}
+                                >
+                                    <p className="text-sm font-semibold">
+                                        Ikuti info terbaru Almira Travel
+                                    </p>
+                                    <p className="mt-1 text-xs opacity-75">
+                                        Dapatkan informasi paket, jadwal, dan
+                                        promo terbaru.
+                                    </p>
+                                    <SocialLinks
+                                        links={socialLinks}
+                                        variant="success"
+                                        className="mt-3"
+                                    />
                                 </div>
                             )}
                         </div>

@@ -36,6 +36,7 @@ export type AuthCan = {
     manageMetaPixel: boolean;
     manageTelegram: boolean;
     manageN8n: boolean;
+    manageSocialMedia: boolean;
     viewHistory: boolean;
 };
 
