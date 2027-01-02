@@ -1,8 +1,10 @@
 import { useMemo } from 'react';
 import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { Info, Upload } from 'lucide-react';
+import { SocialLinks } from '@/components/social-links';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { contrastTextColor } from '@/lib/color';
 import { computeVisibility, isValueEmpty } from '@/lib/conditional-logic';
 import { answersWithDefaults } from '@/lib/form-answers';
 import { formatCurrency, formatNumber } from '@/lib/format';
@@ -24,6 +26,7 @@ import type {
     FormField,
     FormSchema,
     FormSection,
+    SocialLink,
 } from '@/types';
 
 export type FormRendererMode = 'fill' | 'edit' | 'preview';
@@ -40,6 +43,7 @@ export type FormRendererProps = {
     submissionId?: number | null;
     guestToken?: string | null;
     embed?: boolean;
+    socialLinks?: SocialLink[];
     beforeSections?: ReactNode;
     actions?: ReactNode;
     onChange?: (fieldId: string, value: AnswerValue) => void;
@@ -55,29 +59,6 @@ const MIME_LABELS: Record<string, string> = {
     'image/webp': 'WebP',
     'application/pdf': 'PDF',
 };
-
-function contrastTextColor(hex: string | undefined): string {
-    if (!hex || !/^#[0-9a-fA-F]{6}$/.test(hex)) {
-        return '#ffffff';
-    }
-
-    const toLinear = (channel: number): number => {
-        const normalized = channel / 255;
-
-        return normalized <= 0.03928
-            ? normalized / 12.92
-            : ((normalized + 0.055) / 1.055) ** 2.4;
-    };
-
-    const r = toLinear(Number.parseInt(hex.slice(1, 3), 16));
-    const g = toLinear(Number.parseInt(hex.slice(3, 5), 16));
-    const b = toLinear(Number.parseInt(hex.slice(5, 7), 16));
-    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    const whiteContrast = 1.05 / (luminance + 0.05);
-    const darkContrast = (luminance + 0.05) / (0.012 + 0.05);
-
-    return whiteContrast >= darkContrast ? '#ffffff' : '#111827';
-}
 
 function asText(value: AnswerValue | undefined): string {
     if (value === null || value === undefined) {
@@ -121,6 +102,7 @@ export function FormRenderer({
     submissionId = null,
     guestToken = null,
     embed = false,
+    socialLinks = [],
     beforeSections,
     actions,
     onChange,
@@ -334,9 +316,13 @@ export function FormRenderer({
                 </form>
             </div>
 
-            {footerText !== '' && (
+            {(footerText !== '' || socialLinks.length > 0) && (
                 <footer
-                    className="mt-auto w-full px-4 py-4 text-center text-sm"
+                    className={`mt-auto flex w-full flex-col items-center gap-3 px-4 py-4 text-center text-sm sm:flex-row sm:px-6 sm:text-left ${
+                        footerText === ''
+                            ? 'sm:justify-end'
+                            : 'sm:justify-between'
+                    }`}
                     style={{
                         backgroundColor: 'var(--form-footer-bg)',
                         color: contrastTextColor(
@@ -344,7 +330,10 @@ export function FormRenderer({
                         ),
                     }}
                 >
-                    <p>{footerText}</p>
+                    {footerText !== '' && <p>{footerText}</p>}
+                    {socialLinks.length > 0 && (
+                        <SocialLinks links={socialLinks} variant="onColor" />
+                    )}
                 </footer>
             )}
         </div>

@@ -38,26 +38,26 @@ export function SocialPlatformIcon({
 
 type SocialLinksProps = {
     links: SocialLink[];
-    variant?: 'footer' | 'success';
+    variant?: 'default' | 'onColor';
     className?: string;
 };
 
 export function SocialLinks({
     links,
-    variant = 'footer',
+    variant = 'default',
     className,
 }: SocialLinksProps) {
     if (links.length === 0) {
         return null;
     }
 
-    const isSuccess = variant === 'success';
+    const isOnColor = variant === 'onColor';
 
     return (
         <ul
             className={cn(
                 'flex flex-wrap items-center gap-2',
-                isSuccess && 'justify-center',
+                isOnColor && 'justify-center',
                 className,
             )}
             aria-label="Sosial media Almira Travel"
@@ -72,15 +72,15 @@ export function SocialLinks({
                         title={link.label}
                         className={cn(
                             'inline-flex size-9 items-center justify-center rounded-full border transition-colors outline-none focus-visible:ring-2 focus-visible:ring-offset-2',
-                            isSuccess
-                                ? 'border text-current hover:opacity-80 focus-visible:ring-[var(--form-primary)] focus-visible:ring-offset-[var(--form-surface)]'
+                            isOnColor
+                                ? 'border text-current hover:opacity-80 focus-visible:ring-current focus-visible:ring-offset-[var(--form-footer-bg)]'
                                 : 'border-border bg-background text-foreground hover:bg-primary hover:text-primary-foreground focus-visible:ring-ring focus-visible:ring-offset-background',
                         )}
                         style={
-                            isSuccess
+                            isOnColor
                                 ? {
                                       borderColor:
-                                          'color-mix(in srgb, currentColor 25%, transparent)',
+                                          'color-mix(in srgb, currentColor 30%, transparent)',
                                   }
                                 : undefined
                         }

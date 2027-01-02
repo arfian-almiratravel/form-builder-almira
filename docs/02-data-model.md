@@ -424,21 +424,21 @@ Aturan n8n:
 
 Tautan akun sosial media resmi Almira Travel yang tampil global di halaman form publik. Satu baris singleton (dibuat oleh migration dengan tautan awal resmi; tidak disalin ke schema/versi form dan tidak memengaruhi submission).
 
-| Kolom | Tipe | Aturan |
-| ----- | ---- | ------ |
-| `id` | bigint unsigned PK | |
-| `instagram_url` | varchar(2048) nullable | URL `https://` publik valid; kosong/null = ikon tidak ditampilkan |
-| `tiktok_url` | varchar(2048) nullable | URL `https://` publik valid; kosong/null = ikon tidak ditampilkan |
-| `facebook_url` | varchar(2048) nullable | URL `https://` publik valid; kosong/null = ikon tidak ditampilkan |
-| `youtube_url` | varchar(2048) nullable | URL `https://` publik valid; kosong/null = ikon tidak ditampilkan |
-| `linkedin_url` | varchar(2048) nullable | URL `https://` publik valid; kosong/null = ikon tidak ditampilkan |
-| `updated_by` | FK `users.id` nullable, nullOnDelete | Admin terakhir yang menyimpan pengaturan |
-| `created_at`, `updated_at` | timestamp | |
+| Kolom                      | Tipe                                 | Aturan                                                            |
+| -------------------------- | ------------------------------------ | ----------------------------------------------------------------- |
+| `id`                       | bigint unsigned PK                   |                                                                   |
+| `instagram_url`            | varchar(2048) nullable               | URL `https://` publik valid; kosong/null = ikon tidak ditampilkan |
+| `tiktok_url`               | varchar(2048) nullable               | URL `https://` publik valid; kosong/null = ikon tidak ditampilkan |
+| `facebook_url`             | varchar(2048) nullable               | URL `https://` publik valid; kosong/null = ikon tidak ditampilkan |
+| `youtube_url`              | varchar(2048) nullable               | URL `https://` publik valid; kosong/null = ikon tidak ditampilkan |
+| `linkedin_url`             | varchar(2048) nullable               | URL `https://` publik valid; kosong/null = ikon tidak ditampilkan |
+| `updated_by`               | FK `users.id` nullable, nullOnDelete | Admin terakhir yang menyimpan pengaturan                          |
+| `created_at`, `updated_at` | timestamp                            |                                                                   |
 
 Aturan sosial media:
 
 - Urutan tampilan platform: Instagram, TikTok, Facebook, YouTube, LinkedIn. Hanya platform dengan URL terisi yang dikirim/ditampilkan; tautan dibuka di tab baru dengan `rel="noopener noreferrer"`.
-- Tampil di footer halaman form mandiri (`GET /{slug}`) dan sebagai CTA sekunder di layar sukses setelah submit. Tidak ditampilkan pada mode embed (`?embed=1`) karena landing page induk sudah memiliki footer sendiri.
+- Tampil di sisi kanan footer form (bar footer `settings.footer` yang sama dengan teks `PT. Almira Berkah Abadi`, memakai warna latar dan warna teks kontras footer) pada halaman form mandiri (`GET /{slug}`), dengan layout flex teks kiri–ikon kanan. Bila teks footer kosong tetapi ada URL aktif, footer tetap dirender dengan ikon di kanan. Tampil juga sebagai bar footer di layar sukses setelah submit. Tidak ditampilkan pada mode embed (`?embed=1`) karena landing page induk sudah memiliki footer sendiri.
 - Validasi URL memakai aturan `https://` publik yang sama dengan webhook n8n: maksimal 2048 karakter, tanpa spasi/userinfo, menolak `http://`, `localhost`, IP privat/reserved. String kosong dinormalisasi menjadi `null`.
 - Permission `social_media.manage` (grup Administrasi; default hanya Admin; dapat diberikan ke role kustom). Perubahan mencatat activity log `social_media_updated` dengan metadata aman `{configured_platforms, configured_count}` tanpa URL.
 

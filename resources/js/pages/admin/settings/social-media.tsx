@@ -6,6 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { contrastTextColor } from '@/lib/color';
 import { formatDateTime } from '@/lib/format';
 import type {
     AdminSocialMediaSettingsProps,
@@ -114,10 +115,11 @@ export default function AdminSocialMediaSettings({
                     <AlertTitle>Informasi</AlertTitle>
                     <AlertDescription className="space-y-1">
                         <p>
-                            Tautan tampil di footer halaman form mandiri{' '}
-                            <code>/{'{slug}'}</code> dan layar sukses setelah
-                            pengiriman. Tautan tidak ditampilkan pada form yang
-                            di-embed ke halaman lain.
+                            Tautan tampil di sisi kanan footer form (bar warna
+                            footer) pada halaman form mandiri{' '}
+                            <code>/{'{slug}'}</code> dan bar footer di layar
+                            sukses setelah pengiriman. Tautan tidak ditampilkan
+                            pada form yang di-embed ke halaman lain.
                         </p>
                         <p>
                             Perubahan langsung berlaku untuk semua form tanpa
@@ -238,28 +240,37 @@ export default function AdminSocialMediaSettings({
                             Pratinjau footer
                         </h2>
                         <p className="text-sm text-muted-foreground">
-                            Ikon yang akan tampil di halaman form mandiri sesuai
-                            URL yang sedang diisi.
+                            Ikon tampil di sisi kanan footer form (mengikuti
+                            teks dan warna footer masing-masing form) sesuai URL
+                            yang sedang diisi.
                         </p>
                     </div>
-                    {previewLinks.length > 0 ? (
-                        <div className="rounded-lg border border-border bg-background px-4 py-4">
-                            <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
-                                <div className="space-y-0.5 text-center sm:text-left">
-                                    <p className="text-sm font-semibold text-foreground">
-                                        Ikuti Almira Travel
-                                    </p>
-                                    <p className="text-xs text-muted-foreground">
-                                        Info paket, jadwal, dan promo terbaru.
-                                    </p>
-                                </div>
-                                <SocialLinks links={previewLinks} />
-                            </div>
+                    <div className="overflow-hidden rounded-lg border border-border">
+                        <div className="bg-muted/40 px-4 py-3 text-xs text-muted-foreground">
+                            Area isi form
                         </div>
-                    ) : (
-                        <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-                            Belum ada URL yang diisi. Footer sosial media tidak
-                            akan ditampilkan di halaman publik.
+                        <div
+                            className="flex flex-col items-center justify-between gap-3 px-4 py-4 text-center text-sm sm:flex-row sm:text-left"
+                            style={{
+                                backgroundColor: '#e87722',
+                                color: contrastTextColor('#e87722'),
+                            }}
+                        >
+                            <p className="font-medium">
+                                PT. Almira Berkah Abadi
+                            </p>
+                            {previewLinks.length > 0 && (
+                                <SocialLinks
+                                    links={previewLinks}
+                                    variant="onColor"
+                                />
+                            )}
+                        </div>
+                    </div>
+                    {previewLinks.length === 0 && (
+                        <p className="rounded-lg border border-dashed border-border px-4 py-4 text-center text-sm text-muted-foreground">
+                            Belum ada URL yang diisi. Footer form tetap tampil
+                            tanpa ikon sosial media.
                         </p>
                     )}
                 </section>

@@ -7,6 +7,7 @@ import { ConfirmDialog } from '@/components/app/confirm-dialog';
 import { FormRenderer } from '@/components/form-renderer/form-renderer';
 import { SocialLinks } from '@/components/social-links';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { contrastTextColor } from '@/lib/color';
 import { computeVisibility } from '@/lib/conditional-logic';
 import {
     answerableFieldList,
@@ -375,6 +376,10 @@ export default function FormFill({
 }: FormFillProps) {
     const schema = version.schema;
     const settings = useMemo(() => settingsFromSchema(schema), [schema]);
+    const footerText =
+        typeof settings.footer.text === 'string'
+            ? settings.footer.text.trim()
+            : '';
     const submitRedirectUrl = useMemo(() => {
         if (settings.submitRedirectEnabled !== true) {
             return null;
@@ -1305,67 +1310,77 @@ export default function FormFill({
                 >
                     <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col items-center justify-center px-4 py-10 sm:px-6">
                         <div
-                            className="w-full rounded-[14px] border p-6 text-center shadow-xs sm:p-10"
+                            className="w-full overflow-hidden rounded-[14px] border text-center shadow-xs"
                             style={{
                                 backgroundColor: 'var(--form-surface)',
                                 borderColor:
                                     'color-mix(in srgb, var(--form-text) 14%, transparent)',
                             }}
                         >
-                            <CheckCircle2
-                                className="mx-auto size-12"
-                                style={{ color: 'var(--form-primary)' }}
-                                aria-hidden="true"
-                            />
-                            <h1 className="mt-4 text-2xl font-semibold tracking-tight">
-                                {form.name}
-                            </h1>
-                            <p className="mt-2 text-base opacity-85">
-                                {settings.successMessage ||
-                                    'Jawaban berhasil dikirim.'}
-                            </p>
-                            {submitRedirectUrl !== null && (
-                                <div className="mt-5 space-y-2">
-                                    <a
-                                        href={submitRedirectUrl}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-flex h-11 items-center justify-center rounded-lg px-5 text-sm font-semibold shadow-xs transition-opacity outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[var(--form-primary)] focus-visible:ring-offset-2"
-                                        style={{
-                                            backgroundColor:
-                                                'var(--form-primary)',
-                                            color: 'var(--form-button-text)',
-                                        }}
-                                    >
-                                        Buka Tautan
-                                    </a>
-                                    <p className="text-xs opacity-75">
-                                        Jika tab baru tidak terbuka otomatis,
-                                        klik tombol di atas.
-                                    </p>
-                                </div>
-                            )}
+                            <div className="p-6 sm:p-10">
+                                <CheckCircle2
+                                    className="mx-auto size-12"
+                                    style={{ color: 'var(--form-primary)' }}
+                                    aria-hidden="true"
+                                />
+                                <h1 className="mt-4 text-2xl font-semibold tracking-tight">
+                                    {form.name}
+                                </h1>
+                                <p className="mt-2 text-base opacity-85">
+                                    {settings.successMessage ||
+                                        'Jawaban berhasil dikirim.'}
+                                </p>
+                                {submitRedirectUrl !== null && (
+                                    <div className="mt-5 space-y-2">
+                                        <a
+                                            href={submitRedirectUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex h-11 items-center justify-center rounded-lg px-5 text-sm font-semibold shadow-xs transition-opacity outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[var(--form-primary)] focus-visible:ring-offset-2"
+                                            style={{
+                                                backgroundColor:
+                                                    'var(--form-primary)',
+                                                color: 'var(--form-button-text)',
+                                            }}
+                                        >
+                                            Buka Tautan
+                                        </a>
+                                        <p className="text-xs opacity-75">
+                                            Jika tab baru tidak terbuka
+                                            otomatis, klik tombol di atas.
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
                             {!isEmbed && socialLinks.length > 0 && (
-                                <div
-                                    className="mt-6 border-t pt-5"
+                                <footer
+                                    className="flex w-full flex-col items-center gap-3 px-4 py-4 text-center text-sm sm:flex-row sm:justify-between sm:px-6 sm:text-left"
                                     style={{
-                                        borderColor:
-                                            'color-mix(in srgb, var(--form-text) 14%, transparent)',
+                                        backgroundColor:
+                                            'var(--form-footer-bg)',
+                                        color: contrastTextColor(
+                                            settings.footer.backgroundColor,
+                                        ),
                                     }}
                                 >
-                                    <p className="text-sm font-semibold">
-                                        Ikuti info terbaru Almira Travel
-                                    </p>
-                                    <p className="mt-1 text-xs opacity-75">
-                                        Dapatkan informasi paket, jadwal, dan
-                                        promo terbaru.
-                                    </p>
+                                    <div className="space-y-0.5">
+                                        <p className="text-sm font-semibold">
+                                            {footerText !== ''
+                                                ? footerText
+                                                : 'Ikuti info terbaru Almira Travel'}
+                                        </p>
+                                        {footerText === '' && (
+                                            <p className="text-xs opacity-80">
+                                                Dapatkan informasi paket,
+                                                jadwal, dan promo terbaru.
+                                            </p>
+                                        )}
+                                    </div>
                                     <SocialLinks
                                         links={socialLinks}
-                                        variant="success"
-                                        className="mt-3"
+                                        variant="onColor"
                                     />
-                                </div>
+                                </footer>
                             )}
                         </div>
                     </div>
@@ -1452,6 +1467,7 @@ export default function FormFill({
                     formVersionId={version.id}
                     guestToken={guestToken}
                     embed={isEmbed}
+                    socialLinks={isEmbed ? [] : socialLinks}
                     beforeSections={honeypotField}
                     disabled={submitting}
                     onChange={handleChange}
