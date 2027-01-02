@@ -318,11 +318,7 @@ export function FormRenderer({
 
             {(footerText !== '' || socialLinks.length > 0) && (
                 <footer
-                    className={`mt-auto flex w-full flex-col items-center gap-3 px-4 py-4 text-center text-sm sm:flex-row sm:px-6 sm:text-left ${
-                        footerText === ''
-                            ? 'sm:justify-end'
-                            : 'sm:justify-between'
-                    }`}
+                    className="mt-auto grid w-full grid-cols-1 items-center gap-3 px-4 py-4 text-center text-sm sm:grid-cols-[1fr_auto_1fr] sm:px-6"
                     style={{
                         backgroundColor: 'var(--form-footer-bg)',
                         color: contrastTextColor(
@@ -330,9 +326,16 @@ export function FormRenderer({
                         ),
                     }}
                 >
-                    {footerText !== '' && <p>{footerText}</p>}
+                    {footerText !== '' && (
+                        <p className="sm:col-start-2">{footerText}</p>
+                    )}
                     {socialLinks.length > 0 && (
-                        <SocialLinks links={socialLinks} variant="onColor" />
+                        <div className="flex justify-center sm:col-start-3 sm:justify-end">
+                            <SocialLinks
+                                links={socialLinks}
+                                variant="onColor"
+                            />
+                        </div>
                     )}
                 </footer>
             )}

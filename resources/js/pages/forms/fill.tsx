@@ -1354,7 +1354,7 @@ export default function FormFill({
                             </div>
                             {!isEmbed && socialLinks.length > 0 && (
                                 <footer
-                                    className="flex w-full flex-col items-center gap-3 px-4 py-4 text-center text-sm sm:flex-row sm:justify-between sm:px-6 sm:text-left"
+                                    className="grid w-full grid-cols-1 items-center gap-3 px-4 py-4 text-center text-sm sm:grid-cols-[1fr_auto_1fr] sm:px-6"
                                     style={{
                                         backgroundColor:
                                             'var(--form-footer-bg)',
@@ -1363,7 +1363,7 @@ export default function FormFill({
                                         ),
                                     }}
                                 >
-                                    <div className="space-y-0.5">
+                                    <div className="space-y-0.5 sm:col-start-2">
                                         <p className="text-sm font-semibold">
                                             {footerText !== ''
                                                 ? footerText
@@ -1376,10 +1376,12 @@ export default function FormFill({
                                             </p>
                                         )}
                                     </div>
-                                    <SocialLinks
-                                        links={socialLinks}
-                                        variant="onColor"
-                                    />
+                                    <div className="flex justify-center sm:col-start-3 sm:justify-end">
+                                        <SocialLinks
+                                            links={socialLinks}
+                                            variant="onColor"
+                                        />
+                                    </div>
                                 </footer>
                             )}
                         </div>

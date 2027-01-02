@@ -250,20 +250,22 @@ export default function AdminSocialMediaSettings({
                             Area isi form
                         </div>
                         <div
-                            className="flex flex-col items-center justify-between gap-3 px-4 py-4 text-center text-sm sm:flex-row sm:text-left"
+                            className="grid grid-cols-1 items-center gap-3 px-4 py-4 text-center text-sm sm:grid-cols-[1fr_auto_1fr]"
                             style={{
                                 backgroundColor: '#e87722',
                                 color: contrastTextColor('#e87722'),
                             }}
                         >
-                            <p className="font-medium">
+                            <p className="font-medium sm:col-start-2">
                                 PT. Almira Berkah Abadi
                             </p>
                             {previewLinks.length > 0 && (
-                                <SocialLinks
-                                    links={previewLinks}
-                                    variant="onColor"
-                                />
+                                <div className="flex justify-center sm:col-start-3 sm:justify-end">
+                                    <SocialLinks
+                                        links={previewLinks}
+                                        variant="onColor"
+                                    />
+                                </div>
                             )}
                         </div>
                     </div>
