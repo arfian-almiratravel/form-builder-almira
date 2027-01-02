@@ -39,6 +39,8 @@ type SharedProps = {
             manageMetaPixel: boolean; // meta_pixel.manage
             manageTelegram: boolean; // telegram.manage
             manageN8n: boolean; // n8n.manage
+            manageSocialMedia: boolean; // social_media.manage
+            managePayment: boolean; // payment.manage
             viewHistory: boolean; // history.view
         };
     };
@@ -52,7 +54,7 @@ type SharedProps = {
 ```
 
 - RBAC berbasis database (`roles`, `permissions`, `permission_role`). Role Admin sistem selalu memiliki semua permission; role CS/Operasional/Manager dapat diubah Admin dan role kustom dapat dibuat lewat `/admin/roles`. Permission efektif dihitung dari role user dan `is_active=true`; frontend memakai `auth.can` untuk menampilkan/menyembunyikan aksi, backend menegakkan Gate/middleware `can:<permission>` dan Policy di setiap route admin/submission/file.
-- Area `/admin/*` memerlukan `auth` + `can:access-admin` (salah satu permission area admin) lalu middleware permission per grup: `forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `google_sheets.manage`, `google_tag_manager.manage`, `meta_pixel.manage`, `telegram.manage`, `n8n.manage`, `users.manage`, `roles.manage`, `history.view`. Route submission memakai `submissions.view`/`submissions.delete` (`view-submissions`), `submissions.export`, `submissions.edit`, `submissions.delete`; import data memakai `submissions.import`.
+- Area `/admin/*` memerlukan `auth` + `can:access-admin` (salah satu permission area admin) lalu middleware permission per grup: `forms.manage`, `forms.publish`, `forms.categories.manage`, `forms.templates.manage`, `google_sheets.manage`, `google_tag_manager.manage`, `meta_pixel.manage`, `telegram.manage`, `n8n.manage`, `social_media.manage`, `payment.manage`, `users.manage`, `roles.manage`, `history.view`. Route submission memakai `submissions.view`/`submissions.delete` (`view-submissions`), `submissions.export`, `submissions.edit`, `submissions.delete`; import data memakai `submissions.import`.
 - Default role: Admin (semua), CS (`submissions.view`, `submissions.export`, `submissions.edit`), Operasional (`forms.manage`, `forms.publish`, `submissions.view`, `submissions.export`, `submissions.edit`, `submissions.delete`), Manager (permission Operasional + `forms.categories.manage`, `forms.templates.manage`, `history.view`).
 - Halaman `/submissions` dan `/forms/{form}/submissions` dapat diakses jika user punya `submissions.view` atau `submissions.delete`; filter `trashed` dan aksi hapus/restore khusus `submissions.delete`; edit khusus `submissions.edit`; export khusus `submissions.export`. Tombol **Import Data** di `/submissions` dan item sidebar hanya tampil jika `auth.can.importSubmissions`; halaman `/submissions/import*` khusus permission `submissions.import` (tidak memerlukan `submissions.view`).
 - Status pencatatan **Belum Dicatat / Sudah Dicatat** bersifat global per submission: `submissions.recorded_at=null` berarti Belum Dicatat (default submission baru), `recorded_at` terisi + `recorded_by` berarti Sudah Dicatat. Semua user aktif dengan `submissions.view` atau `submissions.delete` dapat mengubah status lewat `PATCH /submissions/{submission}/recording`; semua user melihat status yang sama. Badge `submissionUnrecordedCount` adalah jumlah submission aktif (tidak terhapus) berstatus Belum Dicatat dan ditampilkan di menu **Semua Submission**; guest/tanpa akses menerima 0. Membuka detail/edit tidak mengubah status; edit tidak mengubah status; soft delete/restore mempertahankan status dan submission terhapus tidak dihitung di badge. Data lama saat migration dianggap Sudah Dicatat (baseline `recorded_at = submitted_at`, `recorded_by = null`). Fitur `submission_reads`/`submissions_new_since` lama sudah dihapus.
@@ -345,11 +347,12 @@ props = {
   form: { id: number; slug: string; name: string }
   version: { id: number; version_no: number; status: 'draft'; schema: FormSchema }
   assets: Array<{ id: number; url: string; name: string; mime_type: string; size_bytes: number }>
+  paymentInfo: PaymentInfo
   preview: true
 }
 ```
 
-Preview tidak membuat draft/submission, tidak mengirim email, dan menonaktifkan upload file (tampilkan keterangan bahwa upload hanya tersedia saat mengisi form).
+Preview tidak membuat draft/submission, tidak mengirim email, dan menonaktifkan upload file (tampilkan keterangan bahwa upload hanya tersedia saat mengisi form). Blok `payment_info` memakai `paymentInfo` global dan menampilkan placeholder di mode preview bila rekening dan panduan kosong.
 
 ### `POST /admin/forms/{form}/assets` — `admin.forms.assets.store`
 
@@ -456,6 +459,7 @@ props = {
   upgradeNotice: string | null      // terisi jika draft dimigrasikan ke versi baru
   submitted: boolean                // true saat ?submitted=1 (halaman sukses)
   socialLinks: SocialLink[]         // tautan sosial media global aktif; [] di mode embed atau bila tidak ada platform terisi
+  paymentInfo: PaymentInfo          // rekening dan panduan pembayaran global; selalu dikirim (termasuk mode embed)
   gtm: {                            // null jika GTM form nonaktif/tidak valid atau user login (bukan tamu)
     enabled: boolean
     container_id: string            // format GTM-XXXXXXX
@@ -476,6 +480,8 @@ props = {
 }
 
 type SocialLink = { platform: 'instagram' | 'tiktok' | 'facebook' | 'youtube' | 'linkedin'; label: string; url: string }
+type PaymentAccount = { bank: string; branch: string | null; currency: 'IDR' | 'USD' | null; account_number: string; account_holder: string }
+type PaymentInfo = { accounts: PaymentAccount[]; guide: string | null }
 type EmbedSubmittedEvent = MetaPixelSubmittedEvent
 
 type MetaPixelSubmittedEvent = {
@@ -504,6 +510,7 @@ type GtmEventPayload = {
 - Tamu (tanpa login) tidak memakai draft server: `draft=null`, `files={}`, `upgradeNotice=null`; isian disimpan di `localStorage` browser (termasuk `guest_token` acak per form). User login tetap memakai draft server.
 - Halaman publik tidak menambah field metadata otomatis; identitas pengisi (mis. nama/No. WhatsApp) dibuat manual oleh Admin sebagai field form biasa. Halaman publik memakai honeypot anti-bot serta `noindex, nofollow`.
 - Tamu yang berhasil submit diarahkan ke `/{slug}?submitted=1` (halaman sukses); user login tetap ke `submissions.show`.
+- **Informasi pembayaran global (`paymentInfo`)**: berasal dari `payment_settings` dan selalu dikirim di halaman form (standalone, embed, preview, dan edit submission) dalam bentuk `{accounts, guide}`. Blok presentasi `payment_info` dirender sebagai kartu rekening (bank + cabang + mata uang, nomor rekening dengan tombol salin, nama pemilik) dan accordion **Panduan Pembayaran** bila `guide` terisi. Bila `accounts` kosong dan `guide` null, blok disembunyikan di halaman publik (termasuk embed); di preview/builder ditampilkan placeholder. Blok ini bukan field answerable sehingga tidak masuk jawaban/revisi/export/import/conditional logic dan perubahannya tidak memerlukan publish ulang.
 - **Sosial media global (`socialLinks`)**: tautan berasal dari `social_media_settings` (urutan Instagram, TikTok, Facebook, YouTube, LinkedIn; hanya platform yang URL-nya terisi). Ditampilkan di sisi kanan footer form (bar footer `settings.footer`, teks footer tetap di tengah dan ikon di pojok kanan memakai grid 3 kolom, warna latar dan warna teks kontras footer) pada halaman form mandiri, serta sebagai bar footer yang sama di layar sukses standalone setelah submit; seluruh tautan memakai `target="_blank"` + `rel="noopener noreferrer"`. Bila teks footer kosong tetapi ada URL aktif, footer tetap dirender dengan ikon di kanan; bila semua URL kosong ikon tidak dirender dan footer form tetap tampil seperti biasa. Di mode embed (`?embed=1`) `socialLinks` selalu `[]` sehingga ikon/bar sosial media tidak dirender. Perubahan pengaturan berlaku langsung untuk semua form tanpa publish ulang dan tidak tersimpan di schema/versi.
 - **Pengalihan tombol Kirim (`settings.submitRedirectEnabled` / `settings.submitRedirectUrl`)**: link statis diatur Admin (mis. `https://wa.me/628123456789?text=Halo%20saya`, hanya `https://` valid maks 2048, tanpa placeholder jawaban). Jika aktif, setelah submit sukses link dibuka di **tab baru** untuk semua pengisi (tamu, user login, maupun mode embed); tab form asal tetap menampilkan halaman sukses/detail submission sehingga event GTM/Meta Pixel dan halaman sukses tidak hilang. Frontend membuka tab kosong secara sinkron saat tombol konfirmasi Kirim diklik lalu mengarahkannya ke link setelah server sukses (menghindari popup blocker); bila tab diblokir, halaman sukses standalone/embed menampilkan tombol **Buka Tautan**. Reload halaman sukses tidak membuka tab baru otomatis. Validasi publish menolak `submitRedirectEnabled=true` tanpa URL `https://` valid; URL tidak pernah dijalankan jika bukan `https://`.
 - **Google Tag Manager**: hanya untuk form `published` dengan `gtm_enabled=true` dan `gtm_container_id` valid, serta **hanya untuk pengunjung tamu (tanpa login)**. Snippet resmi GTM (`<script>` di `<head>` + `<noscript>` di awal `<body>`) dirender server-side dari prop `gtm` dan tidak pernah dimuat di builder, preview, daftar form internal, submission internal, login, atau untuk user yang login. Event `Almira.FormPageView` dipush ke `dataLayer` sekali saat halaman form normal terbuka (bukan pada `?submitted=1`); `Almira.FormSubmitted` hanya disimpan sebagai flash sesi saat `SubmissionService::submit` mengembalikan `status=created` untuk tamu dan GTM aktif, lalu dikonsumsi sekali oleh `GET /{slug}?submitted=1`. Event tidak dikirim saat validasi gagal, retry idempotent (`existing`), reload halaman sukses, atau submit/edit oleh user login. Payload hanya `event`, `event_id`, `form_id`, `form_slug`, `form_name`, `page_url` (tanpa jawaban/PII). Halaman sukses tetap memuat container GTM agar event submitted dapat diproses.
@@ -748,6 +755,7 @@ props = {
   schema: FormSchema
   answers: Record<string, unknown>
   files: Record<string, FileMeta>
+  paymentInfo: PaymentInfo
   base_revision_no: number
 }
 ```
@@ -1126,6 +1134,56 @@ props = {
 
 Inertia, permission `social_media.manage`. Body `{ instagram_url?, tiktok_url?, facebook_url?, youtube_url?, linkedin_url? }` masing-masing string nullable maks 2048. Nilai di-trim; string kosong/null disimpan sebagai `null` (ikon platform tidak ditampilkan). URL yang terisi wajib URL `https://` publik valid tanpa spasi/userinfo, menolak `http://`, `localhost`, IP privat/reserved; error validasi dikembalikan pada field terkait (`errors.<field>`) tanpa mengubah data. Sukses menyimpan baris singleton (mengisi `updated_by`), mencatat activity log `social_media_updated` dengan metadata aman `{configured_platforms: string[], configured_count: number}` (tanpa URL), lalu redirect ke halaman edit dengan `flash.success = "Tautan sosial media disimpan."`. Perubahan langsung berlaku untuk semua form tanpa publish ulang.
 
+## 6I. Admin - informasi pembayaran global
+
+Semua route memakai prefix `/admin`, middleware `auth` + user aktif, dan permission `payment.manage` (grup Administrasi; default hanya Admin; dapat diberikan ke role kustom). User tanpa permission → 403. Pengaturan bersifat global (bukan per form), tidak masuk schema/versi form, dan disimpan di tabel singleton `payment_settings`. Perubahan langsung berlaku untuk semua form tanpa publish ulang.
+
+### `GET /admin/settings/payment` - `admin.settings.payment.edit`
+
+Halaman: `admin/settings/payment`. Props:
+
+```ts
+props = {
+  paymentInfo: {
+    accounts: Array<{
+      bank: string;
+      branch: string | null;
+      currency: 'IDR' | 'USD' | null;
+      account_number: string;
+      account_holder: string;
+    }>;
+    guide: string; // string kosong bila panduan belum diisi
+    updated_at: string | null; // ISO 8601 UTC; null bila baris belum pernah diperbarui
+  };
+};
+```
+
+Urutan `accounts` mengikuti urutan tampil. Data awal dari migration berisi 13 rekening resmi (pemilik `PT. Almira Berkah Abadi`; nomor rekening BRI `187101000038306`) dan `guide` kosong.
+
+### `PUT /admin/settings/payment` - `admin.settings.payment.update`
+
+Inertia, permission `payment.manage`. Body:
+
+```json
+{
+    "accounts": [
+        {
+            "bank": "Bank Mandiri",
+            "branch": "CAB. SAHARJO",
+            "currency": "IDR",
+            "account_number": "1240006318183",
+            "account_holder": "PT. Almira Berkah Abadi"
+        }
+    ],
+    "guide": "1. Transfer ke rekening tujuan.\n2. Simpan bukti transfer."
+}
+```
+
+- `accounts` wajib array maksimal 30 item (daftar kosong diperbolehkan). Setiap item: `bank` wajib string maks 80; `branch` nullable string maks 80; `currency` nullable `IDR` atau `USD` (case-insensitive, disimpan uppercase); `account_number` wajib string 4–30 digit angka setelah spasi dan tanda hubung dihapus; `account_holder` wajib string maks 100. Nilai string di-trim; string kosong pada `branch`/`currency` disimpan `null`.
+- `guide` nullable string maks 5000; di-trim dan string kosong disimpan `null`.
+- Error validasi dikembalikan per field (`errors.accounts`, `errors.accounts.<index>.<field>`, `errors.guide`) tanpa mengubah data.
+- Sukses menyimpan baris singleton (mengisi `updated_by`), mencatat activity log `payment_settings_updated` dengan metadata aman `{accounts_count, has_guide}` (tanpa nomor rekening atau isi panduan), lalu redirect ke halaman edit dengan `flash.success = "Informasi pembayaran disimpan."`.
+
 ## 7. Admin - pengguna, role, dan undangan
 
 Semua route di bagian ini memakai prefix `/admin` dan middleware `auth`, user aktif, serta permission grup (`users.manage` untuk pengguna/undangan, `roles.manage` untuk role). User tanpa permission → 403.
@@ -1361,6 +1419,8 @@ admin.forms.n8n.resend
 
 admin.settings.social-media.edit
 admin.settings.social-media.update
+admin.settings.payment.edit
+admin.settings.payment.update
 
 forms.embed.submit
 files.embed.store

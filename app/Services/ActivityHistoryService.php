@@ -95,6 +95,7 @@ final class ActivityHistoryService
         'form_telegram_updated' => 'Memperbarui integrasi Telegram',
         'form_n8n_updated' => 'Memperbarui integrasi n8n',
         'social_media_updated' => 'Memperbarui sosial media',
+        'payment_settings_updated' => 'Memperbarui informasi pembayaran',
         'two_factor_enabled' => 'Mengaktifkan 2FA',
         'two_factor_switched' => 'Mengganti metode 2FA',
         'two_factor_disabled' => 'Menonaktifkan 2FA',
@@ -427,6 +428,9 @@ final class ActivityHistoryService
             'social_media_updated' => ($count = $this->metadataInt($metadata, 'configured_count')) !== null
                 ? "Tautan sosial media diperbarui ({$count} platform aktif)."
                 : 'Tautan sosial media diperbarui.',
+            'payment_settings_updated' => ($count = $this->metadataInt($metadata, 'accounts_count')) !== null
+                ? "Informasi pembayaran diperbarui ({$count} rekening".(($metadata['has_guide'] ?? false) === true ? ', panduan aktif' : '').').'
+                : 'Informasi pembayaran diperbarui.',
             'two_factor_enabled' => $this->twoFactorSummary('2FA diaktifkan', $metadata),
             'two_factor_switched' => $this->twoFactorSummary('Metode 2FA diganti ke', $metadata, true),
             'two_factor_disabled' => '2FA dinonaktifkan.',

@@ -73,6 +73,7 @@ export default function SubmissionEdit({
     schema,
     answers: initialAnswersProp,
     files: initialFiles,
+    paymentInfo,
     base_revision_no: baseRevisionNo,
 }: SubmissionEditProps) {
     const [answers, setAnswers] = useState<Answers>(() =>
@@ -738,6 +739,7 @@ export default function SubmissionEdit({
                             errors={errors}
                             formVersionId={submission.form_version_id}
                             submissionId={submission.id}
+                            paymentInfo={paymentInfo}
                             onChange={handleChange}
                             onFileUploaded={handleFileUploaded}
                             onSubmit={handleSubmit}

@@ -55,6 +55,8 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
         - **Template** → `/admin/templates` (hanya jika `auth.can.manageTemplates`)
         - **Pengguna** → `/admin/users` (hanya jika `auth.can.manageUsers`)
         - **Role & Akses** → `/admin/roles` (hanya jika `auth.can.manageRoles`)
+        - **Pembayaran** → `/admin/settings/payment` (hanya jika `auth.can.managePayment`)
+        - **Sosial Media** → `/admin/settings/social-media` (hanya jika `auth.can.manageSocialMedia`)
         - **Riwayat Aktivitas** → `/admin/history` (hanya jika `auth.can.viewHistory`)
     - Item aktif ditandai jelas (background/aksen).
 - Topbar: breadcrumb/judul halaman, menu pengguna (nama, email, role; tautan Settings profil/password; Logout).
@@ -95,6 +97,7 @@ Halaman form internal harus terasa seperti form kertas yang bersih, bukan dashbo
 - Kirim: validasi client (Zod + conditional) → jika valid buka **Dialog konfirmasi** ("Kirim jawaban final? Setelah dikirim, perubahan berikutnya akan tercatat sebagai revisi."); kirim `POST /forms/{form}/submit` dengan `{answers, idempotency_key}`. Tombol disabled selama processing. Jika server mengembalikan error validasi, petakan ke field dan scroll ke error pertama.
 - Unsaved changes: peringatan sebelum meninggalkan halaman (beforeunload dan/atau Inertia confirm) bila ada perubahan belum disimpan.
 - Setelah sukses: user login diarahkan ke detail submission; tamu diarahkan ke `/{slug}?submitted=1` yang menampilkan halaman sukses (pesan sukses form).
+- **Informasi Pembayaran global (blok presentasi `payment_info`)**: menampilkan blok berjudul **Informasi Pembayaran** berisi kartu rekening dari pengaturan global (bank + cabang + mata uang, nomor rekening font mono dengan tombol **Salin** yang berubah **Tersalin** dan menampilkan pesan gagal salin bila Clipboard API tidak tersedia, serta `a.n.` nama pemilik) dan accordion **Panduan Pembayaran** yang dapat dibuka-tutup bila panduan terisi. Bila tidak ada rekening dan panduan, blok tidak dirender di halaman publik (termasuk embed); di preview/builder ditampilkan placeholder "Belum ada rekening atau panduan pembayaran...". Pengaturan dikelola global di `/admin/settings/payment` dan berlaku langsung tanpa publish ulang.
 - **Sosial media global (menyatu di footer form)**: ikon platform sosial media yang URL-nya terisi (urutan Instagram, TikTok, Facebook, YouTube, LinkedIn) tampil di sisi kanan footer form yang sama dengan teks footer form (mis. `PT. Almira Berkah Abadi`), memakai layout grid 3 kolom sehingga teks footer tetap berada di tengah dan ikon di pojok kanan (bertumpuk rapi di mobile), latar warna footer form, dan warna teks/ikon kontras terhadap latar footer. Bila teks footer kosong tetapi ada URL aktif, footer tetap dirender dengan ikon di kanan. Ikon berupa tautan bulat dengan `aria-label` nama platform, terbuka di tab baru (`target="_blank"`, `rel="noopener noreferrer"`). Pada layar sukses setelah submit (standalone) tampil bar footer form yang sama (teks footer form di tengah, ikon di pojok kanan) di bagian bawah kartu sukses. Bila semua URL kosong, ikon/bar sosial media tidak dirender dan footer form tetap tampil seperti biasa. Di mode embed (`?embed=1`) ikon/bar sosial media tidak pernah dirender. Pengaturan dikelola global di `/admin/settings/social-media` dan berlaku langsung tanpa publish ulang.
 - **Pengalihan tombol Kirim (opsional per form)**: jika `settings.submitRedirectEnabled=true` dan `submitRedirectUrl` adalah URL `https://` valid (diatur Admin, mis. link WhatsApp `https://wa.me/628...?text=...`), setelah submit sukses frontend membuka link di tab baru untuk semua pengisi (tamu maupun user login; di mode embed juga tab baru karena iframe tidak boleh diarahkan ke domain eksternal). Tab asal tetap menampilkan halaman sukses/detail submission; halaman sukses standalone/embed menampilkan tombol cadangan **Buka Tautan** bila tab baru tidak terbuka. Validasi/simpan submission, GTM, dan Meta Pixel tetap berjalan seperti biasa; reload halaman sukses tidak membuka tab baru lagi.
 - **Google Tag Manager (opsional, khusus tamu)**: jika integrasi GTM form aktif, snippet resmi GTM dimuat server-side di `<head>` dan `<noscript>` awal `<body>` hanya untuk pengunjung tamu. Halaman normal mengirim event `Almira.FormPageView` sekali ke `dataLayer`; halaman sukses `?submitted=1` tidak mengirim page view tetapi mengirim `Almira.FormSubmitted` sekali jika sebelumnya submit tamu baru berhasil. User login tidak memuat GTM/event. Payload event hanya metadata form dan `event_id`, tanpa jawaban/PII.
@@ -167,8 +170,8 @@ Layout 3 panel (desktop):
     - Pilihan: Dropdown, Radio
     - Wilayah: Provinsi, Kabupaten/Kota, Kecamatan, Desa. Menambah field wilayah apa pun dari palette (klik/drag) otomatis membuat satu rantai lengkap Provinsi → Kabupaten/Kota → Kecamatan → Desa berurutan di posisi field dan saling tertaut; field yang ditambahkan menjadi field terpilih, dan setiap penambahan membuat blok rantai baru (cocok untuk dua alamat). Label field hasil pembuatan otomatis tetap dapat diubah manual.
     - File: Upload File/Gambar
-    - Presentasi: Judul, Paragraf, Gambar
-      Setiap item dapat diklik (tambah ke section aktif/terakhir) atau di-drag ke canvas.
+    - Presentasi: Judul, Paragraf, Gambar, Informasi Pembayaran
+      Setiap item dapat diklik (tambah ke section aktif/terakhir) atau di-drag ke canvas. Item **Informasi Pembayaran** menambahkan blok `payment_info` (lebar 12) yang kontennya diambil dari pengaturan global; kartu canvas menampilkan label "Informasi Pembayaran".
 3. **Panel tengah — Canvas** (scroll): daftar section card; header section menampilkan judul/deskripsi, drag handle section, tombol tambah field/section. Di dalamnya grid 12 kolom berisi field card dengan lebar sesuai `width`.
     - Field card: ikon tipe, label (atau teks ringkas untuk blok presentasi), badge "Wajib", badge lebar (`6/12`), indikator "Logika" jika `visibleWhen` ada, tombol duplikat, hapus, drag handle. Klik memilih field.
     - Drag & drop dengan dnd-kit: PointerSensor (activation distance ≥ 6px) + KeyboardSensor; drag handle khusus; DragOverlay; field dapat diurutkan dalam section dan dipindah antar-section; section dapat diurutkan. Sediakan aksi keyboard/menu naik-turun sebagai fallback.
@@ -178,7 +181,7 @@ Layout 3 panel (desktop):
 4. **Panel kanan — Inspector** (lebar ~340px, scroll): tab atas **Field** dan **Form**.
     - Tab Field (aktif saat field dipilih; jika belum ada, empty state "Pilih field untuk mengatur properti"):
         - Field answerable: Umum (label, placeholder, help text, required, lebar 1-12), Validasi (sesuai tipe: min/max length, min/max number/currency/stepper, min/max date, options editor untuk select/radio, layout radio 1-3 kolom, konfigurasi region level + dependsOn, file multiple/maxFiles/accept), Logika (`visibleWhen`: toggle aktif, logic all/any, daftar kondisi field+operator+value, validasi referensi). Key internal field tidak ditampilkan/diedit di UI; dibuat/dinormalisasi otomatis dari label atau tipe field. Untuk field wilayah, Inspector menampilkan ringkasan read-only Level dan Induk; kontrol ubah Level Wilayah dan Field Induk disembunyikan di bagian **Pengaturan lanjutan** yang tertutup secara default. Jika dibuka, Field Induk dapat diubah manual (kandidat di bawah field ditandai) dan mengubah Level Wilayah otomatis mengarahkan ulang Field Induk ke kandidat sesuai di atasnya.
-        - Blok presentasi: teks/level, asset gambar (pilih dari `assets` atau upload baru), alt, caption, lebar.
+        - Blok presentasi: teks/level, asset gambar (pilih dari `assets` atau upload baru), alt, caption, lebar. Untuk `payment_info`, Inspector hanya menampilkan catatan informasi bahwa konten berasal dari menu **Pembayaran** (bukan pertanyaan, tidak tersimpan dalam jawaban) dan kontrol lebar; tidak ada input konten di schema.
     - Tab Form: Pengaturan form:
         - Header: upload/pilih logo, judul, subjudul.
         - Tema: 5 warna hex (color picker + input hex), footer teks + warna, tombol submit label, pesan sukses.
@@ -195,7 +198,7 @@ Layout 3 panel (desktop):
 ### 3.9 `/admin/forms/{form}/preview` — Preview
 
 - Banner "Mode Preview — data tidak disimpan".
-- Render `FormRenderer` mode `preview` dengan schema draft, aset dari props. Field file upload ditampilkan disabled dengan keterangan.
+- Render `FormRenderer` mode `preview` dengan schema draft, aset dari props, dan `paymentInfo` global. Field file upload ditampilkan disabled dengan keterangan. Blok `payment_info` menampilkan placeholder bila rekening dan panduan kosong.
 - Tombol submit tidak mengirim apa pun (nonaktif atau menampilkan toast "Preview tidak mengirim data").
 - Kembali ke builder.
 
@@ -283,6 +286,15 @@ Layout 3 panel (desktop):
 - Card **Pratinjau footer** menampilkan mock bar footer oranye (`PT. Almira Berkah Abadi` di tengah) dengan ikon platform yang sedang terisi di pojok kanan sesuai urutan tampilan (Instagram, TikTok, Facebook, YouTube, LinkedIn); bila belum ada URL, bar footer tetap tampil tanpa ikon dan empty state menjelaskan footer form tetap tampil tanpa ikon sosial media. Pratinjau mengikuti isi input secara langsung.
 - Perubahan sukses redirect ke halaman yang sama dengan flash.
 
+### 3.12g `/admin/settings/payment` - Informasi Pembayaran global (Admin)
+
+- Diakses dari item sidebar **Pembayaran** (grup Administrasi; butuh permission `payment.manage`; tanpa permission item tidak tampil dan route ditolak 403).
+- Header **Pembayaran** + deskripsi; Alert informasi menjelaskan data rekening dan panduan dipakai bersama oleh semua form yang memiliki blok **Informasi Pembayaran**, hanya informasi (bukan pertanyaan; tidak masuk jawaban/revisi/export), berlaku langsung tanpa publish ulang, dan daftar kosong menyembunyikan blok di halaman publik. Tautan cepat ke menu blok pembayaran di builder.
+- Form **Daftar rekening** (maks 30; daftar kosong diperbolehkan): setiap baris bernomor berisi input **Nama bank** (wajib, maks 80), **Cabang (opsional)** (maks 80), **Mata uang** (Select: IDR, USD, atau kosong), **Nomor rekening** (wajib, input mono, maks 40 karakter input; petunjuk 4–30 digit angka dan spasi/tanda hubung dihapus saat disimpan), **Nama pemilik rekening** (wajib, maks 100), serta tombol **Naik**, **Turun**, dan **Hapus** (dengan label aksesibel per baris). Tombol **Tambah Rekening** menonaktif/tersembunyi saat mencapai 30 rekening; error validasi server tampil di bawah input terkait dengan `aria-invalid`/`role="alert"`.
+- Bagian **Panduan pembayaran (opsional)**: Textarea teks biasa 7 baris maks 5000 karakter; baris baru dipertahankan; kosong berarti panduan tidak ditampilkan. Tombol **Simpan Informasi Pembayaran** disabled saat processing; tampilkan waktu terakhir diperbarui (Asia/Jakarta) bila ada.
+- Card **Pratinjau blok informasi pembayaran** merender `PaymentInfoBlock` dengan tema contoh memakai isian saat ini (rekening yang belum lengkap tidak ditampilkan); bila semua kosong tampil placeholder. Pratinjau diperbarui langsung saat input berubah.
+- Perubahan sukses redirect ke halaman yang sama dengan flash `"Informasi pembayaran disimpan."`.
+
 ## 4. Komponen renderer per field
 
 | Tipe                      | Komponen                                    | Catatan                                                                                                                                                                                                                                                                                     |
@@ -296,12 +308,13 @@ Layout 3 panel (desktop):
 | region_select             | `Select` (province) / `Combobox` searchable | reset anak saat induk berubah; loading/empty/error state                                                                                                                                                                                                                                    |
 | file_upload               | dropzone + tombol upload + daftar file      | progress, preview/download, hapus; single vs multiple; `accept`; maks 4 MB                                                                                                                                                                                                                  |
 | heading/paragraph/image   | blok statis                                 | image via `assets[assetId].url`; tidak punya error                                                                                                                                                                                                                                          |
+| payment_info              | `PaymentInfoBlock`                          | kartu rekening + salin nomor + accordion panduan dari `paymentInfo` global; hidden bila kosong (placeholder di preview); tanpa error                                                                                                                                                        |
 | conditional               | wrapper                                     | field tidak dirender saat tidak terlihat; error field tersembunyi diabaikan                                                                                                                                                                                                                 |
 
 ## 5. State wajib di setiap halaman
 
 - Loading (skeleton/spinner), empty state dengan penjelasan + aksi, error state (pesan + retry bila relevan), success toast, disabled/processing state, permission-denied (403) tidak menampilkan aksi terlarang.
-- Aksi mengikuti `auth.can`: Hapus/Pulihkan/filter sampah hanya `deleteSubmissions`; Edit hanya `editSubmissions`; Export hanya `exportSubmissions`; menu dan aksi admin sesuai permission masing-masing (`manageForms`, `publishForms`, `manageCategories`, `manageTemplates`, `manageUsers`, `manageRoles`, `manageGoogleSheets`, `manageGoogleTagManager`, `manageMetaPixel`, `manageTelegram`). Backend tetap menolak 403 meski UI dilewati.
+- Aksi mengikuti `auth.can`: Hapus/Pulihkan/filter sampah hanya `deleteSubmissions`; Edit hanya `editSubmissions`; Export hanya `exportSubmissions`; menu dan aksi admin sesuai permission masing-masing (`manageForms`, `publishForms`, `manageCategories`, `manageTemplates`, `manageUsers`, `manageRoles`, `manageGoogleSheets`, `manageGoogleTagManager`, `manageMetaPixel`, `manageTelegram`, `manageN8n`, `manageSocialMedia`, `managePayment`). Backend tetap menolak 403 meski UI dilewati.
 - Jangan menampilkan data/server error mentah (stack trace) ke pengguna; gunakan pesan yang ramah.
 
 ## 6. Aksesibilitas

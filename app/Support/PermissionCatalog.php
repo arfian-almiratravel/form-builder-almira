@@ -38,6 +38,8 @@ final class PermissionCatalog
 
     public const SOCIAL_MEDIA_MANAGE = 'social_media.manage';
 
+    public const PAYMENT_MANAGE = 'payment.manage';
+
     public const HISTORY_VIEW = 'history.view';
 
     /**
@@ -131,6 +133,11 @@ final class PermissionCatalog
                 'label' => 'Kelola sosial media',
                 'description' => 'Mengatur tautan akun sosial media resmi Almira Travel yang tampil di halaman form publik.',
             ],
+            self::PAYMENT_MANAGE => [
+                'group' => 'Administrasi',
+                'label' => 'Kelola informasi pembayaran',
+                'description' => 'Mengatur daftar rekening bank dan panduan pembayaran yang tampil pada blok informasi pembayaran di form.',
+            ],
             self::HISTORY_VIEW => [
                 'group' => 'Administrasi',
                 'label' => 'Lihat riwayat aktivitas',
@@ -167,6 +174,7 @@ final class PermissionCatalog
             self::TELEGRAM_MANAGE,
             self::N8N_MANAGE,
             self::SOCIAL_MEDIA_MANAGE,
+            self::PAYMENT_MANAGE,
             self::HISTORY_VIEW,
         ];
     }

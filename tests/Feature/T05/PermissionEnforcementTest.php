@@ -76,6 +76,7 @@ class PermissionEnforcementTest extends T05TestCase
             'manageTelegram',
             'manageN8n',
             'manageSocialMedia',
+            'managePayment',
             'viewHistory',
         ];
 
@@ -155,6 +156,7 @@ class PermissionEnforcementTest extends T05TestCase
                 'manageTelegram',
                 'manageN8n',
                 'manageSocialMedia',
+                'managePayment',
                 'viewHistory',
             ]),
             Role::SLUG_CS => $this->expectedCan([

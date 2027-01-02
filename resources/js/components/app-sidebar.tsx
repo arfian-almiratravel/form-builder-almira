@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
     BookOpen,
+    CreditCard,
     FileText,
     FileUp,
     History,
@@ -90,6 +91,14 @@ export function AppSidebar() {
             title: 'Role & Akses',
             href: '/admin/roles',
             icon: ShieldCheck,
+        });
+    }
+
+    if (auth.can.managePayment) {
+        adminNavItems.push({
+            title: 'Pembayaran',
+            href: '/admin/settings/payment',
+            icon: CreditCard,
         });
     }
 

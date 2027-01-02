@@ -128,7 +128,8 @@ export function isAnswerableField(field: FormField): boolean {
     return (
         field.type !== 'heading' &&
         field.type !== 'paragraph' &&
-        field.type !== 'image'
+        field.type !== 'image' &&
+        field.type !== 'payment_info'
     );
 }
 
@@ -2036,6 +2037,10 @@ export function fieldDisplayLabel(field: FormField): string {
         const text = typeof field.text === 'string' ? field.text.trim() : '';
 
         return text !== '' ? text : '(Paragraf kosong)';
+    }
+
+    if (field.type === 'payment_info') {
+        return 'Informasi Pembayaran';
     }
 
     return field.assetId ? 'Gambar' : '(Gambar belum dipilih)';

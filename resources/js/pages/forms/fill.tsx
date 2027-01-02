@@ -370,6 +370,7 @@ export default function FormFill({
     upgradeNotice,
     submitted,
     socialLinks,
+    paymentInfo,
     gtm,
     metaPixel,
     embed,
@@ -1470,6 +1471,7 @@ export default function FormFill({
                     guestToken={guestToken}
                     embed={isEmbed}
                     socialLinks={isEmbed ? [] : socialLinks}
+                    paymentInfo={paymentInfo}
                     beforeSections={honeypotField}
                     disabled={submitting}
                     onChange={handleChange}

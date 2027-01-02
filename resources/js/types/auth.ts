@@ -37,6 +37,7 @@ export type AuthCan = {
     manageTelegram: boolean;
     manageN8n: boolean;
     manageSocialMedia: boolean;
+    managePayment: boolean;
     viewHistory: boolean;
 };
 

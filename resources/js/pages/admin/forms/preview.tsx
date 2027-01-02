@@ -10,6 +10,7 @@ export default function AdminFormPreview({
     form,
     version,
     assets,
+    paymentInfo,
 }: AdminFormPreviewProps) {
     return (
         <>
@@ -56,6 +57,7 @@ export default function AdminFormPreview({
                         schema={version.schema}
                         mode="preview"
                         assets={assets}
+                        paymentInfo={paymentInfo}
                     />
                 </div>
             </div>

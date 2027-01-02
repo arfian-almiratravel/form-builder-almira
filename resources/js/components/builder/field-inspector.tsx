@@ -1132,6 +1132,17 @@ function PresentationInspector({
                         </InspectorItem>
                     </>
                 )}
+
+                {field.type === 'payment_info' && (
+                    <p className="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
+                        Blok ini menampilkan daftar rekening bank dan panduan
+                        pembayaran dari menu <strong>Pembayaran</strong> di area
+                        Administrasi. Konten bersifat informasi, bukan
+                        pertanyaan, dan tidak ikut tersimpan dalam jawaban.
+                        Perubahan pengaturan rekening langsung berlaku tanpa
+                        publish ulang.
+                    </p>
+                )}
             </InspectorSection>
 
             <InspectorSection title="Tata letak">

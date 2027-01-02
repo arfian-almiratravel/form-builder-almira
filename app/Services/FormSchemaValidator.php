@@ -429,6 +429,7 @@ final class FormSchemaValidator
             case FieldType::Heading:
             case FieldType::Paragraph:
             case FieldType::Image:
+            case FieldType::PaymentInfo:
                 break;
         }
     }

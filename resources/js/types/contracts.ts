@@ -68,6 +68,29 @@ export type AdminSocialMediaSettingsProps = {
     socialMedia: AdminSocialMediaSettings;
 };
 
+export type PaymentAccount = {
+    bank: string;
+    branch: string | null;
+    currency: string | null;
+    account_number: string;
+    account_holder: string;
+};
+
+export type PaymentInfo = {
+    accounts: PaymentAccount[];
+    guide: string | null;
+};
+
+export type AdminPaymentSettings = {
+    accounts: PaymentAccount[];
+    guide: string;
+    updated_at: string | null;
+};
+
+export type AdminPaymentSettingsProps = {
+    paymentInfo: AdminPaymentSettings;
+};
+
 export type EmbedSubmittedEvent = MetaPixelSubmittedEvent;
 
 export type FormFillEmbed = {
@@ -92,6 +115,7 @@ export type FormFillProps = {
     upgradeNotice: string | null;
     submitted: boolean;
     socialLinks: SocialLink[];
+    paymentInfo: PaymentInfo;
     gtm: FormFillGtm | null;
     metaPixel: FormFillMetaPixel | null;
     embed: FormFillEmbed | null;
@@ -157,6 +181,7 @@ export type SubmissionEditProps = {
     schema: FormSchema;
     answers: Record<string, unknown>;
     files: Record<string, FileMeta>;
+    paymentInfo: PaymentInfo;
     base_revision_no: number;
 };
 

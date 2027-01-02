@@ -45,7 +45,7 @@ final class ImportValueNormalizer
             FieldType::Select, FieldType::Radio => $this->normalizeOption($field, $value),
             FieldType::RegionSelect => $this->normalizeRegion($field, $value, $parentRegionCode),
             FieldType::FileUpload => $this->error('Field unggah file tidak dapat diimpor.'),
-            FieldType::Heading, FieldType::Paragraph, FieldType::Image => $this->error('Tipe field tidak didukung.'),
+            FieldType::Heading, FieldType::Paragraph, FieldType::Image, FieldType::PaymentInfo => $this->error('Tipe field tidak didukung.'),
         };
     }
 

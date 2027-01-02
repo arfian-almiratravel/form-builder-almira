@@ -1,6 +1,10 @@
 /** Tipe schema form sesuai docs/03-form-schema.md dan kontrak builder docs/04-contracts.md §4. */
 
-import type { ActivityHistoryItem, FormCategoryOption } from './contracts';
+import type {
+    ActivityHistoryItem,
+    FormCategoryOption,
+    PaymentInfo,
+} from './contracts';
 
 export type FieldType =
     | 'text'
@@ -17,7 +21,8 @@ export type FieldType =
     | 'file_upload'
     | 'heading'
     | 'paragraph'
-    | 'image';
+    | 'image'
+    | 'payment_info';
 
 export type AnswerableFieldType =
     | 'text'
@@ -33,7 +38,11 @@ export type AnswerableFieldType =
     | 'region_select'
     | 'file_upload';
 
-export type PresentationFieldType = 'heading' | 'paragraph' | 'image';
+export type PresentationFieldType =
+    | 'heading'
+    | 'paragraph'
+    | 'image'
+    | 'payment_info';
 
 export type RegionLevel = 'province' | 'regency' | 'district' | 'village';
 
@@ -234,6 +243,7 @@ export type AdminFormPreviewProps = {
         schema: FormSchema;
     };
     assets: FormAsset[];
+    paymentInfo: PaymentInfo;
     preview: true;
 };
 

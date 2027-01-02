@@ -71,6 +71,7 @@ class HandleInertiaRequests extends Middleware
                     'manageTelegram' => $user?->hasPermission(PermissionCatalog::TELEGRAM_MANAGE) ?? false,
                     'manageN8n' => $user?->hasPermission(PermissionCatalog::N8N_MANAGE) ?? false,
                     'manageSocialMedia' => $user?->hasPermission(PermissionCatalog::SOCIAL_MEDIA_MANAGE) ?? false,
+                    'managePayment' => $user?->hasPermission(PermissionCatalog::PAYMENT_MANAGE) ?? false,
                     'viewHistory' => $user?->hasPermission(PermissionCatalog::HISTORY_VIEW) ?? false,
                 ],
             ],

@@ -19,6 +19,7 @@ enum FieldType: string
     case Heading = 'heading';
     case Paragraph = 'paragraph';
     case Image = 'image';
+    case PaymentInfo = 'payment_info';
 
     /**
      * @return list<string>
@@ -35,6 +36,6 @@ enum FieldType: string
 
     public function isPresentation(): bool
     {
-        return in_array($this, [self::Heading, self::Paragraph, self::Image], true);
+        return in_array($this, [self::Heading, self::Paragraph, self::Image, self::PaymentInfo], true);
     }
 }

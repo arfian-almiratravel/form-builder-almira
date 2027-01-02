@@ -186,7 +186,8 @@ export function computeVisibility(
         (field) =>
             field.type !== 'heading' &&
             field.type !== 'paragraph' &&
-            field.type !== 'image',
+            field.type !== 'image' &&
+            field.type !== 'payment_info',
     );
 
     // dependency: ref -> dependent field
@@ -221,7 +222,8 @@ export function computeVisibility(
                     targetField &&
                     targetField.type !== 'heading' &&
                     targetField.type !== 'paragraph' &&
-                    targetField.type !== 'image'
+                    targetField.type !== 'image' &&
+                    targetField.type !== 'payment_info'
                 ) {
                     refs.add(condition.fieldId);
                 }
@@ -306,7 +308,8 @@ export function findVisibilityCycleFieldIds(schema: FormSchema): string[] {
             if (
                 field.type === 'heading' ||
                 field.type === 'paragraph' ||
-                field.type === 'image'
+                field.type === 'image' ||
+                field.type === 'payment_info'
             ) {
                 continue;
             }

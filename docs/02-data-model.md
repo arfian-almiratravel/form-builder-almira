@@ -27,6 +27,7 @@ users 1──* submission_revisions (edited_by)
 users 1──* files (uploaded_by)
 users 1──* activity_logs
 users 1──* social_media_settings (updated_by)
+users 1–* payment_settings (updated_by)
 roles 1──* users (role_id)
 roles *──* permissions (permission_role)
 users 1──* user_invitations
@@ -442,6 +443,26 @@ Aturan sosial media:
 - Validasi URL memakai aturan `https://` publik yang sama dengan webhook n8n: maksimal 2048 karakter, tanpa spasi/userinfo, menolak `http://`, `localhost`, IP privat/reserved. String kosong dinormalisasi menjadi `null`.
 - Permission `social_media.manage` (grup Administrasi; default hanya Admin; dapat diberikan ke role kustom). Perubahan mencatat activity log `social_media_updated` dengan metadata aman `{configured_platforms, configured_count}` tanpa URL.
 
+### 2.7c3 `payment_settings`
+
+Informasi pembayaran resmi Almira Travel (rekening bank dan panduan pembayaran) yang tampil global pada blok presentasi `payment_info`. Satu baris singleton (dibuat oleh migration dengan 13 rekening awal; tidak disalin ke schema/versi form dan tidak memengaruhi submission).
+
+| Kolom                      | Tipe                                 | Aturan                                                                                         |
+| -------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `id`                       | bigint unsigned PK                   |                                                                                                |
+| `accounts`                 | json nullable                        | array rekening maks 30; setiap item `{bank, branch, currency, account_number, account_holder}` |
+| `guide`                    | text nullable                        | panduan pembayaran teks biasa, maks 5000 karakter; kosong dinormalisasi menjadi `null`         |
+| `updated_by`               | FK `users.id` nullable, nullOnDelete | Admin terakhir yang menyimpan pengaturan                                                       |
+| `created_at`, `updated_at` | timestamp                            |                                                                                                |
+
+Aturan informasi pembayaran:
+
+- Setiap rekening: `bank` wajib string 1–80 karakter; `branch` opsional string maks 80 karakter; `currency` opsional `IDR` atau `USD` (disimpan uppercase); `account_number` wajib 4–30 digit angka setelah spasi dan tanda hubung dihapus; `account_holder` wajib string 1–100 karakter. String di-trim, string kosong pada field opsional disimpan `null`.
+- Urutan array `accounts` adalah urutan tampil. Maksimal 30 rekening; daftar kosong diperbolehkan.
+- Migration awal mengisi 13 rekening resmi (6 rekening IDR dengan cabang, 1 rekening IDR tanpa cabang, dan 6 rekening USD tanpa cabang) dengan pemilik `PT. Almira Berkah Abadi`; nomor rekening BRI disimpan ternormalisasi `187101000038306`; `guide` awal `null`.
+- Payload publik `{accounts: [{bank, branch, currency, account_number, account_holder}], guide: string|null}` dikirim langsung ke halaman form. Bila `accounts` kosong dan `guide` null, blok presentasi disembunyikan di halaman publik (mode preview menampilkan placeholder).
+- Permission `payment.manage` (grup Administrasi; default hanya Admin; dapat diberikan ke role kustom). Perubahan mencatat activity log `payment_settings_updated` dengan metadata aman `{accounts_count, has_guide}` tanpa nomor rekening atau isi panduan.
+
 ### 2.7d `submission_imports`
 
 Batch upload file CSV/XLSX form builder lama untuk diimpor sebagai submission historis ke satu form published.
@@ -547,7 +568,7 @@ Aturan:
 
 Index: `action`, `(subject_type, subject_id)`, `created_at`.
 
-Action minimum: `form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`, `form_deleted`, `template_created`, `template_used`, `template_updated`, `template_deleted`, `submission_submitted`, `submission_edited`, `submission_recorded`, `submission_unrecorded`, `submission_deleted`, `submission_restored`, `submission_exported`, `email_queued`, `email_sent`, `email_failed`, `user_created`, `user_updated`, `user_deactivated`, `user_invitation_sent`, `user_invitation_resent`, `user_invitation_accepted`, `user_invitation_cancelled`, `user_invitation_email_failed`, `role_created`, `role_updated`, `role_deleted`, `two_factor_enabled`, `two_factor_switched`, `two_factor_disabled`, `two_factor_recovery_used`, `two_factor_recovery_regenerated`, `two_factor_reset`, `two_factor_email_failed`, `form_gtm_updated`, `form_meta_pixel_updated`, `telegram_bot_updated`, `telegram_bot_status_updated`, `telegram_bot_deleted`, `form_telegram_updated`, `form_n8n_updated`, `social_media_updated`. Riwayat aktivitas (`GET /admin/history`, permission `history.view`) menampilkan aktor, waktu, aksi, objek, dan ringkasan aman; seluruhnya internal dan tidak pernah tampil di halaman form publik. Metadata aksi 2FA hanya berisi `user_id`, `method`/`previous_method` (`totp`/`email`), tanpa secret, kode, recovery code, atau email pengguna. Metadata `form_gtm_updated` hanya berisi `form_id`, `gtm_enabled`, dan `gtm_container_id`. Metadata `form_meta_pixel_updated` hanya berisi `form_id`, `meta_pixel_enabled`, `meta_pixel_id`, dan `meta_pixel_submit_event`. Metadata `telegram_bot_updated` hanya berisi `bot_username` dan `bot_name` (tanpa token); metadata `telegram_bot_status_updated` berisi `active` dan `bot_username`; metadata `telegram_bot_deleted` berisi `bot_username`, `bot_name`, dan `disabled_forms_count`; metadata `form_n8n_updated` berisi `form_id`, `n8n_enabled`, `webhook_configured`, dan `secret_generated`/`secret_rotated` (tanpa URL webhook atau secret); metadata `form_telegram_updated` hanya berisi `form_id`, `telegram_enabled`, dan `recipients_count` (tanpa chat ID).
+Action minimum: `form_created`, `form_draft_saved`, `form_category_changed`, `form_asset_uploaded`, `form_published`, `form_archived`, `form_deleted`, `template_created`, `template_used`, `template_updated`, `template_deleted`, `submission_submitted`, `submission_edited`, `submission_recorded`, `submission_unrecorded`, `submission_deleted`, `submission_restored`, `submission_exported`, `email_queued`, `email_sent`, `email_failed`, `user_created`, `user_updated`, `user_deactivated`, `user_invitation_sent`, `user_invitation_resent`, `user_invitation_accepted`, `user_invitation_cancelled`, `user_invitation_email_failed`, `role_created`, `role_updated`, `role_deleted`, `two_factor_enabled`, `two_factor_switched`, `two_factor_disabled`, `two_factor_recovery_used`, `two_factor_recovery_regenerated`, `two_factor_reset`, `two_factor_email_failed`, `form_gtm_updated`, `form_meta_pixel_updated`, `telegram_bot_updated`, `telegram_bot_status_updated`, `telegram_bot_deleted`, `form_telegram_updated`, `form_n8n_updated`, `social_media_updated`, `payment_settings_updated`. Riwayat aktivitas (`GET /admin/history`, permission `history.view`) menampilkan aktor, waktu, aksi, objek, dan ringkasan aman; seluruhnya internal dan tidak pernah tampil di halaman form publik. Metadata aksi 2FA hanya berisi `user_id`, `method`/`previous_method` (`totp`/`email`), tanpa secret, kode, recovery code, atau email pengguna. Metadata `form_gtm_updated` hanya berisi `form_id`, `gtm_enabled`, dan `gtm_container_id`. Metadata `form_meta_pixel_updated` hanya berisi `form_id`, `meta_pixel_enabled`, `meta_pixel_id`, dan `meta_pixel_submit_event`. Metadata `telegram_bot_updated` hanya berisi `bot_username` dan `bot_name` (tanpa token); metadata `telegram_bot_status_updated` berisi `active` dan `bot_username`; metadata `telegram_bot_deleted` berisi `bot_username`, `bot_name`, dan `disabled_forms_count`; metadata `form_n8n_updated` berisi `form_id`, `n8n_enabled`, `webhook_configured`, dan `secret_generated`/`secret_rotated` (tanpa URL webhook atau secret); metadata `form_telegram_updated` hanya berisi `form_id`, `telegram_enabled`, dan `recipients_count` (tanpa chat ID); metadata `payment_settings_updated` hanya berisi `accounts_count` dan `has_guide` (tanpa nomor rekening atau isi panduan).
 
 Metadata aman contoh: `form_id`, `submission_id`, `revision_no`, `format`, `filters_count`, `exported_rows`, `email_to_user_id`. Jangan pernah menaruh jawaban, nama file asli berisi PII? Nama file bisa PII; cukup file ID.
 

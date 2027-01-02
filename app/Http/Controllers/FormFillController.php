@@ -10,6 +10,7 @@ use App\Http\Requests\SubmitFormRequest;
 use App\Models\File;
 use App\Models\Form;
 use App\Models\FormVersion;
+use App\Models\PaymentSetting;
 use App\Models\SocialMediaSetting;
 use App\Models\SubmissionDraft;
 use App\Models\User;
@@ -156,6 +157,7 @@ class FormFillController extends Controller
                 'name' => $form->name,
             ],
             'socialLinks' => $embed ? [] : SocialMediaSetting::current()->links(),
+            'paymentInfo' => PaymentSetting::current()->publicPayload(),
             'version' => [
                 'id' => $published->id,
                 'version_no' => $published->version_no,

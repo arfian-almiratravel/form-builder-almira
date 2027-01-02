@@ -12,6 +12,7 @@ use App\Models\Form;
 use App\Models\FormCategory;
 use App\Models\FormTemplate;
 use App\Models\FormVersion;
+use App\Models\PaymentSetting;
 use App\Models\User;
 use App\Services\ActivityHistoryService;
 use App\Services\ActivityLogger;
@@ -260,6 +261,7 @@ class FormController extends Controller
                 'schema' => $draft->schema,
             ],
             'assets' => $this->assetsPayload($form),
+            'paymentInfo' => PaymentSetting::current()->publicPayload(),
             'preview' => true,
         ]);
     }

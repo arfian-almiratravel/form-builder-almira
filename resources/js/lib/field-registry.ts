@@ -9,6 +9,7 @@ import {
     Hash,
     Heading,
     Image as ImageIcon,
+    Landmark,
     Mail,
     Map,
     MapPin,
@@ -241,6 +242,14 @@ export const PALETTE_ITEMS: PaletteItem[] = [
         icon: ImageIcon,
         group: 'presentation',
     },
+    {
+        id: 'payment_info',
+        type: 'payment_info',
+        label: 'Informasi Pembayaran',
+        description: 'Daftar rekening bank dan panduan pembayaran',
+        icon: Landmark,
+        group: 'presentation',
+    },
 ];
 
 export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
@@ -259,6 +268,7 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
     heading: 'Judul',
     paragraph: 'Paragraf',
     image: 'Gambar',
+    payment_info: 'Informasi Pembayaran',
 };
 
 export function paletteItemForType(type: FieldType): PaletteItem {
@@ -342,6 +352,14 @@ export function createFieldFromPaletteItem(
             assetId: null,
             alt: null,
             caption: null,
+        };
+    }
+
+    if (item.type === 'payment_info') {
+        return {
+            id,
+            type: 'payment_info',
+            width: 12,
         };
     }
 

@@ -17,6 +17,7 @@ import {
     IntegerField,
     StepperField,
 } from './field-controls';
+import { PaymentInfoBlock } from './payment-info-block';
 import { RegionSelect } from './region-select';
 import type {
     AnswerValue,
@@ -26,6 +27,7 @@ import type {
     FormField,
     FormSchema,
     FormSection,
+    PaymentInfo,
     SocialLink,
 } from '@/types';
 
@@ -44,6 +46,7 @@ export type FormRendererProps = {
     guestToken?: string | null;
     embed?: boolean;
     socialLinks?: SocialLink[];
+    paymentInfo?: PaymentInfo;
     beforeSections?: ReactNode;
     actions?: ReactNode;
     onChange?: (fieldId: string, value: AnswerValue) => void;
@@ -52,6 +55,11 @@ export type FormRendererProps = {
 };
 
 const EMPTY_FILES: Record<string, FileMeta> = {};
+
+const EMPTY_PAYMENT_INFO: PaymentInfo = {
+    accounts: [],
+    guide: null,
+};
 
 const MIME_LABELS: Record<string, string> = {
     'image/jpeg': 'JPG',
@@ -103,6 +111,7 @@ export function FormRenderer({
     guestToken = null,
     embed = false,
     socialLinks = [],
+    paymentInfo = EMPTY_PAYMENT_INFO,
     beforeSections,
     actions,
     onChange,
@@ -276,6 +285,7 @@ export function FormRenderer({
                             submissionId={submissionId}
                             guestToken={guestToken}
                             embed={embed}
+                            paymentInfo={paymentInfo}
                             setValue={setValue}
                             onFileUploaded={onFileUploaded}
                         />
@@ -357,6 +367,7 @@ type SectionProps = {
     submissionId: number | null;
     guestToken: string | null;
     embed: boolean;
+    paymentInfo: PaymentInfo;
     setValue: (fieldId: string, value: AnswerValue) => void;
     onFileUploaded?: (file: FileMeta) => void;
 };
@@ -375,6 +386,7 @@ function RendererSection({
     submissionId,
     guestToken,
     embed,
+    paymentInfo,
     setValue,
     onFileUploaded,
 }: SectionProps) {
@@ -461,6 +473,8 @@ function RendererSection({
                                     field={field}
                                     assetUrlById={assetUrlById}
                                     allowAssetFallback={mode !== 'preview'}
+                                    paymentInfo={paymentInfo}
+                                    preview={mode === 'preview'}
                                 />
                             )}
                         </div>
@@ -494,11 +508,19 @@ function RendererPresentationField({
     field,
     assetUrlById,
     allowAssetFallback,
+    paymentInfo,
+    preview,
 }: {
     field: FormField;
     assetUrlById: Map<number, string>;
     allowAssetFallback: boolean;
+    paymentInfo: PaymentInfo;
+    preview: boolean;
 }) {
+    if (field.type === 'payment_info') {
+        return <PaymentInfoBlock paymentInfo={paymentInfo} preview={preview} />;
+    }
+
     if (field.type === 'heading') {
         return (
             <h3 className="text-lg font-semibold tracking-tight sm:text-xl">

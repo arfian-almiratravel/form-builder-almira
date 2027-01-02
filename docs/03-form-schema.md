@@ -82,7 +82,7 @@ Tidak ada CSS/HTML/JS bebas di settings.
 | `visibleWhen`  | tidak | objek kondisi atau null                             |
 | `defaultValue` | tidak | hanya jika didukung tipe; bentuk harus sesuai tipe  |
 
-Field presentasi (`heading`, `paragraph`, `image`) tidak memiliki `key`, `label`, `required`, `helpText`, `visibleWhen`, atau jawaban. Field presentasi wajib punya `id`, `type`, `width`, dan konfigurasi tipenya.
+Field presentasi (`heading`, `paragraph`, `image`, `payment_info`) tidak memiliki `key`, `label`, `required`, `helpText`, `visibleWhen`, atau jawaban. Field presentasi wajib punya `id`, `type`, `width`, dan konfigurasi tipenya (khusus `payment_info`, konten tidak disimpan di schema).
 
 ## 4. Tipe field
 
@@ -105,6 +105,7 @@ Field presentasi (`heading`, `paragraph`, `image`) tidak memiliki `key`, `label`
 | `heading`       | presentasi | tidak ada                        |
 | `paragraph`     | presentasi | tidak ada                        |
 | `image`         | presentasi | tidak ada                        |
+| `payment_info`  | presentasi | tidak ada                        |
 
 Tidak ada tipe lain di MVP (tidak ada checkbox group, multi-select, tabel, formula, atau rich text).
 
@@ -199,6 +200,13 @@ Tidak ada tipe lain di MVP (tidak ada checkbox group, multi-select, tabel, formu
 
 - Properti: `id`, `type`, `width`, `assetId` (wajib, ID `form_assets` milik form), `alt` (opsional, maks 200), `caption` (opsional, maks 300). Tidak ada jawaban.
 - Saat publish, `assetId` harus ada di `form_assets` dengan `form_id` yang sama.
+
+#### `payment_info`
+
+- Properti: `id`, `type`, `width`. Tidak ada konfigurasi konten di schema dan tidak ada jawaban.
+- Konten blok diambil langsung dari pengaturan global `payment_settings` (rekening dan panduan pembayaran) sehingga perubahan pengaturan berlaku untuk semua form tanpa publish ulang. Menambah/memindahkan/menghapus blok ini bersifat kosmetik dan tidak mengubah jawaban atau revisi submission.
+- Bukan field answerable: tidak boleh memiliki `key`, tidak pernah masuk jawaban/revisi/export/import, tidak dapat menjadi target `visibleWhen`, dan tidak dihitung sebagai field answerable saat publish (form tetap wajib memiliki minimal satu field answerable).
+- Tampilan: kartu rekening (bank, cabang, mata uang, nomor rekening dengan tombol salin, nama pemilik) dan accordion **Panduan Pembayaran** bila panduan terisi. Di halaman publik (`/{slug}`, termasuk mode embed), blok disembunyikan bila tidak ada rekening dan panduan; di preview/builder ditampilkan placeholder. Bukti transfer tetap memakai field `file_upload` terpisah.
 
 ## 5. Conditional logic (`visibleWhen`)
 

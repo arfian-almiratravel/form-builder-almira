@@ -14,6 +14,7 @@ use App\Http\Controllers\Admin\FormTelegramController;
 use App\Http\Controllers\Admin\FormTemplateController;
 use App\Http\Controllers\Admin\GoogleOAuthController;
 use App\Http\Controllers\Admin\GooglePickerController;
+use App\Http\Controllers\Admin\PaymentSettingController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SocialMediaSettingController;
 use App\Http\Controllers\Admin\TelegramBotController;
@@ -331,6 +332,13 @@ Route::middleware(['auth', 'can:access-admin'])->prefix('admin')->group(function
             ->name('admin.settings.social-media.edit');
         Route::put('/settings/social-media', [SocialMediaSettingController::class, 'update'])
             ->name('admin.settings.social-media.update');
+    });
+
+    Route::middleware('can:payment.manage')->group(function () {
+        Route::get('/settings/payment', [PaymentSettingController::class, 'edit'])
+            ->name('admin.settings.payment.edit');
+        Route::put('/settings/payment', [PaymentSettingController::class, 'update'])
+            ->name('admin.settings.payment.update');
     });
 });
 

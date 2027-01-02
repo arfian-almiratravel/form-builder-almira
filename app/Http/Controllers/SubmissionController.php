@@ -13,6 +13,7 @@ use App\Http\Requests\UpdateSubmissionRequest;
 use App\Models\File;
 use App\Models\Form;
 use App\Models\FormVersion;
+use App\Models\PaymentSetting;
 use App\Models\Submission;
 use App\Models\SubmissionRevision;
 use App\Models\User;
@@ -467,6 +468,7 @@ class SubmissionController extends Controller
             'schema' => $schema,
             'answers' => $answers === [] ? (object) [] : $answers,
             'files' => $files === [] ? (object) [] : $files,
+            'paymentInfo' => PaymentSetting::current()->publicPayload(),
             'base_revision_no' => $submission->current_revision_no,
         ]);
     }

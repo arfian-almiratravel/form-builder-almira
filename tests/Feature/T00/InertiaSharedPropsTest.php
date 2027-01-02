@@ -35,6 +35,7 @@ class InertiaSharedPropsTest extends TestCase
             'manageTelegram',
             'manageN8n',
             'manageSocialMedia',
+            'managePayment',
             'viewHistory',
         ];
 
@@ -84,6 +85,7 @@ class InertiaSharedPropsTest extends TestCase
                     'manageTelegram',
                     'manageN8n',
                     'manageSocialMedia',
+                    'managePayment',
                     'viewHistory',
                 ]))
                 ->missing('auth.user.password')
